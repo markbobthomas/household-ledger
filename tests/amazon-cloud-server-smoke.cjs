@@ -73,8 +73,8 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
    'Spouse category-sharing link cannot open paid browser controls');
   const html=await req('/amazon-import','GET',undefined,owner);
   assert.equal(html.status,200);assert.match(html.raw,/Automatic Amazon updates/);
-  assert.doesNotMatch(html.raw,/Load unpacked|chrome:\/\/extensions/,
-   'PC installation was replaced by TinyFish cloud setup');
+  assert.match(html.raw,/Load unpacked|chrome:\/\/extensions/,
+   'Desktop setup is now recommended instead of TinyFish');
   assert.equal(fs.readFileSync(log,'utf8').trim().split('\n').length,1,
    'Only free TinyProfile validation was sent to TinyFish');
   console.log('PASS private TinyFish setup: auth, encrypted key, no source-bank mutations, off by default, no paid run, Lite denial');
