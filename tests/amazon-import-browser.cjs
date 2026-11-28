@@ -99,7 +99,8 @@ module.exports=(async()=>{
        category:'Pets',possibleMatch:true}]})});
    });
    let tinyfishConnected=false,tinyfishEnabled=false,tinyfishBlocked=false,
-    manualSaved=false,tinyfishRunLimited=false,tinyfishPilotNeeded=false;
+    manualSaved=false,tinyfishRunLimited=false,tinyfishPilotNeeded=false,
+    pilotResponseMode='started';
    const tinyfishRequests=[],manualRequests=[],pilotRequests=[];
    const cloudSnapshot=()=>({
     connected:tinyfishConnected,enabled:tinyfishEnabled&&!tinyfishBlocked,
@@ -127,8 +128,12 @@ module.exports=(async()=>{
     assert.deepEqual(route.request().postDataJSON(),{consent:true},
      'Payment-first pilot requires explicit user-approved paid-run consent');
     pilotRequests.push('paid-pilot');
+    const outcome=pilotResponseMode==='skipped'?
+     {...cloudSnapshot(),skipped:true,skipReason:'no-eligible-charges',
+      lastOutcome:'Payment test not started: no unresolved Amazon charges. No paid TinyFish run started.'}:
+     {...cloudSnapshot(),started:true};
     await route.fulfill({status:202,contentType:'application/json',
-     body:JSON.stringify({...cloudSnapshot(),started:true})});
+     body:JSON.stringify(outcome)});
    });
    await page.route('**/api/amazon-cloud/review',async route=>{
     assert.equal(route.request().method(),'GET');
@@ -266,6 +271,24 @@ module.exports=(async()=>{
     await pilotResponse;
     assert.equal(pilotRequests.length,1,
      'One owner-approved paid test uses the existing API and no duplicate paid start');
+    await page.waitForFunction(()=>document.querySelector('#cloud-status')?.textContent
+     .includes('A NEW paid TinyFish payment check started'));
+    assert.match(await page.locator('#cloud-detail').innerText(),/Last result/,
+     'A result message must coexist with the refreshed detailed status');
+
+    // The previous UI accidentally hid "no provider run started" immediately
+    // after its status refresh, leaving the owner believing they had just run
+    // the paid pilot. This confirmation must survive on desktop and iPhone.
+    pilotResponseMode='skipped';
+    tinyfishPilotNeeded=true;
+    await page.reload();
+    page.once('dialog',async dialog=>await dialog.accept());
+    await page.locator('#cloud-now').click();
+    await page.waitForFunction(()=>document.querySelector('#cloud-status')?.textContent
+     .includes('Payment test not started: no unresolved Amazon charges'));
+    assert.match(await page.locator('#cloud-status').innerText(),/No paid TinyFish run started/);
+    assert.equal(pilotRequests.length,2,'A skipped manual test is distinguished from a new provider launch');
+    pilotResponseMode='started';
     tinyfishPilotNeeded=false;
     await page.reload();
     await page.waitForFunction(()=>document.querySelector('#cloud-status')?.textContent
