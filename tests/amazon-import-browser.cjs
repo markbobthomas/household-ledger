@@ -100,22 +100,29 @@ module.exports=(async()=>{
    });
    let tinyfishConnected=false,tinyfishEnabled=false,tinyfishBlocked=false,
     manualSaved=false,tinyfishRunLimited=false,tinyfishPilotNeeded=false,
-    pilotResponseMode='started';
+    emptyPaymentReport=false,pilotResponseMode='started';
    const tinyfishRequests=[],manualRequests=[],pilotRequests=[];
    const cloudSnapshot=()=>({
     connected:tinyfishConnected,enabled:tinyfishEnabled&&!tinyfishBlocked,
     paymentPilotRequired:tinyfishPilotNeeded,
     pendingAmazonCharges:2,
-    lastOutcome:tinyfishBlocked?'Paused: TinyFish declined the request; no paid run started':'Not yet checked',
+    lastOutcome:emptyPaymentReport?'Paused: TinyFish read zero Amazon payment transactions':
+     tinyfishBlocked?'Paused: TinyFish declined the request; no paid run started':'Not yet checked',
     runActive:false,needsAttention:tinyfishBlocked,
-    pausedReason:tinyfishBlocked?'invalid-report':null,
+    pausedReason:emptyPaymentReport?'empty-payments':
+     tinyfishBlocked?'invalid-report':null,
     manualReviewAvailable:tinyfishBlocked&&!manualSaved,
+    lastPaymentCheckedAt:emptyPaymentReport?'2026-11-28T15:26:28.000Z':null,
+    lastPaymentCount:0,lastPaymentMatches:0,
+    lastSuccessAt:emptyPaymentReport?'2026-11-28T14:05:38.000Z':null,
     replayAvailable:tinyfishBlocked&&!manualSaved,
     replayRunId:tinyfishBlocked?'12345678-1234-1234-1234-123456789012':null,
     unnotedAmazonCharges:tinyfishBlocked&&!manualSaved?1:0,
     runLimitReason:tinyfishRunLimited?'One Amazon browser check already started today':null,
     initialSetupReady:tinyfishEnabled,
-    lastError:tinyfishBlocked?
+    lastError:emptyPaymentReport?
+     'TinyFish returned zero readable payment rows. No purchases were changed.':
+     tinyfishBlocked?
      'TinyFish rejected the Amazon request (400). Review the paused status before restarting.':null,
     maxCostUsd:2.42
    });
@@ -405,6 +412,20 @@ module.exports=(async()=>{
       'A rate-limited Check now explains the block and starts no paid Agent');
      assert.equal(tinyfishRequests.length,4,
       'A connected but rate-limited request cannot start a second paid Agent');
+     emptyPaymentReport=true;
+     await page.reload();
+     await page.waitForFunction(()=>document.querySelector('#cloud-detail')?.textContent
+      .includes('ZERO Amazon payment rows'));
+     const emptyDetail=await page.locator('#cloud-detail').innerText();
+     assert.match(emptyDetail,/Readable completed Amazon charges: 0/,
+      'Show zero payment extraction records as a real failure, not a blank successful report');
+     assert.match(emptyDetail,/Last usable Amazon report/,
+      'Keep earlier usable report date distinct from the failed payment attempt');
+     assert.match(emptyDetail,/not proof that you have no Amazon charges/,
+      'An empty agent result must never imply there were no Amazon purchases');
+     assert.doesNotMatch(emptyDetail,/fully priced Amazon orders available/,
+      'Old order-price error cannot be shown for payment-first extraction');
+     emptyPaymentReport=false;
      const mobile=await page.evaluate(()=>({
       width:document.documentElement.clientWidth,
       scroll:document.documentElement.scrollWidth}));
