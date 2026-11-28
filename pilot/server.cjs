@@ -953,7 +953,7 @@ async function start(port=Number(env.PORT||8788)){
     if(requestPath.startsWith('/api/'))headers['X-Ledger-Revision']=settingsRevision();
     if(req.method==='POST'&&status>=200&&status<300&&
        (requestPath.startsWith('/api/ledger/')&&!['/api/ledger/forecasts','/api/ledger/amazon-import',
-        '/api/ledger/amazon-ai','/api/ledger/category-share',
+        '/api/ledger/amazon-ai','/api/ledger/amazon-browser-import','/api/ledger/category-share',
         '/api/ledger/category-automation','/api/ledger/category-automation/run'].includes(requestPath)||
         ['/api/sync','/api/exchange','/api/disconnect'].includes(requestPath))){
      invalidatePrepared();
@@ -1598,7 +1598,7 @@ async function start(port=Number(env.PORT||8788)){
    if(accountRemovalBusy&&[
     '/api/ledger/forecasts','/api/ledger/adjustments','/api/ledger/category',
      '/api/ledger/category-rule','/api/ledger/categories/delete','/api/ledger/categories/rename',
-    '/api/ledger/credit-kind','/api/ledger/amazon-import',
+    '/api/ledger/credit-kind','/api/ledger/amazon-import','/api/ledger/amazon-browser-import',
     '/api/ledger/amazon-review-choice','/api/exchange',
     '/api/sync','/api/disconnect','/api/accounts/remove'
    ].includes(requestPath))
@@ -1861,6 +1861,45 @@ async function start(port=Number(env.PORT||8788)){
       examples:applied.slice(0,45).map(p=>({note:p.note,category:p.category}))});
     }
     return respond(400,{error:'Unknown AI category action'});
+   }
+   if(requestPath==='/api/ledger/amazon-browser-import'){
+    // Owned desktop browser reads Amazon's payment list. Nothing here starts
+    // TinyFish, trusts a client bank ID, or writes to Plaid source transactions.
+    if(!state.items.length)return respond(409,{error:'Connect a bank account first'});
+    let payments;try{
+     payments=require('./amazon-browser-payments.cjs').validate(body);
+    }catch(error){return respond(400,{error:String(error.message||error).slice(0,170)})}
+    const before=structuredClone(state.ledgerAdjustments||{}),
+     oldCloud=structuredClone(state.amazonCloud||{}),
+     targets=cloudAmazon.manualCandidates(state).map(t=>t.key),
+     categories=savedCategoryChoices(before.predictions,before.customCategories,
+      before.categoryOverrides);
+    let plan=null;
+    if(targets.length)try{
+     // Reuse the conservative payment matching rules. Whole-order titles
+     // remain Possible; missing prices NEVER become invented item allocations.
+     plan=cloudAmazon.prepare(state,{payments},categories,targets);
+    }catch(error){return respond(400,{error:'Could not validate Amazon settlements; nothing was changed'})}
+    const next=plan?.next||before,
+     hasNotes=plan?.hasNotes===true,
+     oldEnabled=oldCloud.enabled===true,
+     newCloud={...oldCloud,enabled:false,
+      lastOutcome:'TinyFish automatic checks OFF; desktop Amazon extension selected'};
+    const report={paymentRows:payments.length,eligibleBankCharges:targets.length,
+     possibleMatches:plan?.paymentPossible||0,confirmedMatches:plan?.paymentMatches||0,
+     savedNotes:plan?.report?.notesReady||0,applied:plan?.ready||0,
+     tinyFishAutomaticDisabled:true};
+    if(!plan?.ready&&!oldEnabled)return respond(200,report);
+    try{
+     if(hasNotes)await saveForecast(plan.nextPredictions);
+     state.ledgerAdjustments=next;state.amazonCloud=newCloud;
+     await save();
+    }catch(error){
+     state.ledgerAdjustments=before;state.amazonCloud=oldCloud;
+     if(hasNotes)try{await saveForecast(before.predictions||{})}catch{}
+     throw error;
+    }
+    return respond(200,report);
    }
    if(requestPath==='/api/ledger/amazon-import'){
     if(!state.items.length)return respond(409,{error:'Connect a bank account before importing Amazon orders'});
