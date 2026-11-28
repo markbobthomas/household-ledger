@@ -675,13 +675,44 @@ async function finishCloudAmazon(){
    catch(error){
     updated.enabled=false;updated.pausedReason='invalid-report';
     updated.lastFailedRunId=id;
-    updated.lastOutcome='Paused: incomplete Amazon report';
-    updated.lastError=String(error.message||error).slice(0,150)+
-     '. You can recheck this completed result without another paid browser run.';
+    const paymentProblem=Array.isArray(result.result?.payments)||
+     typeof result.result==='string'&&result.result.includes('"payments"');
+    updated.lastOutcome=paymentProblem?
+     'Paused: TinyFish could not read Amazon Transactions':
+     'Paused: incomplete Amazon order report';
+    updated.lastError=String(error.message||error).slice(0,190)+
+     '. No new paid run is needed to inspect the saved result.';
+    if(paymentProblem){
+     updated.lastPaymentCheckedAt=stamp();
+     updated.lastPaymentCount=0;updated.lastPaymentMatches=0;
+    }
     state.amazonCloud=updated;await save();return;
    }
-   // A complete signed-in report is useful even when a particular bank
-   // debit has no matching order. Pin it for later read-only rechecking.
+   // A provider can claim complete:true after observing zero payments,
+   // even when its earlier Orders scan found purchases. An empty result is
+   // NOT a useful or validated payment history: keep the last useful pinned
+   // report, stop automatic paid browsing and disclose the failure explicitly.
+   const paymentFirst=Array.isArray(orders.payments);
+   if(!orders.length&&!(orders.unpricedOrders||[]).length&&
+      !(orders.payments||[]).length){
+    updated.enabled=false;
+    updated.pausedReason=paymentFirst?'empty-payments':'empty-report';
+    updated.lastFailedRunId=id;
+    updated.lastCheckedAt=stamp();
+    if(paymentFirst){
+     updated.lastPaymentCheckedAt=stamp();
+     updated.lastPaymentCount=0;
+     updated.lastPaymentMatches=0;
+     updated.lastOutcome='Paused: TinyFish read zero Amazon payment transactions';
+     updated.lastError='TinyFish reported a successful Amazon sign-in, but its Transactions page returned zero payment rows. No product Notes were changed. This does NOT mean Amazon had no charges. Repeating the same paid check is not recommended; inspect the Amazon Transactions page and its date filter before another manual attempt.';
+    }else{
+     updated.lastOutcome='Paused: no Amazon orders were readable';
+     updated.lastError='TinyFish returned no readable Amazon orders. No product Notes were changed. Check the saved Amazon session before another paid attempt.';
+    }
+    state.amazonCloud=updated;await save();return;
+   }
+   // Only a nonempty, validated report displaces a previously useful pinned
+   // completed run; failed/empty scans remain accessible separately by ID.
    updated.lastCompletedRunId=id;
    updated.lastCompletedRunAt=typeof result.created_at==='string'?result.created_at:null;
    updated.lastRunTargets=run.targets;
@@ -692,23 +723,15 @@ async function finishCloudAmazon(){
     updated.lastOutcome='Amazon sync paused; no order information saved';
     state.amazonCloud=updated;await save();return;
    }
-   if(!orders.length&&!(orders.unpricedOrders||[]).length&&
-      !(orders.payments||[]).length){
-    updated.enabled=false;updated.pausedReason='empty-report';
-    updated.lastFailedRunId=id;
-    updated.lastOutcome='Paused: no fully priced Amazon orders available';
-    updated.lastError='No purchases were changed. Missing item prices cannot be guessed; use the manual import or recheck this completed result after an update.';
-    state.amazonCloud=updated;await save();return;
-   }
    const categories=savedCategoryChoices(
     state.ledgerAdjustments?.predictions,
     state.ledgerAdjustments?.customCategories,
     state.ledgerAdjustments?.categoryOverrides);
    const proposal=cloudAmazon.prepare(state,orders,categories,run.targets);
-   const paymentFirst=Array.isArray(orders.payments);
    // A paid manual pilot must yield at least one unique charge-to-shipment
    // product association before future automatic checks are allowed.
    if(paymentFirst){
+    updated.lastPaymentCheckedAt=stamp();
     updated.lastPaymentCount=orders.payments.filter(p=>p.kind==='charge').length;
     updated.lastPaymentMatches=proposal.paymentMatches||0;
     if(run.manual&&!run.replay&&proposal.paymentMatches>0)
