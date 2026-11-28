@@ -1,11 +1,12 @@
 'use strict';
 // Automatic sync uses existing signed-in browser sessions. No Amazon password,
 // cookie, order CSV, bank data or Ledger session secret is persisted here.
-const AMAZON_URL='https://www.amazon.com/your-orders';
+const AMAZON_URL='https://www.amazon.com/cpe/yourpayments/transactions';
 const AMAZON_ACCESS='https://www.amazon.com/*';
 const ALARM='ledger-amazon-every-six-hours';
 const PERIOD_MINUTES=360;
 let running=null;
+const paymentsPage=url=>/^https:\/\/www\.amazon\.com\/cpe\/yourpayments\/transactions\/?(?:\?|$)/i.test(url||'');
 const amazonPage=url=>/^https:\/\/(?:[a-z0-9-]+\.)?amazon\.com\//i.test(url||'')&&
  /\/(?:your-orders|gp\/your-account\/order-history|gp\/your-account\/order-details)/i.test(new URL(url).pathname);
 function ledgerOrigin(value){
@@ -102,22 +103,90 @@ async function importAutomatically(tabId,csv){
  if(!result||!Number.isFinite(result.applied))throw Error('Ledger did not confirm the Amazon import.');
  return result;
 }
+// Only the real signed-in Transactions page can supply payment amounts.
+// Open order details separately for product titles, never substitute totals.
+async function paymentScan(tabId){
+ await chrome.scripting.executeScript({target:{tabId},files:['payment-scraper.js']});
+ const result=await chrome.scripting.executeScript({target:{tabId},
+  func:()=>globalThis.LedgerAmazonPayments.scanPayments(document)});
+ const scan=result?.[0]?.result;
+ if(!scan?.complete||!Array.isArray(scan.rows)||!scan.rows.length)
+  throw Error('Amazon Payments displayed no readable charges. Check sign-in, date filter and Transactions list. No Notes were changed.');
+ if(scan.rows.length>100)throw Error('Amazon Payments reported too many transactions for a safe sync.');
+ return scan;
+}
+async function readOrderTitles(orderId){
+ let tab=null;
+ try{
+  tab=await chrome.tabs.create({
+   url:'https://www.amazon.com/gp/your-account/order-details?orderID='+encodeURIComponent(orderId),
+   active:false
+  });
+  const ready=await loaded(tab.id);
+  if(!amazonPage(ready.url))return [];
+  await chrome.scripting.executeScript({target:{tabId:tab.id},files:['payment-scraper.js']});
+  const result=await chrome.scripting.executeScript({target:{tabId:tab.id},
+   func:id=>globalThis.LedgerAmazonPayments.scanOrder(document,id),args:[orderId]});
+  return Array.isArray(result?.[0]?.result)?result[0].result:[];
+ }catch{return []}finally{
+  if(tab)try{await chrome.tabs.remove(tab.id)}catch{}
+ }
+}
+async function importPayments(tabId,payments){
+ const r=await chrome.scripting.executeScript({target:{tabId},
+  func:async report=>{
+   const auth=await fetch('/api/ledger/amazon-review',{credentials:'same-origin',cache:'no-store'});
+   if(!auth.ok)throw Error('Sign in to private Ledger before syncing Amazon.');
+   const revision=auth.headers.get('x-ledger-revision');
+   if(!revision)throw Error('Ledger revision unavailable. Sign in and retry.');
+   const response=await fetch('/api/ledger/amazon-browser-import',{
+    method:'POST',credentials:'same-origin',cache:'no-store',
+    headers:{'Content-Type':'application/json','X-Pilot-Action':'1',
+     'X-Ledger-Revision':revision},
+    body:JSON.stringify({payments:report})
+   });
+   let body={};try{body=await response.json()}catch{}
+   if(!response.ok)throw Error(
+    response.status===409?'Ledger changed during sync. Retry Sync now.':
+    response.status===401?'Sign in to private Ledger and retry.':
+    String(body.error||'Amazon payment import was not saved.').slice(0,170));
+   return body;
+  },args:[payments]});
+ const out=r?.[0]?.result;
+ if(!out||!Number.isFinite(out.paymentRows)||out.tinyFishAutomaticDisabled!==true)
+  throw Error('Ledger did not confirm the payment import.');
+ return out;
+}
 async function automaticSync(origin){
  let amazonTab=null,ledgerTab=null;
  try{
   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
-  const order=await loaded(amazonTab.id);
-  if(!amazonPage(order.url))throw Error(
-   'Amazon needs sign-in or verification. Open Your Orders, sign in, then retry.');
-  const scan=await scanTab(amazonTab.id);
+  const page=await loaded(amazonTab.id);
+  if(!paymentsPage(page.url))throw Error(
+   'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
+  const scan=await paymentScan(amazonTab.id);
+  const maxOrders=30,ids=[...new Set(scan.rows.map(p=>p.orderId))].slice(0,maxOrders),
+   titles=new Map();
+  // Sequential, limited page loads avoid a burst of Amazon requests. If
+  // order details are unreadable we record incomplete, never invent titles.
+  for(const id of ids)titles.set(id,await readOrderTitles(id));
+  const payments=scan.rows.filter(p=>titles.get(p.orderId)?.length).map(p=>({
+   transactionDate:p.transactionDate,amountCents:p.amountCents,orderId:p.orderId,
+   kind:'charge',productScope:'order',titles:titles.get(p.orderId)
+  }));
+  if(!payments.length)throw Error(
+   'Amazon payment amounts were read, but linked order products were not readable. Nothing was saved.');
   ledgerTab=await chrome.tabs.create({url:origin+'/amazon-import',active:false});
-  const page=await loaded(ledgerTab.id);
-  if(!page.url||new URL(page.url).origin!==origin||
-     new URL(page.url).pathname!=='/amazon-import')
-   throw Error('Sign in to your private Ledger in Chrome or Edge to resume syncing.');
-  const saved=await importAutomatically(ledgerTab.id,scan.csv);
-  return {items:scan.items,pages:scan.pages,skipped:scan.skipped,
-   applied:saved.applied,notes:saved.notes,categories:saved.categories};
+  const ready=await loaded(ledgerTab.id);
+  if(!ready.url||new URL(ready.url).origin!==origin||
+     new URL(ready.url).pathname!=='/amazon-import')
+   throw Error('Sign in to your private Ledger in this browser, then retry.');
+  const saved=await importPayments(ledgerTab.id,payments);
+  return {paymentsRead:scan.rows.length,ordersChecked:ids.length,
+   productsFound:payments.length,unreadable:scan.rows.length-payments.length,
+   truncated:scan.rows.length>maxOrders,
+   applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
+   possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0)};
  }finally{
   if(amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -142,9 +211,8 @@ async function schedule(){
  if(autoEnabled&&ledgerOrigin(origin))
   await chrome.alarms.create(ALARM,{periodInMinutes:PERIOD_MINUTES});
 }
-async function autoRun(){
- const {autoEnabled,ledgerOrigin:origin}=await chrome.storage.local.get(['autoEnabled','ledgerOrigin']);
- if(!autoEnabled)return {disabled:true};
+async function checkNow(){
+ const {ledgerOrigin:origin}=await chrome.storage.local.get('ledgerOrigin');
  if(running)return {busy:true};
  const start=new Date().toISOString();
  await chrome.storage.local.set({lastAutoAttempt:start});
@@ -159,6 +227,11 @@ async function autoRun(){
   await chrome.storage.local.set({lastAutoError:message});
   throw Error(message);
  }
+}
+async function autoRun(){
+ const {autoEnabled}=await chrome.storage.local.get('autoEnabled');
+ if(!autoEnabled)return {disabled:true};
+ return checkNow();
 }
 async function manualRun(tabId,origin){
  const {ledgerOrigin:saved}=await chrome.storage.local.get('ledgerOrigin');
@@ -187,10 +260,12 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
    await schedule();return {enabled:false};
   }
   if(message?.type==='LEDGER_AMAZON_AUTO_NOW')return autoRun();
+  if(message?.type==='LEDGER_AMAZON_CHECK_NOW')return checkNow();
   throw Error('Unknown Amazon sync command');
  };
  if(!['LEDGER_AMAZON_SYNC','LEDGER_AMAZON_AUTO_ENABLE',
-   'LEDGER_AMAZON_AUTO_DISABLE','LEDGER_AMAZON_AUTO_NOW'].includes(message?.type))return;
+   'LEDGER_AMAZON_AUTO_DISABLE','LEDGER_AMAZON_AUTO_NOW',
+   'LEDGER_AMAZON_CHECK_NOW'].includes(message?.type))return;
  work().then(result=>sendResponse({ok:true,...result}))
   .catch(error=>sendResponse({ok:false,error:String(error.message||error)}));
  return true;
