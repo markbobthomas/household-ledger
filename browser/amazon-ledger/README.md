@@ -14,6 +14,20 @@
 
 **Start with Sync now; don't turn on automatic checks until the real Amazon page works.** A successful save automatically disables future TinyFish **automatic** checks in the private Ledger backend; it does not cancel a TinyFish Agent already running. You can also turn TinyFish off manually in the legacy section of Ledger → Amazon purchases.
 
+## Orion on iPhone — experimental only
+
+Orion iOS has preliminary Chrome/Firefox extension support and **Extensions → + → Install from File**, but the current Ledger extension was written and tested for **desktop Chrome/Edge only**. Installing it does not prove that its Manifest V3 service worker, scripting, permission requests or temporary-tab flow works on iPhone. **Do not assume automatic background synchronization runs on iOS.** No compatible signed-in phone run has been tested.
+
+For a cautious owner-side attempt:
+
+1. In Orion for iPhone, open **••• → Settings → Extensions** and enable Chrome extensions.
+2. Download and unzip the [Ledger repository ZIP](https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip) in the iOS **Files** app.
+3. Back in Orion select **••• → Extensions → + → Install from File**, then browse to the extracted \`household-ledger-main/browser/amazon-ledger/manifest.json\`. Orion has also described support for standalone extension ZIPs; if manifest selection fails, use **Files → long-press amazon-ledger folder → Compress** and select that extension-only ZIP (not the ZIP containing the entire repository).
+4. **Only if Orion installs and opens the extension**, sign into Amazon Transactions and private Ledger in Orion, connect the Ledger website address and attempt **one manual Sync now**.
+5. Stop on any missing-API, permissions, authentication or blank-scan error. Do not enable six-hour automatic checks; mobile background service workers cannot be assumed to operate continuously. Use the proven desktop path or the existing ZIP/CSV import if the phone attempt fails.
+
+References: [Kagi's official iOS extension guide](https://help.kagi.com/orion/browser-extensions/ios-ipados-extensions.html); [Orion's file-installation discussion](https://orionfeedback.org/d/936-install-from-file-for-extensions/20). This guidance is **not** an iOS compatibility claim or a released iOS build.
+
 ## What is actually matched
 
 The extension starts from Amazon's **actual payment transaction rows** (date and charged amount), not order totals. It reads the associated order ID and loads a bounded number of corresponding Amazon order-details pages to look for product titles. Private Ledger compares payment amounts and dates to its own posted Amazon bank charges and rejects ambiguous ownership (for example, two bank charges with the same amount close to the same Amazon payment).
