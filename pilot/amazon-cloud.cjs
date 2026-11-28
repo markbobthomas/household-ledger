@@ -92,9 +92,10 @@ function upgradeablePossible(state,tx){
   note.startsWith('Possible Amazon')&&note===Evidence.note(old);
 }
 function manualCandidates(state){
- const notes=state.ledgerAdjustments?.predictions?.transactionNotes||{};
+ const notes=state.ledgerAdjustments?.predictions?.transactionNotes||{},
+  byKey=new Map(Object.values(state.transactions||{}).map(t=>[keyFor(t),t]));
  return eligible(state,{retry:true}).filter(t=>{
-  const tx=Object.values(state.transactions||{}).find(x=>keyFor(x)===t.key);
+  const tx=byKey.get(t.key);
   return tx&&(!String(notes[t.key]||'').trim()||upgradeablePossible(state,tx));
  });
 }
