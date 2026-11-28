@@ -108,7 +108,16 @@ async function importAutomatically(tabId,csv){
 async function paymentScan(tabId){
  await chrome.scripting.executeScript({target:{tabId},files:['payment-scraper.js']});
  const result=await chrome.scripting.executeScript({target:{tabId},
-  func:()=>globalThis.LedgerAmazonPayments.scanPayments(document)});
+  func:async()=>{
+   let report=null;
+   // DOM completion can precede Amazon's asynchronously rendered list.
+   for(let n=0;n<12;n++){
+    report=globalThis.LedgerAmazonPayments.scanPayments(document);
+    if(report.complete)break;
+    await new Promise(resolve=>setTimeout(resolve,500));
+   }
+   return report;
+  }});
  const scan=result?.[0]?.result;
  if(!scan?.complete||!Array.isArray(scan.rows)||!scan.rows.length)
   throw Error('Amazon Payments displayed no readable charges. Check sign-in, date filter and Transactions list. No Notes were changed.');
@@ -126,7 +135,14 @@ async function readOrderTitles(orderId){
   if(!amazonPage(ready.url))return [];
   await chrome.scripting.executeScript({target:{tabId:tab.id},files:['payment-scraper.js']});
   const result=await chrome.scripting.executeScript({target:{tabId:tab.id},
-   func:id=>globalThis.LedgerAmazonPayments.scanOrder(document,id),args:[orderId]});
+   func:async id=>{
+    for(let n=0;n<8;n++){
+     const titles=globalThis.LedgerAmazonPayments.scanOrder(document,id);
+     if(titles.length)return titles;
+     await new Promise(resolve=>setTimeout(resolve,350));
+    }
+    return [];
+   },args:[orderId]});
   return Array.isArray(result?.[0]?.result)?result[0].result:[];
  }catch{return []}finally{
   if(tab)try{await chrome.tabs.remove(tab.id)}catch{}
