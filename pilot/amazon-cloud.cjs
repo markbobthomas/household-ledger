@@ -219,8 +219,15 @@ async function validateKey(apiKey,fetcher){
 }
 function goal(){
  return 'Read only Amazon.com Your Payments > Transactions for the last 45 days '+
- 'using the existing signed-in saved browser profile. Start at the Transactions page, '+
- 'NOT the Your Orders list. Find actual completed CHARGES and their posted payment amounts/dates. '+
+ 'using the existing signed-in saved browser profile. Open the Transactions page first, '+
+ 'NOT the Your Orders list as a payment source. Wait for the actual transaction list to render; '+
+ 'use the appropriate date filter, scroll to load rows and open transaction rows using their on-page controls. '+
+ 'If the Transactions list is EMPTY, visit Your Orders to check that the signed-in account has '+
+ 'orders in the same 45-day period; then navigate through Amazon Account > Your Payments > Transactions '+
+ 'using its own website menus (not just the direct URL), wait for the list again and check filters. '+
+ 'If there are recent orders yet no readable payment rows, return payments=[] and complete=false; '+
+ 'DO NOT report a complete empty payment history. An empty list is NOT proof of no charges. '+
+ 'Find actual completed CHARGES and their posted payment amounts/dates. '+
  'Amazon may charge separate shipments from one order separately; never substitute an order total for a payment amount. '+
  'For EACH visible completed charge, follow its transaction details and linked order/shipment, '+
  'and read the associated product names if Amazon reveals them. '+
@@ -284,7 +291,10 @@ function parseOrders(run){
  if(run?.status!=='COMPLETED')throw Error('TinyFish has not completed this run');
  const data=typeof run.result==='string'?JSON.parse(run.result):run.result;
  if(data?.signedIn!==true)throw Error('Amazon sign-in is needed in TinyFish');
- if(data.complete!==true)throw Error('Amazon returned an incomplete report. No purchases were changed');
+ if(data.complete!==true)
+  throw Error(Array.isArray(data.payments)&&data.payments.length===0&&data.signedIn===true?
+   'Amazon Transactions list was not readable: TinyFish returned zero payment rows. No product Notes were changed':
+   'Amazon returned an incomplete report. No purchases were changed');
  // New payment-first reports are charge/settlement records, not orders.
  // Do NOT reuse the old 'charged' order-total field to represent a payment.
  if(Array.isArray(data.payments)){
@@ -314,6 +324,9 @@ function parseOrders(run){
    // identity merely because the payment amount is correct.
    payments.push({...row,titles:row.titles.map(t=>t.trim())});
   }
+  // Agent-complete is a claim, not evidence of actual Amazon payments.
+  // An empty result is kept distinct so private server can pause without
+  // inventing purchases or labelling this as missing item-level prices.
   const result=[];
   Object.defineProperties(result,{
    payments:{value:payments},
