@@ -31,8 +31,22 @@ function prepare(result,before={},context={}){
  }
  for(const proposal of entries){
   const key=keyFor({accountId:proposal.accountId,id:proposal.transactionId});
-  if(typeof priorNotes[key]==='string'&&priorNotes[key].trim())continue;
+  const current=typeof priorNotes[key]==='string'?priorNotes[key]:'';
+  // A payment-first exact settlement/product link may strengthen a previous
+  // auto-generated Possible Note. Only upgrade if its intact original value
+  // can be reproduced from the prior valid structured evidence; NEVER touch
+  // a manual Note, a user-edited Possible Note or another source's confirmation.
+  let safeUpgrade=false;
+  if(current.trim()&&proposal.confidence==='exact'&&
+     proposal.source==='payment-transaction-no-item-prices'&&
+     proposal.note?.startsWith('Amazon: ')){
+   const prior=before.amazonEvidence?.[proposal.transactionId],tx=context.transactions?.[proposal.transactionId];
+   safeUpgrade=!!tx&&prior?.match==='possible'&&Evidence.valid(prior,tx)&&
+    current.startsWith('Possible Amazon')&&current===Evidence.note(prior);
+  }
+  if(current.trim()&&!safeUpgrade)continue;
   if(!proposal.note||proposal.note.length>160)continue;
+  if(current===proposal.note)continue;
   nextNotes[key]=proposal.note;
   addedNotes.add(proposal.transactionId);
  }
