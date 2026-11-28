@@ -259,6 +259,7 @@ module.exports=(async()=>{
     // independently verified charge-to-product result validates its quality.
     tinyfishPilotNeeded=true;
     await page.reload();
+     await page.locator('#amazon-cloud-legacy > summary').click();
     await page.waitForFunction(()=>document.querySelector('#cloud-status')?.textContent
      .includes('paid checks are held'));
     assert.match(await page.locator('#cloud-now').innerText(),/test payment matching/);
@@ -284,7 +285,7 @@ module.exports=(async()=>{
      'One owner-approved paid test uses the existing API and no duplicate paid start');
     await page.waitForFunction(()=>document.querySelector('#cloud-status')?.textContent
      .includes('A NEW paid TinyFish payment check started'));
-    assert.match(await page.locator('#cloud-detail').innerText(),/Last result/,
+    assert.match(await page.locator('#cloud-detail').textContent(),/Last result/,
      'A result message must coexist with the refreshed detailed status');
 
     // The previous UI accidentally hid "no provider run started" immediately
@@ -293,6 +294,7 @@ module.exports=(async()=>{
     pilotResponseMode='skipped';
     tinyfishPilotNeeded=true;
     await page.reload();
+     await page.locator('#amazon-cloud-legacy > summary').click();
     page.once('dialog',async dialog=>await dialog.accept());
     await page.locator('#cloud-now').click();
     await page.waitForFunction(()=>document.querySelector('#cloud-status')?.textContent
@@ -302,6 +304,7 @@ module.exports=(async()=>{
     pilotResponseMode='started';
     tinyfishPilotNeeded=false;
     await page.reload();
+     await page.locator('#amazon-cloud-legacy > summary').click();
     await page.waitForFunction(()=>document.querySelector('#cloud-status')?.textContent
      .includes('Automatic updates ON'));
     assert.equal(await page.evaluate(()=>Boolean(document.querySelector('#amazon-cloud').compareDocumentPosition(document.querySelector('#file')) & Node.DOCUMENT_POSITION_FOLLOWING)),true,
@@ -359,6 +362,7 @@ module.exports=(async()=>{
      // A paused rejection is visible, but the obsolete beta flow is absent.
      tinyfishBlocked=true;
      await page.reload();
+     await page.locator('#amazon-cloud-legacy > summary').click();
      await page.waitForFunction(()=>document.getElementById('cloud-status')
       .textContent.includes('PAUSED'));
      assert.equal(await page.locator('#cloud-beta-help').count(),0,
@@ -367,7 +371,7 @@ module.exports=(async()=>{
      assert.match(await page.locator('#cloud-explanation').innerText(),/150 Agent steps/);
      assert.match(await page.locator('#cloud-explanation').innerText(),/\$2\.42/);
      assert.match(await page.locator('#cloud-explanation').innerText(),/\$31\.46/);
-     assert.match(await page.locator('#cloud-detail').innerText(),/TinyFish rejected/);
+     assert.match(await page.locator('#cloud-detail').textContent(),/TinyFish rejected/);
      assert.equal(await page.locator('#cloud-now').isEnabled(),true,
       'Check now remains clickable during a paused provider result and does not silently launch paid work');
      assert.equal(tinyfishRequests.length,2,
@@ -406,6 +410,7 @@ module.exports=(async()=>{
      assert.equal(tinyfishRequests.length,4,'Manual review cannot start a new paid browser Agent');
      tinyfishBlocked=false;tinyfishRunLimited=true;
      await page.reload();
+     await page.locator('#amazon-cloud-legacy > summary').click();
      await page.waitForFunction(()=>document.querySelector('#cloud-now')&&
       !document.querySelector('#cloud-now').disabled);
      assert.equal(await page.locator('#cloud-now').isEnabled(),true,
@@ -418,9 +423,10 @@ module.exports=(async()=>{
       'A connected but rate-limited request cannot start a second paid Agent');
      emptyPaymentReport=true;
      await page.reload();
+     await page.locator('#amazon-cloud-legacy > summary').click();
      await page.waitForFunction(()=>document.querySelector('#cloud-detail')?.textContent
       .includes('ZERO Amazon payment rows'));
-     const emptyDetail=await page.locator('#cloud-detail').innerText();
+     const emptyDetail=await page.locator('#cloud-detail').textContent();
      assert.match(emptyDetail,/Readable completed Amazon charges: 0/,
       'Show zero payment extraction records as a real failure, not a blank successful report');
      assert.match(emptyDetail,/Last usable Amazon report/,
