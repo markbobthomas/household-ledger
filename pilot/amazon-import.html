@@ -261,6 +261,8 @@ function renderCloud(data){
   '. Unique charge-to-product matches: '+Number(data.lastPaymentMatches||0)+'.');
  if(data.pausedReason==='empty-payments')
   parts.push('The latest TinyFish check found ZERO Amazon payment rows. This is a browser extraction failure, not proof that you have no Amazon charges. Do not repeat a paid check until the page/navigation issue is addressed.');
+ if(data.pausedReason==='empty-report')
+  parts.push('This is an older generic error and may describe a Payments scan that returned zero rows, not missing item prices. Check the latest completed TinyFish run before approving another paid test. The next version will distinguish the two failures.');
  if(data.runLimitReason)parts.push('Next paid check held: '+data.runLimitReason+'.');
  if(data.connected&&data.amazonSignInConfirmed===false)parts.push('TinyFish did not confirm a saved Amazon login. See setup steps and Save the Amazon session before allowing paid checks.');
  if(data.lastSuccessAt)parts.push('Last usable Amazon report: '+new Date(data.lastSuccessAt).toLocaleString()+'.');
