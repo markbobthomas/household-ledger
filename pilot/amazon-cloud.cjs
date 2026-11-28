@@ -106,7 +106,8 @@ function safeStatus(state){
  const c=state.amazonCloud||{},waiting=eligible(state).length,usage=runsInWindow(c),
   manual=manualCandidates(state),
   possible=Object.values(state.ledgerAdjustments?.amazonEvidence||{}).filter(e=>
-   e?.match==='possible'&&e?.uncertainty==='cloud-unverified-settlement').length,
+   e?.match==='possible'&&['cloud-unverified-settlement',
+    'payment-order-products-not-shipment-verified'].includes(e?.uncertainty)).length,
   notes=state.ledgerAdjustments?.predictions?.transactionNotes||{},
   unnoted=eligible(state,{retry:true}).filter(t=>
    !String(notes[t.key]||'').trim()),
@@ -130,6 +131,7 @@ function safeStatus(state){
    !!state.ledgerAdjustments?.predictions?.transactionNotes?.[t.key]).length,
   lastPaymentCount:c.lastPaymentCount||0,
   lastPaymentMatches:c.lastPaymentMatches||0,
+  lastPaymentCheckedAt:c.lastPaymentCheckedAt||null,
   lastAttemptAt:c.lastAttemptAt||null,lastSuccessAt:c.lastSuccessAt||null,
   lastCheckedAt:c.lastCheckedAt||null,
   lastOutcome:c.lastOutcome||'Not yet checked',lastCount:c.lastCount||0,
