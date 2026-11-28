@@ -191,8 +191,12 @@ module.exports=(async()=>{
     await page.locator('#review-card #accept').waitFor();
     assert.match(await page.locator('#review-count').innerText(),/2 remaining/);
     assert.equal(await page.locator('#results').isHidden(),true,'No diagnostics before import');
-    assert.equal(await page.locator('#browser-sync-setup').count(),0,
-     'Desktop setup was replaced rather than duplicated');
+    assert.equal(await page.locator('#browser-sync-setup').count(),1,
+     'Desktop setup is the primary, single recommended integration');
+    assert.equal(await page.locator('#amazon-copy-address').isVisible(),true);
+    assert.equal(await page.locator('#amazon-cloud').isVisible(),false,
+     'Paid legacy agent is collapsed by default');
+    await page.locator('#amazon-cloud-legacy > summary').click();
     assert.equal(await page.locator('#amazon-cloud').isVisible(),true,
      'Cloud setup is available on desktop and iPhone');
     assert.match(await page.locator('#amazon-cloud').innerText(),/Monday, Thursday and Saturday/);
