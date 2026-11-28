@@ -103,12 +103,12 @@ module.exports=(async()=>{
     emptyPaymentReport=false,pilotResponseMode='started';
    const tinyfishRequests=[],manualRequests=[],pilotRequests=[];
    const cloudSnapshot=()=>({
-    connected:tinyfishConnected,enabled:tinyfishEnabled&&!tinyfishBlocked,
+    connected:tinyfishConnected,enabled:tinyfishEnabled&&!tinyfishBlocked&&!emptyPaymentReport,
     paymentPilotRequired:tinyfishPilotNeeded,
     pendingAmazonCharges:2,
     lastOutcome:emptyPaymentReport?'Paused: TinyFish read zero Amazon payment transactions':
      tinyfishBlocked?'Paused: TinyFish declined the request; no paid run started':'Not yet checked',
-    runActive:false,needsAttention:tinyfishBlocked,
+    runActive:false,needsAttention:tinyfishBlocked||emptyPaymentReport,
     pausedReason:emptyPaymentReport?'empty-payments':
      tinyfishBlocked?'invalid-report':null,
     manualReviewAvailable:tinyfishBlocked&&!manualSaved,
