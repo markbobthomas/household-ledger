@@ -1,0 +1,110 @@
+'use strict';
+// Fictional-only regression: parser, validation and private authenticated save.
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),
+ fs=require('node:fs'),os=require('node:os'),path=require('node:path'),
+ http=require('node:http'),{spawn}=require('node:child_process');
+const P=require('../browser/amazon-ledger/payment-scraper.js'),
+ V=require('../pilot/amazon-browser-payments.cjs');
+const id='123-1234567-1234567',now=new Date(),
+ today=now.toISOString().slice(0,10);
+const row={transactionDate:today,amountCents:4737,orderId:id,kind:'charge',
+ productScope:'order',titles:['Fictional wooden utensil holder']};
+assert.equal(P.parsePayment('Payment charged on November 27, 2026 $47.37 Order # '+id).row.amountCents,4737);
+assert.equal(P.parsePayment('Refund November 27, 2026 $47.37 Order # '+id).reason,'not-settled-charge');
+assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 $2.00 Order # '+id).reason,'missing-or-ambiguous-amount');
+assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' '+id).row.orderId,id);
+assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' 999-2222222-3333333').reason,'missing-or-ambiguous-order');
+assert.equal(P.parsePayment('Payment Feb 30, 2026 $47.37 Order # '+id).reason,'missing-or-ambiguous-date');
+assert.equal(V.validate({payments:[row,row]},now).length,1,'Duplicate payment rows ignored');
+for(const bad of [
+ {...row,productScope:'payment'},
+ {...row,amountCents:0},
+ {...row,kind:'refund'},
+ {...row,titles:[]},
+ {...row,transactionDate:'2020-01-01'},
+ {...row,orderId:'not-an-order'},
+ {...row,titles:['Fake\nheader']}
+])assert.throws(()=>V.validate({payments:[bad]},now));
+assert.throws(()=>V.validate({payments:[]},now));
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ledger-amazon-browser-')),
+ secret=crypto.randomBytes(32).toString('hex'),
+ key=crypto.createHash('sha256').update(secret).digest(),
+ file=path.join(dir,'pilot.enc'),password='fictional-browser-payment-password-123',
+ port=19926;
+function encrypt(value){
+ const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+ const data=Buffer.concat([cipher.update(Buffer.from(JSON.stringify(value))),cipher.final()]);
+ return JSON.stringify({iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),data:data.toString('base64')});
+}
+function decrypt(filename){
+ const x=JSON.parse(fs.readFileSync(filename,'utf8')),cipher=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(x.iv,'base64'));
+ cipher.setAuthTag(Buffer.from(x.tag,'base64'));
+ return JSON.parse(Buffer.concat([cipher.update(Buffer.from(x.data,'base64')),cipher.final()]).toString());
+}
+const tx={id:'fictional-amazon-debit',accountId:'fictional-card',date:today,
+ merchant:'Amazon Marketplace',name:'Amazon Marketplace',amount:47.37,pending:false};
+const txKey='bank:'+JSON.stringify([tx.accountId,tx.id]);
+const initial={items:[{id:'fictional-item',token:'fictional-token',accountIds:[tx.accountId]}],
+ accounts:[{id:tx.accountId,itemId:'fictional-item',name:'Fictional credit card',
+ type:'credit',subtype:'credit card',current:100}],
+ transactions:{[tx.id]:tx},ledgerAdjustments:{predictions:{},categoryOverrides:{[tx.id]:'Other'},
+  categoryProvenance:{[tx.id]:{source:'manual',category:'Other'}}},
+ amazonCloud:{enabled:true,apiKey:'fictional-key',profileId:'fictional-profile',run:null,
+  baselineAt:now.toISOString()}};
+fs.writeFileSync(file,encrypt(initial));
+const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
+ const raw=body===undefined?null:JSON.stringify(body);
+ const request=http.request({hostname:'127.0.0.1',port,path:route,method,headers:{
+  ...headers,...(raw?{'Content-Type':'application/json','X-Pilot-Action':'1'}:{})
+ }},res=>{
+  let text='';res.on('data',x=>text+=x);
+  res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,data:JSON.parse(text||'{}')}));
+ });
+ request.on('error',reject);request.end(raw);
+});
+(async()=>{
+ const env={...process.env,PORT:String(port),PILOT_STATE_PATH:file,PILOT_PASSWORD:password,
+  PILOT_ENCRYPTION_KEY:secret,PLAID_ENV:'sandbox',PLAID_CLIENT_ID:'fictional-id',
+  PLAID_SECRET:'fictional-secret'};
+ const child=spawn(process.execPath,['pilot/server.cjs'],
+  {cwd:path.resolve(__dirname,'..'),env,stdio:['ignore','ignore','pipe']});
+ child.stderr.on('data',x=>process.stderr.write(x));
+ try{
+  let ready=false;
+  for(let i=0;i<150;i++){
+   try{if((await req('/healthz')).status===200){ready=true;break}}catch{}
+   await new Promise(resolve=>setTimeout(resolve,40));
+  }
+  assert(ready,'Private fictional server did not start');
+  const route='/api/ledger/amazon-browser-import';
+  assert.equal((await req(route,'POST',{payments:[row]})).status,401,'Login required');
+  const login=await req('/auth/login','POST',{password});
+  assert.equal(login.status,200);
+  const cookie=login.headers['set-cookie'].find(x=>x.startsWith('__Host-ledger_session='));
+  const headers={Cookie:cookie};
+  assert.equal((await req(route,'POST',{payments:[{...row,productScope:'payment'}]},headers)).status,400,
+   'Browser cannot claim shipment-level confirmation');
+  assert.equal(decrypt(file).amazonCloud.enabled,true,'Invalid report leaves settings untouched');
+  const post=await req(route,'POST',{payments:[row]},headers);
+  assert.equal(post.status,200,JSON.stringify(post.data));
+  assert.equal(post.data.paymentRows,1);
+  assert.equal(post.data.confirmedMatches,0);
+  assert.equal(post.data.possibleMatches,1);
+  assert.equal(post.data.tinyFishAutomaticDisabled,true);
+  const saved=decrypt(file);
+  assert.equal(saved.amazonCloud.enabled,false,'No future TinyFish paid automatic checks');
+  assert.deepEqual(saved.transactions,initial.transactions,'No bank source changes');
+  assert.equal(saved.ledgerAdjustments.categoryOverrides[tx.id],'Other','Manual category preserved');
+  assert.equal(saved.ledgerAdjustments.amazonAllocations?.[tx.id],undefined,
+   'Missing item prices cannot create item allocations');
+  const note=decrypt(file+'.forecasts').transactionNotes[txKey];
+  assert.match(note,/^Possible Amazon: Fictional wooden utensil holder/);
+  const again=await req(route,'POST',{payments:[row]},headers);
+  assert.equal(again.status,200);
+  assert.equal(again.data.savedNotes,0,'Repeated payment sync does not rewrite a Note');
+  assert.deepEqual(decrypt(file).transactions,initial.transactions,'Idempotent bank history');
+  console.log('PASS Amazon browser payment import: strict parser, auth, conservative Notes, manual categories, TinyFish OFF, idempotence');
+ }finally{
+  child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));
+ }
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));
