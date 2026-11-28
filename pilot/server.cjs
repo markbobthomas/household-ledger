@@ -544,15 +544,19 @@ async function runCloudAmazon(manual=false){
     lastError:'Bank refresh needs attention. Use Sync in Ledger.'};
    await save();return cloudStatus();
   }
-  // A manually consented paid check may retry a previously inspected charge
-  // that still has NO product Note; scheduled checks only visit new charges.
-  const savedNotes=state.ledgerAdjustments?.predictions?.transactionNotes||{};
-  const targets=manual?cloudAmazon.eligible(state,{retry:true}).filter(t=>
-   !String(savedNotes[t.key]||'').trim()):cloudAmazon.eligible(state);
+  // A manually consented payment-first check may revisit previously
+  // inspected purchases that still have no product Note OR an unchanged,
+  // importer-produced Possible Note. The latter may safely become verified
+  // only after a unique charge-linked product is observed; hand-edited Notes
+  // and previously confirmed payments are never re-targeted.
+  const targets=manual?cloudAmazon.manualCandidates(state):cloudAmazon.eligible(state);
   if(!targets.length){
-   state.amazonCloud={...state.amazonCloud,lastOutcome:'No new Amazon charges; TinyFish was not started',
+   const outcome=manual?
+    'Payment test not started: no unresolved Amazon charges in the last 45 days with missing product Notes or eligible unverified Possible Notes. No paid TinyFish run started.':
+    'Automatic Amazon check skipped: no new eligible posted charges. No paid TinyFish run started.';
+   state.amazonCloud={...state.amazonCloud,lastOutcome:outcome,
     lastCount:0,lastMatched:0,lastUnmatched:0,lastCheckedAt:stamp()};
-   await save();return {skipped:true,...cloudStatus()};
+   await save();return {skipped:true,skipReason:'no-eligible-charges',...cloudStatus()};
   }
   // Reserve the exact target set BEFORE the provider can charge. An unknown
   // outcome remains blocked and needs manual reconciliation, never auto-retry.
