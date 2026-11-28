@@ -250,7 +250,7 @@ function renderCloud(data){
  ];
  if(Number(data.possibleAmazonCharges)>0)
   parts.push('Possible Amazon product Notes saved (not confirmed): '+
-   Number(data.possibleAmazonCharges)+'. No verification click is required for these Notes.');
+   Number(data.possibleAmazonCharges)+'. These are tentative product identities, NOT verified purchases. They can stay as Possible Notes until actual payment evidence is available.');
  if(data.paymentPilotRequired)parts.push('The payment-first method reads actual Amazon charges rather than order totals. A paid manual test is required before the automatic schedule resumes.');
  if(data.connected)parts.push('Recent unresolved charges eligible for a manual payment-first test: '+
   Number(data.manualCandidateCount||0)+
