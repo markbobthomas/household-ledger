@@ -252,6 +252,9 @@ function renderCloud(data){
   parts.push('Possible Amazon product Notes saved (not confirmed): '+
    Number(data.possibleAmazonCharges)+'. No verification click is required for these Notes.');
  if(data.paymentPilotRequired)parts.push('The payment-first method reads actual Amazon charges rather than order totals. A paid manual test is required before the automatic schedule resumes.');
+ if(data.connected)parts.push('Recent unresolved charges eligible for a manual payment-first test: '+
+  Number(data.manualCandidateCount||0)+
+  ' (including '+Number(data.manualPossibleCount||0)+' existing unverified Possible Notes).');
  if(data.lastPaymentCount)parts.push('Payment records observed in last test: '+Number(data.lastPaymentCount)+'. Unique payment-to-product matches: '+Number(data.lastPaymentMatches||0)+'.');
  if(data.runLimitReason)parts.push('Next paid check held: '+data.runLimitReason+'.');
  if(data.connected&&data.amazonSignInConfirmed===false)parts.push('TinyFish did not confirm a saved Amazon login. See setup steps and Save the Amazon session before allowing paid checks.');
@@ -271,7 +274,7 @@ async function cloudAction(action){
  cloudMessage(action.action==='reprocess'?
   'Rechecking saved Amazon orders — no paid browser run…':
   action.action==='run'?'Checking for posted Amazon purchases…':'Saving Amazon settings…');
- let problem=null;
+ let problem=null,completion=null;
  try{
   const endpoint=action.action==='run'?'/run':
    action.action==='reprocess'?'/reprocess':'/settings';
@@ -280,9 +283,14 @@ async function cloudAction(action){
   const data=await cloudApi(endpoint,payload);
   renderCloud(data);
   if(action.action==='connect')$('cloud-api-key').value='';
-  if(data.started)cloudMessage('TinyFish started one Amazon check. You can close this page.');
-  if(data.reprocessing)cloudMessage('Reading the completed TinyFish result; no new browser run was started.');
-  if(data.skipped)cloudMessage('No new Amazon charges; TinyFish was not started.');
+  if(data.started)completion='A NEW paid TinyFish payment check started. Amazon results will appear after it finishes.';
+  else if(data.reprocessing)completion='Reading the saved Amazon result for FREE. No new browser run started.';
+  else if(data.skipped)completion=data.lastOutcome||
+   'No eligible Amazon purchases to check. No paid TinyFish browser run started.';
+  else if(data.busy)completion='Another Amazon check is already active. No second paid run started.';
+  else if(action.action==='run'&&!data.error&&!data.limitReached)
+   completion='Payment test did not start: '+(data.lastError||data.lastOutcome||
+    'check the detailed Amazon status')+'. No successful paid browser start was confirmed.';
   if(data.error||data.limitReached||(data.needsAttention&&!data.reprocessing))
    problem=data.error||data.lastError||data.lastOutcome||'Please check the Amazon update details.';
  }catch(error){problem=error.message}
@@ -290,9 +298,13 @@ async function cloudAction(action){
   cloudBusy=false;
   for(const id of ['cloud-connect','cloud-toggle','cloud-now','cloud-disconnect','cloud-replay'])$(id).disabled=false;
   await refreshCloud();
+  // A server status refresh must not erase the answer to the user's click.
   if(problem){
-   cloudMessage('Amazon updates need attention: '+problem);
+   cloudMessage('Amazon check did not start or needs attention: '+problem);
    $('cloud-activity').open=true;
+  }else if(completion){
+   cloudMessage(completion);
+   if(action.action==='run'||action.action==='reprocess')$('cloud-activity').open=true;
   }
  }
 }
