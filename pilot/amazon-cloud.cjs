@@ -81,11 +81,30 @@ function eligible(state,options={}){
  }).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,200)
   .map(t=>({key:keyFor(t),id:String(t.id),accountId:String(t.accountId)}));
 }
+// Only a provider-created, unchanged Possible Note with valid structured
+// evidence is eligible for an automatic upgrade. A user's handwritten or
+// edited Note is not interchangeable with an importer-generated suggestion.
+function upgradeablePossible(state,tx){
+ const adjustments=state.ledgerAdjustments||{},
+  old=adjustments.amazonEvidence?.[tx.id],
+  note=String(adjustments.predictions?.transactionNotes?.[keyFor(tx)]||'');
+ return old?.match==='possible'&&Evidence.valid(old,tx)&&
+  note.startsWith('Possible Amazon')&&note===Evidence.note(old);
+}
+function manualCandidates(state){
+ const notes=state.ledgerAdjustments?.predictions?.transactionNotes||{},
+  byKey=new Map(Object.values(state.transactions||{}).map(t=>[keyFor(t),t]));
+ return eligible(state,{retry:true}).filter(t=>{
+  const tx=byKey.get(t.key);
+  return tx&&(!String(notes[t.key]||'').trim()||upgradeablePossible(state,tx));
+ });
+}
 function paymentPilotPassed(cloud){
  return cloud?.paymentPilotVersion===PAYMENT_VERSION;
 }
 function safeStatus(state){
  const c=state.amazonCloud||{},waiting=eligible(state).length,usage=runsInWindow(c),
+  manual=manualCandidates(state),
   possible=Object.values(state.ledgerAdjustments?.amazonEvidence||{}).filter(e=>
    e?.match==='possible'&&e?.uncertainty==='cloud-unverified-settlement').length,
   notes=state.ledgerAdjustments?.predictions?.transactionNotes||{},
@@ -106,6 +125,9 @@ function safeStatus(state){
   replayReady=!!c.apiKey&&!c.run&&!!replayId&&earlier;
  return {enabled:c.enabled===true,connected:!!c.apiKey,
   paymentPilotRequired:!!c.apiKey&&!paymentPilotPassed(c),
+  manualCandidateCount:manual.length,
+  manualPossibleCount:manual.filter(t=>
+   !!state.ledgerAdjustments?.predictions?.transactionNotes?.[t.key]).length,
   lastPaymentCount:c.lastPaymentCount||0,
   lastPaymentMatches:c.lastPaymentMatches||0,
   lastAttemptAt:c.lastAttemptAt||null,lastSuccessAt:c.lastSuccessAt||null,
@@ -364,7 +386,8 @@ function preparePayments(state,payments,categories,targets){
  // payment list. A repeated payment or another bank debit that could own it
  // makes the identity ambiguous; never pick by superficial order proximity.
  for(const tx of scoped){
-  if(String(notes[keyFor(tx)]||'').trim())continue;
+  if(String(notes[keyFor(tx)]||'').trim()&&!upgradeablePossible(state,tx))
+   continue;
   const amount=Math.round(Number(tx.amount)*100);
   if(!Number.isSafeInteger(amount)||amount<=0)continue;
   const found=payments.filter(p=>p.kind==='charge'&&p.amountCents===amount&&
@@ -576,4 +599,5 @@ function visited(cloud,run,matchedKeys=[]){
 module.exports={local,due,eligible,safeStatus,ensureKey,validateKey,start,getRun,
  parseOrders,prepare,visited,baseline,limit,runsInWindow,RECOVERY_VERSION,MAX_RUNS_30_DAYS,
  MAX_ESTIMATED_RUN_USD,DEFAULT_AGENT_MAX_STEPS,MAX_DURATION,goal,orderSchema,
- paymentSchema,PAYMENT_URL,PAYMENT_VERSION,knownGoal,paymentPilotPassed};
+ paymentSchema,PAYMENT_URL,PAYMENT_VERSION,knownGoal,paymentPilotPassed,
+ manualCandidates,upgradeablePossible};

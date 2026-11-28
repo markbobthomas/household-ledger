@@ -225,6 +225,41 @@ assert.equal(orderScoped.paymentMatches,0,
  'Whole-order products cannot be attributed to just one payment/shipment');
 assert.match(orderScoped.next.predictions.transactionNotes[paymentKey],/^Possible Amazon:/);
 assert.equal(orderScoped.next.categoryOverrides['fictional-payment-match'],undefined);
+// Regression: an earlier Maybe/Possible product Note is still unresolved.
+// The manual payment-first pilot must be able to revisit it after an earlier
+// paid run scanned it, and promote the Note ONLY if the old importer-produced
+// value was not edited by a person.
+const priorPossibleState={...paymentState,ledgerAdjustments:{
+ ...orderScoped.next,categoryOverrides:{'fictional-payment-match':'Other'}},
+ amazonCloud:{enabled:true,scanned:{[paymentKey]:today}}};
+assert.equal(cloud.eligible(priorPossibleState).length,0,
+ 'Scheduled automatic checks still never re-bill previously scanned charges');
+assert.equal(cloud.manualCandidates(priorPossibleState).length,1,
+ 'Manual payment test includes previously scanned unresolved Possible Notes');
+assert.equal(cloud.safeStatus(priorPossibleState).manualCandidateCount,1);
+assert.equal(cloud.safeStatus(priorPossibleState).manualPossibleCount,1);
+const upgradedPossible=cloud.prepare(priorPossibleState,paymentReport,['Shopping'],[paymentKey]);
+assert.equal(upgradedPossible.paymentMatches,1);
+assert.equal(upgradedPossible.hasNotes,true,
+ 'A verified payment link promotes intact importer-produced Possible Notes');
+assert.match(upgradedPossible.next.predictions.transactionNotes[paymentKey],
+ /^Amazon: Fictional bamboo organizers/);
+assert.equal(upgradedPossible.next.categoryOverrides['fictional-payment-match'],'Other',
+ 'Manually chosen category survives product Note promotion');
+assert.equal(upgradedPossible.next.amazonAllocations['fictional-payment-match'],undefined);
+assert.deepEqual(priorPossibleState.transactions,paymentState.transactions,
+ 'Bank source transactions remain unchanged');
+const handwrittenPossible={...priorPossibleState,ledgerAdjustments:{
+ ...priorPossibleState.ledgerAdjustments,predictions:{
+ ...priorPossibleState.ledgerAdjustments.predictions,
+ transactionNotes:{[paymentKey]:'Possible Amazon: Personal corrected product'}}}};
+assert.equal(cloud.manualCandidates(handwrittenPossible).length,0,
+ 'Manually edited Possible Amazon Notes are not silently retargeted or overwritten');
+assert.equal(cloud.prepare(handwrittenPossible,paymentReport,['Shopping'],[paymentKey])
+ .next.predictions.transactionNotes[paymentKey],
+ 'Possible Amazon: Personal corrected product');
+assert.equal(cloud.manualCandidates({...paymentState,ledgerAdjustments:paid.next}).length,0,
+ 'An already verified Amazon match is not a billable retry target');
 const incompletePayment=cloud.parseOrders({status:'COMPLETED',result:{
  signedIn:true,complete:true,payments:[payment(today,'unknown')]}});
 assert.equal(cloud.prepare(paymentState,incompletePayment,['Shopping'],[paymentKey]).hasNotes,false,
