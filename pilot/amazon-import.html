@@ -244,21 +244,28 @@ function renderCloud(data){
  cloudMessage(summary);
  const parts=[
   'New Amazon charges not yet checked: '+Number(data.pendingAmazonCharges||0)+'.',
-  'Amazon charges without product Notes (last 45 days): '+Number(data.unnotedAmazonCharges||0)+'.',
+  'Amazon charges without ANY product Note (last 45 days): '+Number(data.unnotedAmazonCharges||0)+'.',
   'Last result: '+(data.lastOutcome||'Not checked yet')+'.',
   'Browser starts in the last 30 days: '+Number(data.runsLast30Days||0)+' of '+Number(data.maxRuns30Days||13)+'.'
  ];
  if(Number(data.possibleAmazonCharges)>0)
   parts.push('Possible Amazon product Notes saved (not confirmed): '+
-   Number(data.possibleAmazonCharges)+'. No verification click is required for these Notes.');
+   Number(data.possibleAmazonCharges)+'. These are tentative product identities, NOT verified purchases. They can stay as Possible Notes until actual payment evidence is available.');
  if(data.paymentPilotRequired)parts.push('The payment-first method reads actual Amazon charges rather than order totals. A paid manual test is required before the automatic schedule resumes.');
  if(data.connected)parts.push('Recent unresolved charges eligible for a manual payment-first test: '+
   Number(data.manualCandidateCount||0)+
   ' (including '+Number(data.manualPossibleCount||0)+' existing unverified Possible Notes).');
- if(data.lastPaymentCount)parts.push('Payment records observed in last test: '+Number(data.lastPaymentCount)+'. Unique payment-to-product matches: '+Number(data.lastPaymentMatches||0)+'.');
+ if(data.lastPaymentCheckedAt)parts.push('Last payment-first attempt: '+
+  new Date(data.lastPaymentCheckedAt).toLocaleString()+
+  '. Readable completed Amazon charges: '+Number(data.lastPaymentCount||0)+
+  '. Unique charge-to-product matches: '+Number(data.lastPaymentMatches||0)+'.');
+ if(data.pausedReason==='empty-payments')
+  parts.push('The latest TinyFish check found ZERO Amazon payment rows. This is a browser extraction failure, not proof that you have no Amazon charges. Do not repeat a paid check until the page/navigation issue is addressed.');
+ if(data.pausedReason==='empty-report')
+  parts.push('This is an older generic error and may describe a Payments scan that returned zero rows, not missing item prices. Check the latest completed TinyFish run before approving another paid test. The next version will distinguish the two failures.');
  if(data.runLimitReason)parts.push('Next paid check held: '+data.runLimitReason+'.');
  if(data.connected&&data.amazonSignInConfirmed===false)parts.push('TinyFish did not confirm a saved Amazon login. See setup steps and Save the Amazon session before allowing paid checks.');
- if(data.lastSuccessAt)parts.push('Last completed Amazon report: '+new Date(data.lastSuccessAt).toLocaleString()+'.');
+ if(data.lastSuccessAt)parts.push('Last usable Amazon report: '+new Date(data.lastSuccessAt).toLocaleString()+'.');
  if(data.lastError)parts.push('Action needed: '+data.lastError);
  $('cloud-detail').textContent=parts.join(' ');
  if(data.needsAttention||data.lastError)$('cloud-activity').open=true;

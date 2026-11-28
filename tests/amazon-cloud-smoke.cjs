@@ -80,6 +80,12 @@ assert.match(cloud.goal(),/productScope="payment"/,
 assert.match(cloud.goal(),/Do not return card numbers/i,
  'Never export card details through structured browser output');
 assert.equal(cloud.PAYMENT_URL,'https://www.amazon.com/cpe/yourpayments/transactions');
+assert.match(cloud.goal(),/If the Transactions list is EMPTY/,
+ 'A successful saved Amazon session does not prove the payment list loaded');
+assert.match(cloud.goal(),/navigate through Amazon Account > Your Payments > Transactions/,
+ 'If the direct Transactions link is empty, retry using Amazon page navigation');
+assert.match(cloud.goal(),/DO NOT report a complete empty payment history/,
+ 'A recent purchase history and an empty payment result must fail closed');
 assert.deepEqual(cloud.orderSchema.properties.orders.items.properties.cents,
  {type:'integer',nullable:true},'Nullable item price must be TinyFish schema compatible');
 assert.equal(cloud.safeStatus({amazonCloud:{apiKey:'fictional',profileId:'prof_test123456',
@@ -204,6 +210,13 @@ const paymentReport=cloud.parseOrders({status:'COMPLETED',result:{
  signedIn:true,complete:true,payments:[payment()]}});
 assert.equal(paymentReport.length,0,'Payment records are NOT legacy priced order records');
 assert.equal(paymentReport.payments.length,1);
+const emptyPayments=cloud.parseOrders({status:'COMPLETED',result:{
+ signedIn:true,complete:true,payments:[]}});
+assert.equal(emptyPayments.payments.length,0,
+ 'Parser reports empty payment list so server can classify it as extraction failure');
+assert.throws(()=>cloud.parseOrders({status:'COMPLETED',result:{
+ signedIn:true,complete:false,payments:[]}}),/Transactions list was not readable/,
+ 'Agent-flagged unreadable payment UI is not a completed bank reconciliation');
 const paid=cloud.prepare(paymentState,paymentReport,
  ['Home & Maintenance','Shopping'],[paymentKey]);
 assert.equal(paid.paymentMatches,1,'Unique exact actual charge and shipment-linked items can save a verified product Note');
@@ -294,6 +307,15 @@ assert.throws(()=>cloud.parseOrders({status:'COMPLETED',result:{
 assert.equal(cloud.paymentPilotPassed({paymentPilotVersion:cloud.PAYMENT_VERSION}),true);
 assert.equal(cloud.paymentPilotPassed({enabled:true}),false,
  'The existing automatic update toggle alone cannot authorize a new untested browser strategy');
+assert.equal(cloud.safeStatus({transactions:paymentState.transactions,
+ amazonCloud:{lastPaymentCheckedAt:new Date().toISOString(),
+  lastPaymentCount:0,lastPaymentMatches:0,pausedReason:'empty-payments'}}).lastPaymentCount,0,
+ 'A completed but empty payment extraction explicitly reports ZERO readable charges');
+assert.equal(cloud.safeStatus({transactions:paymentState.transactions,amazonCloud:{
+ lastPaymentCheckedAt:new Date().toISOString()}}).lastPaymentCheckedAt!==null,true);
+assert.equal(cloud.safeStatus({transactions:paymentState.transactions,
+ ledgerAdjustments:orderScoped.next,amazonCloud:{}}).possibleAmazonCharges,1,
+ 'Tentative Notes from payment-wide order products remain visible for manual review');
 
 const baseline=cloud.baseline(fixture,{enabled:false,scanned:{}},new Date());
 assert.ok(baseline.baselineAt,'A safe first-enable point must be durable');

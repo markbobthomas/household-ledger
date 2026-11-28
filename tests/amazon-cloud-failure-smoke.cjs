@@ -11,12 +11,14 @@ const stamp=new Date().toISOString(),day=stamp.slice(0,10);
 const tx={id:'fictional-charge',accountId:'fictional-checking',date:day,
  name:'AMZN Mktp',merchant:'AMZN Mktp',amount:21.99,pending:false};
 const chargeKey='bank:'+JSON.stringify([tx.accountId,tx.id]);
+const previousUsefulRun='87654321-4321-4321-4321-210987654321';
 const root={items:[{id:'fictional-item',token:'fictional-plaidsafe',
  accountIds:[tx.accountId]}],accounts:[{id:tx.accountId,itemId:'fictional-item',
  name:'Fictional Checking',type:'depository',subtype:'checking',current:500}],
  transactions:{[tx.id]:tx},ledgerAdjustments:{predictions:{}},
  amazonCloud:{enabled:true,apiKey:'fictional-tinyfish-key-123456789',
   profileId:'prof_fictional_amazon123',baselineAt:stamp,
+  lastCompletedRunId:previousUsefulRun,lastCompletedRunAt:stamp,
   run:{id:'12345678-1234-1234-1234-123456789012',
    startedAt:stamp,status:'running',targets:[chargeKey]}}};
 const encode=data=>{
@@ -78,6 +80,19 @@ async function verify(label,provider,reason){
    assert.equal(cloud.pausedReason,reason,label+' must identify why it paused');
    assert.equal(cloud.scanned?.[chargeKey],undefined,label+' must not mark unknown charge checked');
    assert.equal(cloud.lastSuccessAt,undefined,label+' must never report a false success');
+   assert.equal(cloud.lastCompletedRunId,previousUsefulRun,
+    label+' must not replace an earlier usable report with unusable data');
+   assert.equal(cloud.lastCompletedRunAt,stamp,
+    label+' must preserve earlier usable report timestamp');
+   if(reason==='empty-payments'){
+    assert.equal(cloud.lastPaymentCount,0);
+    assert.equal(cloud.lastPaymentMatches,0);
+    assert.ok(cloud.lastPaymentCheckedAt);
+    assert.match(cloud.lastOutcome,/zero Amazon payment transactions/i);
+    assert.match(cloud.lastError,/does NOT mean Amazon had no charges/i);
+    assert.doesNotMatch(cloud.lastOutcome+cloud.lastError,/fully priced Amazon orders/i);
+    assert.equal(cloud.lastFailedRunId,root.amazonCloud.run.id);
+   }
   }
   assert.deepEqual(saved.transactions,root.transactions,label+' must not touch source bank data');
   assert.equal(fs.existsSync(file+'.forecasts'),false,
@@ -95,6 +110,10 @@ async function verify(label,provider,reason){
    date:day,shipmentDate:day,cents:2199,charged:2199}]}},'invalid-report');
  await verify('empty',{status:'COMPLETED',result:{signedIn:true,
   complete:true,orders:[]}},'empty-report');
+ await verify('empty-payments',{status:'COMPLETED',created_at:stamp,
+  result:{signedIn:true,complete:true,payments:[]}},'empty-payments');
+ await verify('unreadable-payments',{status:'COMPLETED',created_at:stamp,
+  result:{signedIn:true,complete:false,payments:[]}},'invalid-report');
  await verify('no-match',{status:'COMPLETED',created_at:stamp,result:{signedIn:true,
   complete:true,orders:[{orderId:'123-1234567-1234567',
    title:'Fictional unrelated item',
@@ -102,7 +121,7 @@ async function verify(label,provider,reason){
    shipmentDate:new Date(Date.now()-20*86400000).toISOString().slice(0,10),
    cents:9999,charged:9999}]}},'no-matches');
  await verify('failed',{status:'FAILED',result:null},'run-failed');
- console.log('PASS Amazon cloud failure isolation: four bad reports paused, no repeat spending or bank mutations');
+ console.log('PASS Amazon cloud failure isolation: empty payments and order failures pause safely, preserve previous good reports, no repeat spending or bank mutations');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{
  fs.rmSync(folder,{recursive:true,force:true});
 });
