@@ -65,7 +65,25 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
 <body><main>
 <a href="/">← Ledger</a>
 <h1>Amazon purchases</h1>
-<p class="muted">Connect TinyFish once to match Amazon purchases automatically, without leaving a computer on. No new expenses are created. You can still import an Amazon order file manually below.</p>
+<p class="muted">Use the desktop Amazon extension to compare actual Amazon payments with existing bank charges. No paid browser agent or Amazon password is needed.</p>
+<section class="panel" id="browser-sync-setup" aria-label="Desktop Amazon payment sync">
+ <h2>Amazon sync on your computer</h2>
+ <p>Start with a single <strong>Sync now</strong>. It reads Amazon <strong>Your Payments → Transactions</strong> and linked order details. Uncertain products stay labeled <strong>Possible</strong>—never guessed or auto-categorized.</p>
+ <ol>
+  <li>On a Mac or PC, <a href="https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">download the Ledger extension ZIP</a> and unzip it.</li>
+  <li>In Chrome open <strong>chrome://extensions</strong>, enable Developer mode, choose <strong>Load unpacked</strong> and select the <strong>browser/amazon-ledger</strong> folder.</li>
+  <li>In the same Chrome profile, sign in to <a href="https://www.amazon.com/cpe/yourpayments/transactions" target="_blank" rel="noopener noreferrer">Amazon Transactions</a> and private Ledger.</li>
+  <li>Open the extension, paste this private Ledger address, select <strong>Connect Ledger</strong>, then <strong>Sync now</strong>. Approve Amazon access only when asked. You can enable six-hour checks after a successful test.</li>
+ </ol>
+ <div class="actions">
+  <button type="button" id="amazon-copy-address">Copy this Ledger address</button>
+  <a class="button" href="https://github.com/markbobthomas/household-ledger/blob/main/browser/amazon-ledger/README.md" target="_blank" rel="noopener noreferrer">Detailed setup and troubleshooting</a>
+ </div>
+ <p class="muted" id="amazon-extension-message" role="status" aria-live="polite"></p>
+ <p class="muted">The extension runs only while Chrome is open. This is a locally installed extension, not an automatically updated Web Store release. When Amazon changes the page, Ledger will report unreadable records instead of inventing matches. Use the ZIP importer below as a fallback.</p>
+</section>
+<details id="amazon-cloud-legacy">
+ <summary><strong>Older TinyFish integration (paid; no longer recommended)</strong></summary>
 <section class="panel" id="amazon-cloud" aria-label="Automatic Amazon updates">
  <h2>Automatic Amazon updates</h2>
  <p>Set this up once. Then Ledger checks <strong>Monday, Thursday and Saturday</strong> for new, posted Amazon charges. It opens TinyFish only when there is something new to match.</p>
@@ -156,6 +174,7 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
   <p>The ZIP/CSV import below remains available for complete order history.</p>
  </details>
 </section>
+</details>
 <section class="panel" id="manual-amazon-import">
  <h2>Import Amazon order history</h2>
  <p class="muted">Upload the Amazon Orders ZIP or item-level CSV (up to 79 MB). Older saved Notes still work without another upload.</p>
@@ -184,7 +203,7 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
  <summary><strong>Details and other import options</strong></summary>
  <p class="muted">Confirmed matches use amounts and dates and can split one posted charge among product categories. Possible and date-only matches remain clearly labeled. Existing handwritten Notes, manual category choices and all bank amounts remain untouched.</p>
  <label class="checkline"><input type="checkbox" id="include-other"> Include existing Other categories in the AI review. These are never changed without your approval.</label>
- <p class="muted">Cloud Amazon updates are configured above. The manual importer remains available if Amazon cannot be read automatically.</p>
+ <p class="muted">Desktop Amazon sync is recommended above. The ZIP/CSV importer remains available when Amazon cannot be read automatically.</p>
  <section aria-label="Private Amazon matching quality" id="amazon-quality">
   <h3>Saved Amazon matching quality</h3>
   <p class="muted">Counts use your current saved posted Amazon charges, not the number of products uploaded. No data is sent to AI to calculate these figures.</p>

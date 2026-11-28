@@ -29,14 +29,15 @@ async function refresh(){
  current={ledgerOrigin:data.ledgerOrigin,autoEnabled:!!data.autoEnabled};
  if(data.ledgerOrigin)el('ledger').value=data.ledgerOrigin;
  el('auto-toggle').textContent=data.autoEnabled?'Turn off automatic sync':'Enable automatic sync';
- el('run-now').hidden=!data.autoEnabled;
+ el('run-now').hidden=!data.ledgerOrigin;
  let text=data.autoEnabled?'Automatic sync is on. Runs approximately every 6 hours when Chrome/Edge is running.':
   'Automatic sync is off.';
  if(data.lastAutoAttempt)text+='\nLast check: '+dateText(data.lastAutoAttempt);
  if(data.lastAutoSuccess)text+='\nLast success: '+dateText(data.lastAutoSuccess);
  if(data.lastAutoResult&&data.lastAutoSuccess)text+='\nLast result: '+
-  Number(data.lastAutoResult.items||0)+' Amazon items read; '+
-  Number(data.lastAutoResult.applied||0)+' saved changes.';
+  Number(data.lastAutoResult.paymentsRead||0)+' Amazon payments read; '+
+  Number(data.lastAutoResult.notes||0)+' Notes saved; '+
+  Number(data.lastAutoResult.unreadable||0)+' unreadable product links.';
  if(data.lastAutoError)text+='\nNeeds attention: '+data.lastAutoError;
  el('auto-details').textContent=text;
 }
@@ -74,18 +75,26 @@ el('auto-toggle').addEventListener('click',async()=>{
    await refresh();
    // First check runs immediately. Subsequent checks use a persistent alarm.
    const result=await send('LEDGER_AMAZON_AUTO_NOW');
-   message('Synced '+Number(result.items||0)+' order items; '+
-    Number(result.applied||0)+' saved changes.');
+   message('Read '+Number(result.paymentsRead||0)+' payments; saved '+
+    Number(result.notes||0)+' Notes. '+
+    (result.truncated?'Only the first 30 order links were checked.':'') );
   }
  }catch(error){message(error.message)}
  finally{await refresh();busy(false)}
 });
 el('run-now').addEventListener('click',async()=>{
- busy(true);message('Checking Amazon and saving confirmed matches…');
+ busy(true);message('Reading Amazon Payments and linked orders…');
  try{
-  const result=await send('LEDGER_AMAZON_AUTO_NOW');
-  message('Synced '+Number(result.items||0)+' order items; '+
-   Number(result.applied||0)+' saved changes.');
+  if(!current.ledgerOrigin)throw Error('Connect private Ledger first.');
+  // Request host access in a direct user gesture.
+  const granted=await chrome.permissions.request({origins:[AMAZON_ACCESS]});
+  if(!granted)throw Error('Allow Amazon access to check payment transactions.');
+  const result=await send('LEDGER_AMAZON_CHECK_NOW');
+  message('Read '+Number(result.paymentsRead||0)+' payments; '+
+   Number(result.notes||0)+' Notes saved; '+
+   Number(result.possible||0)+' possible matches. '+
+   (result.unreadable?'Unreadable order links: '+result.unreadable+'. ':'')+
+   (result.truncated?'More than 30 orders were found; only the first 30 were checked.':''));
  }catch(error){message(error.message)}
  finally{await refresh();busy(false)}
 });

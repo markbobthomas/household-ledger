@@ -24,6 +24,11 @@ jobs:
           node --check pilot/category-ai-ui.js
           node --check pilot/category-ai-automation.cjs
           node --check pilot/amazon-cloud.cjs
+          node --check pilot/amazon-browser-payments.cjs
+          node --check browser/amazon-ledger/background.js
+          node --check browser/amazon-ledger/payment-scraper.js
+          node --check browser/amazon-ledger/popup.js
+          node --check tests/amazon-browser-payments-smoke.cjs
           node --check tests/amazon-cloud-smoke.cjs
           node --check tests/amazon-cloud-server-smoke.cjs
           node --check tests/amazon-cloud-finish-smoke.cjs

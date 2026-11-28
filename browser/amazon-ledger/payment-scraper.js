@@ -1,0 +1,108 @@
+/* Read-only parser for Amazon's signed-in Your Payments → Transactions page.
+ * DOM/labels are deliberately treated as untrusted. If the page changes, fail
+ * with an incomplete report, never silently turn an order total into a charge.
+ * No credentials, cookies or bank transactions are read by this script.
+ */
+(function(root){
+ 'use strict';
+ const ORDER=/\b\d{3}-\d{7}-\d{7}\b/g,MAX_ROWS=100;
+ const clean=value=>String(value||'').replace(/\s+/g,' ').trim();
+ const textOf=node=>clean(node?.innerText||node?.textContent||'');
+ const validId=id=>/^\d{3}-\d{7}-\d{7}$/.test(id||'');
+ const money=value=>{
+  const m=clean(value).replace(/,/g,'').match(/^\$ ?(\d+)\.(\d{2})$/);
+  if(!m)return null;
+  const n=Number(m[1])*100+Number(m[2]);
+  return Number.isSafeInteger(n)&&n>0&&n<=20000000?n:null;
+ };
+ function date(value){
+  const s=clean(value),ymd=s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  let iso=ymd?ymd[0]:'';
+  if(!iso){
+   const m=s.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2}),?\s+(\d{4})\b/i);
+   if(!m)return '';
+   const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+   iso=m[3]+'-'+String(months.indexOf(m[1].slice(0,3).toLowerCase())+1).padStart(2,'0')+
+    '-'+m[2].padStart(2,'0');
+  }
+  const test=new Date(iso+'T12:00:00Z');
+  return Number.isNaN(test.getTime())||test.toISOString().slice(0,10)!==iso?'':iso;
+ }
+ function unique(values){return [...new Set(values.filter(Boolean))]}
+ function orderLinks(node){
+  const links=[];
+  for(const a of node?.querySelectorAll?.('a[href]')||[]){
+   const href=a.getAttribute('href')||'';
+   if(!/(?:orderID|orderId|order-id)=|\/order-details\b/i.test(href))continue;
+   const id=href.match(ORDER)?.[0];
+   if(validId(id))links.push(id);
+  }
+  return unique(links);
+ }
+ function parsePayment(text,linkedIds=[]){
+  const s=clean(text);
+  if(s.length<18||s.length>4000)return {reason:'row-size'};
+  if(/\b(?:refund|refunded|reversal|returned|authorization|pending)\b/i.test(s))
+   return {reason:'not-settled-charge'};
+  const ids=unique([...(s.match(ORDER)||[]),...linkedIds]);
+  if(ids.length!==1)return {reason:'missing-or-ambiguous-order'};
+  // A payment row can have multiple prices (item prices, subtotals or fees).
+  // A unique visible amount is required; never guess which is the settlement.
+  const values=unique((s.match(/\$\s*[\d,]+\.\d{2}\b/g)||[]).map(money));
+  if(values.length!==1)return {reason:'missing-or-ambiguous-amount'};
+  const labelled=s.match(/\b(?:transaction date|charged on|payment date|paid on)\s*:?\s*((?:[A-Za-z]+\s+\d{1,2},?\s+\d{4})|(?:\d{4}-\d{2}-\d{2}))/i);
+  const dates=unique((s.match(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember|t)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/gi)||[]).map(date));
+  const when=labelled?date(labelled[1]):dates.length===1?dates[0]:'';
+  if(!when)return {reason:'missing-or-ambiguous-date'};
+  return {row:{transactionDate:when,amountCents:values[0],orderId:ids[0],
+   kind:'charge',productScope:'order',titles:[]}};
+ }
+ function scanPayments(doc){
+  const elements=Array.from(doc.querySelectorAll(
+   '[data-testid*="transaction"],[data-test-id*="transaction"],[class*="transaction"],tr,li,.a-box,[data-order-id]'));
+  const rows=[],skipped={},seen=new Set();
+  // Smaller contained elements take precedence over outer grouping wrappers.
+  elements.sort((a,b)=>textOf(a).length-textOf(b).length);
+  for(const node of elements.slice(0,1400)){
+   const text=textOf(node);
+   if(text.length>4000||!text.includes('$'))continue;
+   const result=parsePayment(text,orderLinks(node));
+   if(result.row){
+    const row=result.row,key=[row.orderId,row.transactionDate,row.amountCents].join('|');
+    if(seen.has(key))continue;
+    seen.add(key);rows.push(row);
+   }else if((text.match(ORDER)||[]).length||orderLinks(node).length){
+    skipped[result.reason]=(skipped[result.reason]||0)+1;
+   }
+   if(rows.length>=MAX_ROWS)break;
+  }
+  // No "success" for a signed-in but unreadable page (the prior agent bug).
+  return {rows,skipped,pages:1,complete:rows.length>0};
+ }
+ function scanOrder(doc,id){
+  if(!validId(id))return [];
+  const visible=textOf(doc.body||doc);
+  if(!visible.includes(id)||/\b(?:sign in|enter your password|verify your identity)\b/i.test(
+   visible.slice(0,250)))return [];
+  const selectors=[
+   '.shipment a[href*="/dp/"]','.shipment a[href*="/gp/product/"]',
+   '[class*="shipment"] a[href*="/dp/"]',
+   '[data-component="purchased-item"] a',
+   '.a-fixed-left-grid a[href*="/dp/"]','.a-fixed-left-grid a[href*="/gp/product/"]',
+   '[data-testid="order-item"] a[href*="/dp/"]'
+  ].join(',');
+  const generic=/^(?:view item|view order|order details|return item|write a review|buy it again|track package|image)$/i;
+  const titles=[];
+  for(const link of doc.querySelectorAll(selectors)){
+   const t=textOf(link);
+   if(t.length<5||t.length>240||generic.test(t)||validId(t)||titles.includes(t))continue;
+   titles.push(t);
+   if(titles.length>40)break;
+  }
+  // >40 products means an incomplete list; do not attach it to any payment.
+  return titles.length>40?[]:titles;
+ }
+ const api={parsePayment,scanPayments,scanOrder,date,money};
+ root.LedgerAmazonPayments=api;
+ if(typeof module!=='undefined'&&module.exports)module.exports=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

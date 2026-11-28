@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Ledger Amazon Orders Sync",
-  "version": "0.2.0",
-  "description": "Automatically refresh Amazon order details in Ledger while your desktop browser is running.",
+  "name": "Ledger Amazon Payments Sync",
+  "version": "0.3.0",
+  "description": "Read Amazon payment transactions and linked orders in your signed-in desktop browser, then match Notes in private Ledger.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -15,7 +15,7 @@
     "http://127.0.0.1/*"
   ],
   "action": {
-    "default_title": "Amazon order sync for Ledger",
+    "default_title": "Amazon payment sync for Ledger",
     "default_popup": "popup.html"
   },
   "background": {

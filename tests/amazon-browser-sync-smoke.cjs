@@ -49,6 +49,7 @@ assert.ok(!manifest.permissions.includes('cookies'),'No Amazon cookie API or sto
 const vm=require('node:vm');
 (async()=>{
  const fixtureCsv=csv;
+ const payment={transactionDate:'2026-11-22',amountCents:2950,orderId:id,kind:'charge',productScope:'order',titles:[]};
  const saved={ledgerOrigin:'https://ledger.example.test',autoEnabled:false};
  const tabs=new Map(),created=[],removed=[],alarmCalls=[],uploads=[];
  let tabCounter=0,listener=null,alarmListener=null,onStartup=null,onInstalled=null,allowAmazon=true,amazonRedirect=false;
@@ -83,9 +84,11 @@ const vm=require('node:vm');
    const tab=tabs.get(options.target.tabId);
    assert.ok(tab,'Cannot inject into an unknown tab');
    if(options.files){
-    assert.deepEqual(Array.from(options.files),['scraper.js']);
+    assert(['scraper.js','payment-scraper.js'].includes(options.files[0]));
     return [{result:true}];
    }
+   if(tab.url.includes('/cpe/yourpayments/transactions'))return [{result:{complete:true,rows:[payment],pages:1,skipped:{}}}];
+   if(tab.url.includes('/gp/your-account/order-details'))return [{result:['Laundry detergent, 50 oz']}];
    if(tab.url.includes('amazon.com'))return [{result:await options.func()}];
    assert(tab.url.startsWith('https://ledger.example.test/amazon-import'));
    return [{result:await options.func(...options.args)}];
@@ -94,15 +97,19 @@ const vm=require('node:vm');
  const fetch=async(url,options={})=>{
   if(url==='/api/ledger/amazon-review')return {ok:true,
    headers:{get:k=>k==='x-ledger-revision'?'a'.repeat(64):null}};
-  if(url==='/api/ledger/amazon-import'){
+  if(url==='/api/ledger/amazon-browser-import'){
    uploads.push({url,options});
    assert.equal(options.method,'POST');
    assert.equal(options.credentials,'same-origin');
    assert.equal(options.headers['X-Pilot-Action'],'1');
    assert.equal(options.headers['X-Ledger-Revision'],'a'.repeat(64));
-   assert.equal(options.headers['X-Amazon-Dry-Run'],'0');
-   assert.equal(await options.body.text(),fixtureCsv);
-   return {ok:true,json:async()=>({applied:1,notesReady:1,confidentCategories:1})};
+   const body=JSON.parse(options.body);
+   assert.equal(body.payments.length,1);
+   assert.equal(body.payments[0].orderId,id);
+   assert.deepEqual(body.payments[0].titles,['Laundry detergent, 50 oz']);
+   assert.equal(body.payments[0].productScope,'order');
+   return {ok:true,json:async()=>({paymentRows:1,applied:1,savedNotes:1,
+    possibleMatches:1,confirmedMatches:0,tinyFishAutomaticDisabled:true})};
   }
   throw Error('Unexpected private Ledger route: '+url);
  };
@@ -124,10 +131,11 @@ const vm=require('node:vm');
  assert.equal(first.ok,true);
  assert.equal(first.applied,1);
  assert.equal(uploads.length,1);
- assert.equal(created.length,2,'Background sync creates an Amazon tab and a Ledger tab');
- assert.equal(removed.length,2,'Background tabs close after successful save');
+ assert.equal(created.length,3,'Browser reads payment, linked order and private Ledger tabs');
+ assert.equal(removed.length,3,'All temporary tabs close after successful save');
  assert.ok(saved.lastAutoSuccess);
  assert.equal(saved.lastAutoResult.applied,1);
+ assert.equal(saved.lastAutoResult.possible,1);
  assert.equal(saved.lastAutoError,'');
  assert(!Object.hasOwn(saved,'amazonPassword'),'No Amazon password is persisted');
  assert(!Object.hasOwn(saved,'orderCsv'),'No order CSV is persisted');
@@ -139,16 +147,16 @@ const vm=require('node:vm');
  assert.equal(failed.ok,false,'Amazon sign-in interruption is not a success');
  assert.match(failed.error,/sign-in or verification/);
  assert.match(saved.lastAutoError,/sign-in or verification/);
- assert.equal(removed.length,5,'Amazon tab closes even on failed sign-in');
+ assert.equal(removed.length,7,'Amazon tab closes even on failed sign-in');
  const prior=uploads.length;
  assert.equal((await send('LEDGER_AMAZON_AUTO_DISABLE')).enabled,false);
  assert.equal(saved.autoEnabled,false);
  alarmListener({name:'ledger-amazon-every-six-hours'});
  await new Promise(r=>setTimeout(r,10));
  assert.equal(uploads.length,prior,'No import occurs after disabling');
- assert.equal(created.length,5,'No new background tabs after disabling');
+ assert.equal(created.length,7,'No new background tabs after disabling');
  assert.equal(typeof onInstalled,'function');
- console.log('Automatic six-hour Amazon sync: alarm, consent, private save, status, sign-in recovery, disable PASS');
+ console.log('Payment-first six-hour Amazon sync: alarm, order details, private save, status, sign-in recovery, disable PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
 
 console.log('Amazon browser sync: conservative extraction, CSV interop, bank matching, extension permissions PASS');

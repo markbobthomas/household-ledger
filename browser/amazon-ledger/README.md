@@ -1,117 +1,47 @@
-# Legacy Amazon desktop extension (superseded)
+# Ledger Amazon Payments Sync — desktop Chrome / Edge
 
-**Recommended setup:** [Automatic Amazon updates using TinyFish](../../docs/AMAZON_CLOUD_SETUP.md). This no-PC-required flow is now shown in Ledger's Amazon purchases page. Existing extension files are kept for compatibility but should not be installed for a new setup; turn off the legacy extension if switching to TinyFish.
+**Preferred Amazon integration:** Free, locally installed Manifest V3 browser extension. The old paid TinyFish integration is legacy; Ledger's Amazon purchases page promotes this extension. **Real signed-in Amazon acceptance is not yet verified.** The extension intentionally fails closed if Amazon changes its page or does not expose actual payment rows and linked products.
 
----
+## Install on a Mac or PC
 
-# Automatic Amazon → Ledger sync (desktop Chrome / Edge)
+1. Download and unzip the [current Ledger source ZIP](https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip). You need the \`browser/amazon-ledger\` folder inside the extracted directory.
+2. In Chrome go to \`chrome://extensions\` (Edge: \`edge://extensions\`), switch on **Developer mode**, select **Load unpacked**, and choose precisely the \`browser/amazon-ledger\` folder containing \`manifest.json\`.
+3. Pin **Ledger Amazon Payments Sync** using the Extensions icon in the browser toolbar.
+4. Sign in to both your **private Ledger** site and [Amazon Your Payments → Transactions](https://www.amazon.com/cpe/yourpayments/transactions) in that same desktop browser profile.
+5. Open **Ledger → Amazon purchases**, click **Copy this Ledger address**, open the extension, paste the address, and click **Connect Ledger**. Chrome asks to approve access to that exact private Ledger origin.
+6. Click **Sync now**. When Chrome asks, approve access to Amazon.com. This reads the currently visible Amazon payment transaction list and up to 30 linked order details, then tries to match payment records to existing posted Amazon bank charges.
+7. Review the result. If it worked, you **may** enable six-hour scheduled checks. Scheduled checks operate only while that desktop browser is running; they do not run in the cloud or on an iPhone/iPad.
 
-**Status:** Implemented as an opt-in desktop extension. Fictional tests cover
-scheduling, automatic order extraction, the authenticated Ledger importer,
-session failures and pause/resume. **Signed-in live Amazon acceptance remains
-unverified**; Amazon may change its order pages.
+**Start with Sync now; don't turn on automatic checks until the real Amazon page works.** A successful save automatically disables future TinyFish **automatic** checks in the private Ledger backend; it does not cancel a TinyFish Agent already running. You can also turn TinyFish off manually in the legacy section of Ledger → Amazon purchases.
 
-Once installed and enabled, the extension checks approximately **every six
-hours while Chrome or Edge is running**. It matches readable Amazon orders to
-existing posted bank purchases, saves product names in Ledger Notes, applies
-only supported high-confidence category matches, and leaves uncertain purchases
-for Review. **It does not create transactions or edit source bank records.**
+## What is actually matched
 
-## Install once
+The extension starts from Amazon's **actual payment transaction rows** (date and charged amount), not order totals. It reads the associated order ID and loads a bounded number of corresponding Amazon order-details pages to look for product titles. Private Ledger compares payment amounts and dates to its own posted Amazon bank charges and rejects ambiguous ownership (for example, two bank charges with the same amount close to the same Amazon payment).
 
-1. On a **computer** (not iPad/iPhone), download the
-   [Ledger repository ZIP](https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip)
-   and unzip it.
-2. In desktop Chrome open `chrome://extensions` (Edge:
-   `edge://extensions`). Turn on **Developer mode** and choose
-   **Load unpacked**. Select the exact
-   `household-ledger-main/browser/amazon-ledger` folder containing
-   `manifest.json`, not the outer repository folder. Pin **Ledger Amazon
-   Orders Sync** from the browser's Extensions menu.
-3. Open your **private Ledger website** and Amazon.com in the **same browser
-   profile**, and sign in to both.
-4. In Ledger → **Amazon purchases**, expand
-   **Set up automatic Amazon sync on desktop** and choose
-   **Copy this Ledger address**.
-5. Open the pinned extension, paste the address and click **Connect Ledger**.
-   Approve access only to that private Ledger site. Click
-   **Enable automatic sync**, then approve access to Amazon order pages.
-
-The first check runs when you enable it. Later checks happen through the
-browser's scheduled alarms. The extension opens temporary inactive tabs to
-read your signed-in Amazon order pages and save through your signed-in Ledger
-website. The tabs close afterward.
-
-**No repeated download, upload or Import and save click is required for the
-automatic path.** The extension displays the last check, last successful
-check and any sign-in errors. Choose **Sync now** for an extra check or
-**Turn off automatic sync** to stop future checks.
-
-## What it does—and doesn't—sync
-
-- The order reader covers up to five Amazon order-history pages, currently
-  accepting only **clearly priced single-product orders** with recognizable
-  dates and totals. It skips uncertain, cancelled, mixed-item and refund
-  records rather than guessing.
-- The existing private Ledger importer matches by dates and amounts, adds
-  product Notes, avoids duplicate expenses and respects saved manual category
-  choices. Some uncertain matches may generate a clearly labeled possible
-  product Note; they must not be treated as confirmed.
-- Automatic importing does **not** automatically call paid AI categorization.
-  Ledger's built-in matching/category rules are applied when safe. You can
-  separately opt in to AI suggestions from Ledger.
-- ZIP/CSV import still handles multi-item purchases and longer order history.
-  The browser extension is **not** a replacement for that full export yet.
-- If the desktop browser is closed, alarms cannot run. Checks resume when
-  Chrome/Edge is running and the scheduled alarm fires. A session expiration,
-  Amazon security challenge or site-layout change may block checks.
-- Amazon browser sync and bank/Plaid refresh are separate: the matching uses
-  whatever bank transactions Ledger already has.
-
-## Security and privacy
-
-The owner authorized credential storage if required, but this implementation
-**does not need or store passwords**. It reuses existing signed-in Amazon and
-Ledger browser sessions. No password, session token, Amazon cookies or item
-titles are written into extension storage. It keeps only the private Ledger
-origin, on/off preference, timestamps, error/status text and aggregate
-counts. Product data travels only between Amazon pages and the existing
-authenticated Ledger import endpoint. No separate data-collection server is
-created.
-
-Automatic sync is **off by default**. Site access is requested only when you
-connect and enable it; no Amazon permissions are required for the existing
-manual Ledger ZIP importer.
+- **Possible Amazon Note:** A uniquely matched payment with a whole-order product list can contribute a clearly labeled **Possible Amazon** Note. Order-scoped products are not necessarily the exact products in a particular shipment; Ledger does not call them confirmed.
+- **No guessed amounts/categories:** A payment amount is not a per-item price. This path never invents item prices, creates new source transactions, creates category allocations, or overrides handwritten Notes and manually selected categories.
+- **Incomplete/empty scan:** If the Transactions list cannot be read, or linked product pages don't provide usable titles, the sync **fails without any changes**. It does not report success on a zero-row Payments screen.
+- **Bounded coverage:** Only the currently visible Transactions list is scanned, with at most 30 linked order IDs checked per run and 100 parsed payment rows. Some additional payments, split shipments, refunds, digital orders and promotional-charge arrangements may remain unresolved.
+- **Existing export:** Ledger's Amazon CSV/ZIP importer remains available and is preferable for full itemized pricing, split-charge categorization, and longer history. Bank/Plaid refresh is separate from Amazon sync.
 
 ## Troubleshooting
 
-| Problem | Action |
+| Symptom | Action |
 | --- | --- |
-| Can't install extension | Use Chrome/Edge on a computer. Select the exact folder containing `manifest.json`; enable Developer mode. |
-| Ledger connection rejected | Copy only the private site's HTTPS origin (no path, query or password). |
-| Amazon permission denied | Click **Enable automatic sync** again and approve Amazon access. |
-| Last check says sign in to Amazon | Open Amazon.com Your Orders, sign in or finish any verification, then click **Sync now**. |
-| Last check says sign in to Ledger | Open your private Ledger site in the same browser profile and sign in; click **Sync now**. |
-| No readable orders | Check a signed-in order page or use the Amazon ZIP/CSV importer for multi-item orders. |
-| No matching Ledger purchase | Wait for the bank charge to post or use the fuller ZIP/CSV import; automatic checks retry later. |
-| Nothing happens with browser closed | Keep desktop Chrome/Edge running for periodic checks. |
-| Want to stop | Open the extension and click **Turn off automatic sync**. |
-| Want to review each imported CSV | Use **Manual import (optional)**, open Amazon Your Orders, and click **Open manual import preview**. |
+| Chrome won't load the extension | Choose the inner \`browser/amazon-ledger\` directory with \`manifest.json\`, not the full repository folder. |
+| Extension says sign in to Amazon | Open Amazon Transactions in the same Chrome profile and complete sign-in or verification, then choose Sync now. |
+| "No readable charges" | On Amazon Transactions, check its date filter and confirm that actual payment rows render. If Amazon changed the page, do not rerun endlessly: capture the generic error text (not your purchases) for a code fix. |
+| "Products not readable" | Confirm Amazon's linked order details open normally; use ZIP import until the reader is updated. The extension does not guess from order totals. |
+| Ledger session error | Sign in to the **private** Ledger website in the same browser profile. Do not enter your Ledger password into the extension. |
+| Zero saved Notes | Payment rows may be valid but none may uniquely match a posted bank debit, or your Notes may already be filled. Check Ledger's actual posted purchases or use ZIP import. |
+| Browser closed | Scheduled checks cannot execute. Reopen Chrome and select Sync now if needed. |
+| Amazon changes its pages | Update the extension's code, download the latest ZIP, replace the existing extension files, and click Reload on \`chrome://extensions\`. An unpacked extension does **not** update itself automatically. |
+| Want to disable it | Choose Turn off automatic sync in the popup. Manual Sync now remains available. |
 
-## Technical scope and verification
+## Security, maintenance and verification
 
-The extension uses Manifest V3 `chrome.alarms` (six-hour interval),
-separately approved Amazon and Ledger origins, temporary same-origin tabs,
-an in-origin authenticated upload with Ledger's revision guard and importer,
-and no direct writes to bank history. A single-flight guard avoids concurrent
-automatic/manual syncs, and temporary tabs are closed on failure. A failed
-check is recorded and not reported as success. Server-side manual overrides
-and duplicate prevention remain authoritative.
+The extension requests access only to the explicitly selected private Ledger site and Amazon.com when you approve it. The extension does not read browser cookies or persist passwords, access tokens, order titles, bank records or full CSV exports to extension storage. It stores only the selected Ledger origin, enabled flag, aggregate counts, timestamps and failure message. It posts payment/order evidence only inside the authenticated Ledger web origin, with the existing revision/CSRF controls. The private server validates every field and uses its own bank data for matching. It does not expose the user's bank records to Amazon.
 
-Run `node tests/amazon-browser-sync-smoke.cjs` for synthetic extraction
-and extension integration tests. The private banking/forecast and
-desktop/iPhone browser regression suites must also pass before release.
+Run \`node tests/amazon-browser-sync-smoke.cjs\` and \`node tests/amazon-browser-payments-smoke.cjs\` to check synthetic payment reads, authorization, conservative attribution, no duplicate notes and TinyFish disablement. The full bank/forecast core and desktop Chromium/iPhone WebKit regressions must pass before release.
 
-This is an unpacked extension, not a Chrome Web Store listing, and it cannot
-run on iOS/iPadOS Chrome or Safari. Live Amazon-page compatibility is still
-a separate owner-side acceptance step.
+**Important:** These tests use fictional Amazon markup and banking fixtures. Compatibility with the owner's signed-in Amazon account can only be established by a real owner-side Sync now. A rendered page redesign may need a later extension update. Publishing to the Chrome Web Store for automatic distribution is a separate future step; this unpacked version requires manual reload on code updates.
