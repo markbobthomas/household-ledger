@@ -303,7 +303,7 @@ module.exports=(async()=>{
      'Orion troubleshooting is available but collapsed');
     await page.locator('#orion-install-help > summary').click();
     const troubleshooting=await page.locator('#orion-install-help').innerText();
-    assert.match(troubleshooting,/extension-only Orion ZIP/);
+    assert.match(troubleshooting,/extension-only ZIP/);
     assert.match(troubleshooting,/On My iPhone/);
     assert.match(troubleshooting,/remains missing/);
     assert.match(troubleshooting,/installation is unconfirmed/);
