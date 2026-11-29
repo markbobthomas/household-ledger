@@ -260,12 +260,15 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     await readOrderTitles(ids[n]));
    withinTime();
   }
-  const payments=scan.rows.filter(p=>titles.get(p.orderId)?.length).map(p=>({
-   transactionDate:p.transactionDate,amountCents:p.amountCents,orderId:p.orderId,
-   kind:'charge',productScope:'order',titles:titles.get(p.orderId)
-  }));
-  if(!payments.length)throw Error(
-   'Amazon payment amounts were read, but linked order products were not readable. Nothing was saved.');
+  // Preserve payment-only rows for private missing-Note diagnostics. Such rows
+  // never supply product titles and cannot create or categorize a new item.
+  const payments=scan.rows.map(p=>{
+   const items=titles.get(p.orderId);
+   return {transactionDate:p.transactionDate,amountCents:p.amountCents,
+    orderId:p.orderId,kind:'charge',productScope:'order',
+    titles:items||[],detailStatus:items?(items.length?'read':'unreadable'):'not-checked'};
+  });
+  const readable=payments.filter(p=>p.titles.length).length;
   withinTime();
   await reportStage('Sending matching payments to Ledger…');
   if(!mobile){
@@ -289,7 +292,9 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   await reportStage('Saving matched Notes to Ledger…');
   const saved=await importPayments(ledgerTab.id,payments);
   return {paymentsRead:scan.rows.length,ordersChecked:ids.length,
-   productsFound:payments.length,unreadable:scan.rows.length-payments.length,
+   productsFound:readable,
+   unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
+   notChecked:payments.filter(p=>p.detailStatus==='not-checked').length,
    truncated:ids.length<new Set(scan.rows.map(p=>p.orderId)).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0),
@@ -300,7 +305,9 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    pendingUnmatched:Number(saved.pendingUnmatchedBankCharges||0),
    postedUnmatched:Number(saved.postedUnmatchedBankCharges||0),
    unmatched:Number(saved.unmatchedBankCharges||0),
-   protectedNotes:Number(saved.existingNonAmazonNotesProtected||0)};
+   protectedNotes:Number(saved.existingNonAmazonNotesProtected||0),
+   restored:Number(saved.notesRestored||0),
+   unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[]};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -378,7 +385,8 @@ async function checkNow({foreground=true}={}){
     pendingMatched:result.pendingMatched,pendingNotesSaved:result.pendingNotesSaved,
     pendingUnmatched:result.pendingUnmatched,postedUnmatched:result.postedUnmatched,
     unmatched:result.unmatched,truncated:result.truncated,
-    protectedNotes:result.protectedNotes};
+    protectedNotes:result.protectedNotes,restored:result.restored,
+    notChecked:result.notChecked,unmatchedDetails:result.unmatchedDetails};
    await chrome.storage.local.set({lastAutoSuccess:finishedAt,
     lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
    return result;
