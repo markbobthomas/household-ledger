@@ -17,6 +17,13 @@ assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' '+i
 assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' 999-2222222-3333333').reason,'missing-or-ambiguous-order');
 assert.equal(P.parsePayment('Payment Feb 30, 2026 $47.37 Order # '+id).reason,'missing-or-ambiguous-date');
 assert.equal(V.validate({payments:[row,row]},now).length,1,'Duplicate payment rows ignored');
+const paymentsFixture={querySelectorAll:()=>[
+ {textContent:'Payment charged on November 06, 2026 $47.37 Order # '+id,querySelectorAll:()=>[]},
+ {textContent:'Payment charged on November 29, 2026 $62.91 Order # 123-4567890-7654321',querySelectorAll:()=>[]}
+]};
+assert.deepEqual(P.scanPayments(paymentsFixture).rows.map(p=>p.transactionDate),
+ ['2026-11-29','2026-11-06'],
+ 'Bounded order-detail scan must prefer newest charges, not DOM text length');
 for(const bad of [
  {...row,productScope:'payment'},
  {...row,amountCents:0},
