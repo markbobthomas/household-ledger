@@ -40,7 +40,8 @@ function category(record,categories=[]){
     record.uncertainty==='owner-selected-no-amount-reconciliation'||
     record.uncertainty==='cloud-unverified-settlement'||
     record.uncertainty==='payment-transaction-no-item-prices'||
-    record.uncertainty==='payment-order-products-not-shipment-verified')return null;
+    record.uncertainty==='payment-order-products-not-shipment-verified'||
+    record.uncertainty==='payment-pending-bank-authorization')return null;
  let chosen=null;
  for(const choice of record.choices){
   if(!Array.isArray(choice.items)||!choice.items.length)return null;
