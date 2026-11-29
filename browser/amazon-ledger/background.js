@@ -122,18 +122,26 @@ async function paymentScan(tabId){
  await chrome.scripting.executeScript({target:{tabId},files:['payment-scraper.js']});
  const result=await chrome.scripting.executeScript({target:{tabId},
   func:async()=>{
-   let report=null;
-   // DOM completion can precede Amazon's asynchronously rendered list.
+   let report=null,last='',stable=0;
+   // Do not accept the first nonzero fragment. Wait for three matching
+   // observations of both the visible list and parsed payment rows.
    for(let n=0;n<12;n++){
     report=globalThis.LedgerAmazonPayments.scanPayments(document);
-    if(report.complete)break;
+    const signature=[report.rows.length,report.visibleCharges,
+     report.unparsedVisibleCharges].join('|');
+    stable=signature===last?stable+1:0;
+    last=signature;
+    if(n>=2&&stable>=2&&report.complete)break;
     await new Promise(resolve=>setTimeout(resolve,500));
    }
    return report;
   }});
  const scan=result?.[0]?.result;
+ if(scan?.unparsedVisibleCharges)
+  throw Error('Amazon Payments includes '+scan.unparsedVisibleCharges+
+   ' visible charged rows that could not be safely parsed. No Notes changed; inspect the Transactions list.');
  if(!scan?.complete||!Array.isArray(scan.rows)||!scan.rows.length)
-  throw Error('Amazon Payments displayed no readable charges. Check sign-in, date filter and Transactions list. No Notes were changed.');
+  throw Error('Amazon Payments was incomplete or had no readable charges. Check sign-in and Transactions. No Notes changed.');
  if(scan.rows.length>100)throw Error('Amazon Payments reported too many transactions for a safe sync.');
  return scan;
 }
@@ -316,7 +324,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    unmatched:Number(saved.unmatchedBankCharges||0),
    protectedNotes:Number(saved.existingNonAmazonNotesProtected||0),
    restored:Number(saved.notesRestored||0),
-   unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[]};
+   unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[],
+   visibleCharges:Number(scan.visibleCharges||0)};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -395,7 +404,8 @@ async function checkNow({foreground=true}={}){
     pendingUnmatched:result.pendingUnmatched,postedUnmatched:result.postedUnmatched,
     unmatched:result.unmatched,truncated:result.truncated,
     protectedNotes:result.protectedNotes,restored:result.restored,
-    notChecked:result.notChecked,unmatchedDetails:result.unmatchedDetails};
+    notChecked:result.notChecked,unmatchedDetails:result.unmatchedDetails,
+    visibleCharges:result.visibleCharges};
    await chrome.storage.local.set({lastAutoSuccess:finishedAt,
     lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
    return result;
