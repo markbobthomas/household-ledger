@@ -204,6 +204,54 @@ module.exports=(async()=>{
      'verify it appears','Amazon','Your Payments','Connect Ledger','Sync now'])
      assert(orionSteps.includes(phrase),'Missing explicit Orion instruction: '+phrase);
     assert.equal(await page.locator('#amazon-copy-address').isVisible(),true);
+    // Copy must work with a direct mobile tap and must send only the
+    // private website origin, never the /pilot page path or query.
+    await page.evaluate(()=>{
+     Object.defineProperty(document,'execCommand',{configurable:true,value(command){
+      if(command!=='copy')return false;
+      const field=document.querySelector('#amazon-manual-address');
+      window.__ledgerLegacyCopy={address:field.value,from:field.selectionStart,
+       to:field.selectionEnd};
+      return true;
+     }});
+    });
+    await page.locator('#amazon-copy-address').click();
+    const copiedLegacy=await page.evaluate(()=>window.__ledgerLegacyCopy);
+    assert.deepEqual(copiedLegacy,{
+     address:new URL(url).origin,from:0,to:new URL(url).origin.length
+    },'User tap selects and copies only the clean Ledger origin');
+    assert.match(await page.locator('#amazon-extension-message').innerText(),
+     /Ledger address copied/);
+    assert.equal(await page.locator('#amazon-manual-address').isHidden(),true,
+     'Manual address input stays collapsed after successful copy');
+
+    await page.evaluate(()=>{
+     Object.defineProperty(document,'execCommand',{configurable:true,value:()=>false});
+     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async value=>{window.__ledgerModernCopy=value}
+     }});
+    });
+    await page.locator('#amazon-copy-address').click();
+    await page.waitForFunction(()=>window.__ledgerModernCopy);
+    assert.equal(await page.evaluate(()=>window.__ledgerModernCopy),new URL(url).origin,
+     'Modern clipboard API receives only the Ledger origin when legacy copy is unavailable');
+    assert.match(await page.locator('#amazon-extension-message').innerText(),
+     /Ledger address copied/);
+
+    await page.evaluate(()=>{
+     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async()=>{throw Error('Clipboard blocked by browser')}
+     }});
+    });
+    await page.locator('#amazon-copy-address').click();
+    await page.waitForFunction(()=>document.querySelector('#amazon-extension-message')
+     ?.textContent.includes('Automatic copy was blocked'));
+    assert.equal(await page.locator('#amazon-manual-address').isVisible(),true,
+     'Manual select-and-copy fallback is visible when every clipboard method fails');
+    assert.equal(await page.locator('#amazon-manual-address').inputValue(),new URL(url).origin);
+    assert.equal(await page.locator('#amazon-manual-address-label').isVisible(),true);
+    assert.match(await page.locator('#amazon-extension-message').innerText(),
+     /Long-press the Ledger address below and choose Copy/);
     assert.equal(await page.locator('#amazon-desktop-setup').getAttribute('open'),null,
      'Desktop setup stays available but collapsed');
     assert.equal(await page.locator('#orion-install-help').getAttribute('open'),null,
