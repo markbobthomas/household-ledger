@@ -32,6 +32,25 @@ their real transactions; do not direct them to disconnect or change services
 based only on a hostname. Do not change live Render configuration as a means of
 verifying it.
 
+## Verified existing Render deployment — November 28, 2026 (Pacific)
+
+After the owner confirmed **My Workspace**, read-only Render inspection established that
+`household-ledger-test` is the **real, live banking Ledger service**, notwithstanding
+its historical name and the default fictional `render.yaml` Blueprint. The service
+is connected to this repository's `main` branch and starts with
+`node sandbox/server.cjs`. Its application boot log explicitly printed
+`Household Ledger live bank mode ready` at `2026-11-29T05:23:40Z`, confirming
+the `LIVE_PLAID_ENABLED=1` path into `pilot/server.cjs`. Render reported a
+**successful live** deployment of commit
+`041fc6c34a2262d8c66f6d3a8056af26f0e5ca36` at
+`2026-11-29T05:23:42Z`, matching the repository `main` at inspection.
+The existing persistent disk was present at `/var/data`; nothing was altered.
+The unauthenticated `/healthz` endpoint could not be read by the web fetch tool,
+so it was not independently checked over HTTP. These facts verify the running
+backend mode and deployment, **not** any private transaction contents or Amazon
+Notes writes. They do not guarantee the SHA remains current after subsequent
+commits and auto-deploys; always recheck before claiming a later release live.
+
 ## How to verify the private revision
 
 The private server's unauthenticated `GET /healthz` responds with `ok`,
