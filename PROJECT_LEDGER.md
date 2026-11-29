@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-11-29 — Refund status implementation (release validation pending):** Derive a read-only purchase refund indicator from confirmed same-account refund credits, with full/partial credited value and conservative unique-purchase matching. Display in full Activity, full Budget details, Lite Budget and Lite categorization; refund credits retain separate bank rows. No change to financial totals, Plaid records or predictions. CI, merge and Render verification pending.
+**2026-11-29 — Refund indicators VERIFIED LIVE:** [PR #905](https://github.com/markbobthomas/household-ledger/pull/905) merged as `8914dff3681ee0727aaf4cb36036daf05b4d5a76`; checked head `db197bbb` passed core CI #46314138620 and desktop Chromium/iPhone WebKit CI #46314138631. Existing Render service deploy `dep-dc69scjrjlhs739q8dmg` independently reported **live** at 21:51:18 UTC for the matching merge SHA. `/healthz` was inaccessible to public web fetch; separate endpoint check unavailable. Refund flags are derived only (no bank, forecast, category or net-spending mutation).
 
 **2026-11-29 — Lite Budget merchant name priority VERIFIED LIVE:** [PR #903](https://github.com/markbobthomas/household-ledger/pull/903) merged as `5ecdab4351213d15afb74027ba7e83b296a2af51`; exact tested PR head `df3b7eda5340170f566492ba4a85a39a45f8163e` passed [banking/forecast CI #46313047654](https://github.com/markbobthomas/household-ledger/actions/runs/46313047654) and [desktop Chromium/iPhone WebKit CI #46313047586](https://github.com/markbobthomas/household-ledger/actions/runs/46313047586). Private Render deploy `dep-dc69mp3rjlhs739q1gng` independently verified **live** for exact merged SHA at 2026-11-29 21:39:11 UTC. A long Note can no longer squeeze short merchant names like Amazon into A…; only optional note preview ellipsizes. Browser checks measure real rendered text width on desktop/iPhone. No bank data, API, budget arithmetic or permissions changed.
 
@@ -96,6 +96,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Show purchase refunds throughout Ledger and Lite
+
+A uniquely matched posted credit marks the original posted transaction **Refunded** or **Partially refunded** (credited amount); the credit remains a separate **Refund credit**. Display in Activity, full Budget detail, Lite review and Lite Budget. Repeated ambiguous merchants and pending credits do not mark a purchase as refunded. Fictional core and desktop/iPhone tests passed; PR #905 merged and Render release verified live. Bank records and spending math unchanged.
 
 ### 2026-11-29 — Keep full merchant name beside Lite Budget note
 
