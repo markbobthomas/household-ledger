@@ -219,6 +219,7 @@ async function importPayments(tabId,payments){
 }
 async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=false}={}){
  let amazonTab=null,ledgerTab=null,ownAmazonTab=false,ownLedgerTab=false;
+ let preScanned=null;
  const withinTime=()=>{
   if(Date.now()>deadline)throw Error('Amazon scan exceeded eight minutes before saving. No new Notes were confirmed. Review Amazon sign-in or use the ZIP importer.');
  };
@@ -244,16 +245,37 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     'Open your signed-in Ledger site in another Orion tab, return to the Amazon Payments tab, and tap Sync now. No Notes were changed.'};
    await reportStage('Foreground scan: reading visible Amazon Payments…');
   }else{
-   await reportStage('Opening Amazon Payments…');
-   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
-   ownAmazonTab=true;
-   const page=await loaded(amazonTab.id);
-   if(!paymentsPage(page.url))throw Error(
-    'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
+   // Two tabs with the same Amazon Payments URL can have very different
+   // lazy-loaded history. Read without scrolling or altering the owner's
+   // tabs, and prefer the one with the broadest VERIFIED charge coverage.
+   await reportStage('Checking already-open Amazon Payments tabs…');
+   let openTabs=[];
+   try{openTabs=await chrome.tabs.query({url:[AMAZON_URL+'*']})}catch{}
+   const options=[];
+   for(const tab of openTabs.filter(t=>paymentsPage(t.url)).slice(0,5)){
+    try{
+     const result=await paymentScan(tab.id);
+     options.push({tab,result});
+    }catch{}
+   }
+   options.sort((a,b)=>b.result.rows.length-a.result.rows.length||
+    Number(b.result.visibleCharges||0)-Number(a.result.visibleCharges||0));
+   if(options.length){
+    amazonTab=options[0].tab;preScanned=options[0].result;
+    await reportStage('Using '+preScanned.rows.length+
+     ' verified payments from an already-open Amazon tab…');
+   }else{
+    await reportStage('Opening Amazon Payments…');
+    amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
+    ownAmazonTab=true;
+    const page=await loaded(amazonTab.id);
+    if(!paymentsPage(page.url))throw Error(
+     'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
+   }
   }
-  const scan=mobile?await bounded(paymentScan(amazonTab.id),18000,
+  const scan=preScanned||(mobile?await bounded(paymentScan(amazonTab.id),18000,
    'Orion did not finish reading visible Amazon Payments. No Notes were changed.'):
-   await paymentScan(amazonTab.id);
+   await paymentScan(amazonTab.id));
   withinTime();
   await reportStage('Read '+scan.rows.length+' payments. Checking linked products…');
   // Only submit and request details for the payment date range accepted
