@@ -312,7 +312,7 @@ module.exports=(async()=>{
     await page.locator('#chrome-setup > summary').click();
     assert.match(await page.locator('#chrome-setup').innerText(),/Load unpacked/);
     await page.locator('#chrome-setup > summary').click();
-    assert.match(await page.locator('#browser-sync-setup').innerText(),
+    assert.match(await page.locator('#browser-sync-setup').textContent(),
      /don't use scheduled checks there/);
     assert.equal(await page.locator('#amazon-cloud').isVisible(),false,
      'Paid legacy agent is collapsed by default');
