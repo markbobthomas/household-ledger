@@ -411,7 +411,7 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   }
   if(message?.type==='LEDGER_AMAZON_AUTO_NOW')return autoRun();
   if(message?.type==='LEDGER_AMAZON_CHECK_NOW')
-   return checkNow({foreground:message.mode!=='desktop'});
+   return checkNow({foreground:message.mode==='foreground'});
   if(message?.type==='LEDGER_AMAZON_STATUS')return runStatus();
   throw Error('Unknown Amazon sync command');
  };

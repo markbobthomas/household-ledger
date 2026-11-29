@@ -65,7 +65,7 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
  vm.runInNewContext(source,{chrome,navigator:{userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/120.0'},
   URL,Date,Blob,setTimeout,clearTimeout,console},{filename:'background.js'});
  const send=(type)=>new Promise(resolve=>{
-  const accepted=listener({type},{id:'orion-fixture'},resolve);
+  const accepted=listener({type,mode:'foreground'},{id:'orion-fixture'},resolve);
   assert.equal(accepted,true);
  });
  const first=await send('LEDGER_AMAZON_CHECK_NOW');
