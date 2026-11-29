@@ -47,7 +47,42 @@ assert.ok(background.includes('new File([csv]'),'Uses existing authenticated imp
 assert(manifest.permissions.includes('alarms'),'Periodic sync must declare MV3 alarms');
 assert.ok(!manifest.permissions.includes('cookies'),'No Amazon cookie API or stored credentials');
 const vm=require('node:vm');
+async function verifyFastPageLoadAndTimeout(){
+ // Browser page may finish while the initial tabs.get Promise is pending.
+ // The listener must be installed before that event and always cleaned up.
+ const listeners=new Set();let issueComplete=true,getCalls=0;
+ const chrome={
+  runtime:{id:'race-fixture',onMessage:{addListener(){}},
+   onStartup:{addListener(){}},onInstalled:{addListener(){}}},
+  alarms:{onAlarm:{addListener(){}}},
+  tabs:{
+   onUpdated:{addListener(fn){listeners.add(fn)},removeListener(fn){listeners.delete(fn)}},
+   get(id){
+    getCalls++;
+    if(issueComplete)Promise.resolve().then(()=>{
+     for(const listener of [...listeners])
+      listener(id,{status:'complete'},{id,status:'complete',url:'https://www.amazon.com/'});
+    });
+    return Promise.resolve({id,status:'loading'});
+   }
+  }
+ };
+ const ctx=vm.createContext({chrome,URL,Date,Blob,setTimeout,clearTimeout,console});
+ vm.runInContext(background,ctx,{filename:'background.js'});
+ const loaded=await vm.runInContext('loaded(42,100)',ctx);
+ assert.equal(loaded.status,'complete','Fast page-completed event must not be missed');
+ assert.equal(listeners.size,0,'Listener removed after completion');
+ issueComplete=false;
+ await assert.rejects(vm.runInContext('loaded(43,25)',ctx),
+  /did not finish loading/,'A stalled page returns a bounded failure');
+ assert.equal(listeners.size,0,'Timeout removes the registered listener');
+ assert.equal(getCalls,2);
+ assert(background.includes('loaded(tab.id,11000)'),
+  'Individual order pages have a shorter load bound');
+ console.log('Amazon extension: fast tab completion and bounded timeout cleanup PASS');
+}
 (async()=>{
+ await verifyFastPageLoadAndTimeout();
  const fixtureCsv=csv;
  const payment={transactionDate:new Date().toISOString().slice(0,10),
   amountCents:2950,orderId:id,kind:'charge',productScope:'order',titles:[]};
