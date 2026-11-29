@@ -11,11 +11,11 @@ The filenames are platform-specific so a household member can download the Chrom
 ## Install on a Mac or PC
 
 1. On your computer, download and unzip [Ledger-Amazon-Chrome.zip](https://household-ledger-test.onrender.com/amazon-extension/chrome.zip). It directly contains the `amazon-ledger` extension folder and `INSTALL-CHROME.txt` inside it. You do **not** need the full repository ZIP.
-2. In Chrome go to \`chrome://extensions\` (Edge: \`edge://extensions\`), switch on **Developer mode**, select **Load unpacked**, and choose precisely the \`browser/amazon-ledger\` folder containing \`manifest.json\`.
+2. In Chrome go to \`chrome://extensions\` (Edge: \`edge://extensions\`), switch on **Developer mode**, select **Load unpacked**, and choose precisely the \`amazon-ledger\` folder containing \`manifest.json\`.
 3. Pin **Ledger Amazon Payments Sync** using the Extensions icon in the browser toolbar.
 4. Sign in to both your **private Ledger** site and [Amazon Your Payments → Transactions](https://www.amazon.com/cpe/yourpayments/transactions) in that same desktop browser profile.
 5. Open **Ledger → Amazon purchases**, click **Copy this Ledger address**, open the extension, paste the address, and click **Connect Ledger**. Chrome asks to approve access to that exact private Ledger origin.
-6. Click **Sync now**. When Chrome asks, approve access to Amazon.com. Manual Sync now reads the visible Amazon payment transaction list and up to eight linked order details, then tries to match payment records to existing posted Amazon bank charges. If the Payments page is not already visible, the extension opens it in front: reopen the popup and tap Sync now a second time.
+6. Click **Sync now** once. Approve Amazon.com access when Chrome asks. Desktop manual sync opens temporary inactive Amazon Payments and linked order-detail tabs (up to 30), then a private Ledger tab for saving matched Notes. No visible Payments tab, popup reopening, or second click is needed. Keep both Amazon and Ledger signed in to Chrome.
 7. Review the result. If it worked, you **may** enable six-hour scheduled checks. Scheduled checks operate only while that desktop browser is running; they do not run in the cloud or on an iPhone/iPad.
 
 **Start with Sync now; don't turn on automatic checks until the real Amazon page works.** A successful save automatically disables future TinyFish **automatic** checks in the private Ledger backend; it does not cancel a TinyFish Agent already running. You can also turn TinyFish off manually in the legacy section of Ledger → Amazon purchases.
@@ -29,15 +29,15 @@ Orion iOS has preliminary Chrome/Firefox extension support and **Extensions → 
 3. In Files, find the extracted `amazon-ledger` folder. **Move the complete `amazon-ledger` folder** to **Browse → On My iPhone → Orion → Extensions**. Keep all extension files together; don't move `manifest.json` on its own. If the Orion directory is absent, launch Orion and confirm Chrome extensions are enabled, then check Files again.
 4. Back in Orion tap **••• → Extensions → + → Install from File**. Select **the `amazon-ledger` folder** if the picker allows it; otherwise select `manifest.json` from inside it. **Return to Extensions and verify that Ledger Amazon Payments Sync is listed and enabled.**
 5. Only if it appears, sign in to [Amazon Payments Transactions](https://www.amazon.com/cpe/yourpayments/transactions) and private Ledger in Orion. On Ledger's Amazon page select **Copy this Ledger address**. Open the extension from Orion's Extensions list, paste the address and select **Connect Ledger**.
-6. Keep the Amazon Payments Transactions page visible. With your signed-in Ledger tab also open, tap **Sync now**. If the first tap opens Amazon Payments, let it finish loading; **reopen the extension and tap Sync now a second time**. On every device, manual Sync now reads the visible page, makes bounded same-origin order-detail requests (up to eight order IDs), and sends the result to the already-open signed-in Ledger tab. Check **Last sync result** for actual **Notes saved**; an **Action needed** result is not a completed scan. If scripting or background-worker support fails, stop. **Do not enable six-hour automatic checks on an iPhone**. Use the existing ZIP/CSV importer or desktop Chrome until phone compatibility is verified.
+6. Keep the Amazon Payments Transactions page visible. With your signed-in Ledger tab also open, tap **Sync now**. If the first tap opens Amazon Payments, let it finish loading; **reopen the extension and tap Sync now a second time**. On Orion iPhone, manual Sync now reads the visible page, makes bounded same-origin order-detail requests (up to eight order IDs), and sends the result to the already-open signed-in Ledger tab. Check **Last sync result** for actual **Notes saved**; an **Action needed** result is not a completed scan. If scripting or background-worker support fails, stop. **Do not enable six-hour automatic checks on an iPhone**. Use the existing ZIP/CSV importer or desktop Chrome until phone compatibility is verified.
 
-### Update an existing Orion installation to v0.3.3
+### Update an existing Orion installation to v0.3.4
 
-**An extension installed from files does not update automatically when Ledger's source changes.** If the extension popup doesn't show **Extension v0.3.3**, it is an older installation and cannot show the new Last sync result screen.
+**An extension installed from files does not update automatically when Ledger's source changes.** If the extension popup doesn't show **Extension v0.3.4**, it is an older installation with the previous manual-sync routing.
 
 1. Download a fresh [Orion extension ZIP](https://household-ledger-test.onrender.com/amazon-extension/orion.zip) and unzip it in iPhone **Files**. Replace the complete `amazon-ledger` folder under **On My iPhone → Orion → Extensions**. Do not copy only `manifest.json`.
 2. If Orion does not recognize the replacement, remove the old **Ledger Amazon Payments Sync** extension in Orion's Extensions menu, then use **+ → Install from File** to install the new folder or its `manifest.json`. Removing and reinstalling the extension may erase the extension's local settings and history; it does not erase Ledger bank data.
-3. Verify the popup says **Extension v0.3.3**. If the Ledger connection was reset, reconnect using **Copy this Ledger address** on your actual, bank-connected Ledger site; do not infer test/live status from the hostname.
+3. Verify the popup says **Extension v0.3.4**. If the Ledger connection was reset, reconnect using **Copy this Ledger address** on your actual, bank-connected Ledger site; do not infer test/live status from the hostname.
 4. Keep automatic checks **off** on iPhone. Ensure private Ledger is open in another Orion tab. From Amazon Payments, tap **Sync now** and check **Last sync result** for **Action needed** (e.g. open Payments/retry), **In progress**, **Completed** (payments read / Notes saved), **Failed**, or **Interrupted / not confirmed**. An interrupted run does not prove any Notes were saved.
 
 ### The file picker closes but nothing appears in Orion
@@ -55,14 +55,14 @@ The extension starts from Amazon's **actual payment transaction rows** (date and
 - **Possible Amazon Note:** A uniquely matched payment with a whole-order product list can contribute a clearly labeled **Possible Amazon** Note. Order-scoped products are not necessarily the exact products in a particular shipment; Ledger does not call them confirmed.
 - **No guessed amounts/categories:** A payment amount is not a per-item price. This path never invents item prices, creates new source transactions, creates category allocations, or overrides handwritten Notes and manually selected categories.
 - **Incomplete/empty scan:** If the Transactions list cannot be read, or linked product pages don't provide usable titles, the sync **fails without any changes**. It does not report success on a zero-row Payments screen.
-- **Bounded coverage:** Only the currently visible Transactions list is scanned, with at most eight linked order IDs for any manual Sync now (30 for desktop scheduled checks) and 100 parsed payment rows. Some additional payments, split shipments, refunds, digital orders and promotional-charge arrangements may remain unresolved.
+- **Bounded coverage:** The loaded Transactions list is scanned, with at most eight linked order IDs for Orion foreground Sync now (30 for desktop manual or scheduled checks) and 100 parsed payment rows. Some additional payments, split shipments, refunds, digital orders and promotional-charge arrangements may remain unresolved.
 - **Existing export:** Ledger's Amazon CSV/ZIP importer remains available and is preferable for full itemized pricing, split-charge categorization, and longer history. Bank/Plaid refresh is separate from Amazon sync.
 
 ## Verify a run actually updated Ledger Notes
 
 1. In the installed extension choose **Sync now**, with automatic iPhone checks still **off**. Check the result message: **payments read** counts Amazon payment records scanned, whereas **Notes saved** counts newly saved product Notes. A successful scan with **0 Notes saved** does **not** mean any bank transaction changed; a positive Notes count means Ledger reported saving them. **Possible matches** can still be unverified product identities.
 2. Open **Ledger → Transactions → Activity**, find a recent **posted Amazon charge**, and open its **Note**. Look for product details prefixed **Possible Amazon:**. A manually entered Note or a prior Amazon Note can prevent another Note from being saved; this is intentional, to protect earlier information.
-3. With extension **v0.3.3**, the **Last sync result** panel shows **In progress**, **Completed**, **Failed**, or **Interrupted / not confirmed**. A completed run shows payments read, orders checked, **Notes saved**, and possible matches. A check timestamp alone proves only that an attempt started; no completed result means no Notes are confirmed. A browser interruption is never treated as a successful import.
+3. With extension **v0.3.4**, the **Last sync result** panel shows **In progress**, **Completed**, **Failed**, or **Interrupted / not confirmed**. A completed run shows payments read, orders checked, **Notes saved**, and possible matches. A check timestamp alone proves only that an attempt started; no completed result means no Notes are confirmed. A browser interruption is never treated as a successful import.
 4. In **Ledger → Amazon purchases → Details and other import options → Saved Amazon matching quality**, view cumulative matches, legacy Notes, uncertain matches and unidentified charges. These are **cumulative**, not changes from the latest run.
 5. A direct check of an existing transaction's Note is the strongest confirmation. On iPhone Orion, background six-hour scheduled checks remain unverified; run **Sync now** manually instead.
 
@@ -70,7 +70,7 @@ The extension starts from Amazon's **actual payment transaction rows** (date and
 
 | Symptom | Action |
 | --- | --- |
-| Chrome won't load the extension | Choose the inner \`browser/amazon-ledger\` directory with \`manifest.json\`, not the full repository folder. |
+| Chrome won't load the extension | Choose the extracted \`amazon-ledger\` directory with \`manifest.json\`, not the full repository folder. |
 | Extension says sign in to Amazon | Open Amazon Transactions in the same Chrome profile and complete sign-in or verification, then choose Sync now. |
 | "No readable charges" | On Amazon Transactions, check its date filter and confirm that actual payment rows render. If Amazon changed the page, do not rerun endlessly: capture the generic error text (not your purchases) for a code fix. |
 | "Products not readable" | Confirm Amazon's linked order details open normally; use ZIP import until the reader is updated. The extension does not guess from order totals. |
@@ -88,11 +88,11 @@ Run \`node tests/amazon-browser-sync-smoke.cjs\` and \`node tests/amazon-browser
 
 **Important:** These tests use fictional Amazon markup and banking fixtures. Compatibility with the owner's signed-in Amazon account can only be established by a real owner-side Sync now. A rendered page redesign may need a later extension update. Publishing to the Chrome Web Store for automatic distribution is a separate future step; this unpacked version requires manual reload on code updates.
 
-### iPhone stall recovery (v0.3.3)
+### iPhone stall recovery (v0.3.4)
 
 Versions 0.3.1–0.3.2 could sit at **Opening Amazon Payments** because Orion sometimes supplies a desktop user agent to its extension service worker, accidentally selecting the hidden-tab desktop path. Version 0.3.3 makes **every manual Sync now** use the foreground path without relying on device detection. If the Payments tab isn't already visible, the extension opens it in front and records **Action needed**, rather than starting a worker that can hang. Reopen the extension **from the loaded Payments tab** and select Sync now. Keep your private Ledger signed in in a separate, already-open Orion tab; the extension reuses it rather than creating an inactive Ledger tab. If it isn't open, the extension explains what to do without claiming a successful sync.
 
-The manual foreground path reads up to eight order details using short, same-origin reads on Amazon; unreadable orders are skipped, never guessed. Orion's extension compatibility is still experimental, so real signed-in acceptance remains to be tested. Installing v0.3.3 requires replacing the whole folder and reloading/reinstalling in Orion; the website's Render deployment alone cannot update the installed extension.
+The manual foreground path reads up to eight order details using short, same-origin reads on Amazon; unreadable orders are skipped, never guessed. Orion's extension compatibility is still experimental, so real signed-in acceptance remains to be tested. Installing v0.3.4 requires replacing the whole folder and reloading/reinstalling in Orion; the website's Render deployment alone cannot update the installed extension.
 
 ### Version 0.3.3: why the iPhone stall reappeared
 

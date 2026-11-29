@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Desktop Chrome v0.3.4 routing fix:** Owner clarified prior `Amazon Payments opened` status came from desktop Chrome, not Orion. Popup incorrectly sent all manual clicks into phone foreground mode. v0.3.4 routes desktop to the existing full one-click payment/order/Notes workflow with auto OFF, preserves Orion foreground behavior, and updates ZIP steps/tests. User must reload/reinstall Chrome's unpacked extension; real Amazon account acceptance remains unverified.
+
 **2026-11-29 — Orion first-tap field observation:** Extension reported `Action needed` immediately after opening Amazon Payments; scan explicitly did not start and no Notes were changed. Source and fictional foreground test confirm this is intentional two-tap behavior when the visible tab is not yet Payments; it is **not** a scan failure or successful sync. Next: owner loads the Transactions list, reopens extension from that tab, taps Sync now, and reports the resulting stage/counts. Real account acceptance remains unverified. No code change.
 
 **2026-11-29 — Orion/Chrome extension setup VERIFIED LIVE:** [PR #879](https://github.com/markbobthomas/household-ledger/pull/879) merged at `057f8cc7f8ef77df4668cf41ec10a8d8fc20d4f8` (exact tested head `4869067953c5ee5acd6ee6e966d4a79ea1d77d7c`). Core banking/forecast CI [#46278320978](https://github.com/markbobthomas/household-ledger/actions/runs/46278320978) and desktop Chromium/iPhone WebKit CI [#46278320913](https://github.com/markbobthomas/household-ledger/actions/runs/46278320913) passed. Ledger → Amazon purchases now has independent expandable Orion iPhone and desktop Chrome/Edge steps with two authenticated ZIP downloads, `/amazon-extension/orion.zip` and `/amazon-extension/chrome.zip`. Both archives contain current source and browser-specific install instructions; ZIP CRC/source parity, auth-gated downloads and no bank mutation tested. Existing private Render deployment `057f8cc` is **live** (`2026-11-29T15:28:48Z`). No extension logic, bank state, Plaid, or service settings changed. Real signed-in Amazon-to-Ledger sync remains unverified, especially on Orion; use ZIP/CSV manual importer as fallback.
@@ -101,6 +103,10 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Chrome manual sync routing correction
+
+Corrects prior Orion attribution: desktop Chrome v0.3.3 used two-tap foreground mode. Explicit popup-selected desktop mode triggers full payment/order/Notes scan with auto OFF; fictional tests cover both modes. No bank/Plaid changes.
 
 ### 2026-11-29 — Orion first-tap status investigated (no code change)
 
