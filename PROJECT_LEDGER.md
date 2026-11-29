@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-11-29 — Desktop Amazon browser pending Note eligibility + scan coverage:** User requests including pending Amazon bank charges, and an explanation for a missing Note on an older order. Existing bank-only eligibility skipped pending. Desktop payment-first matching now includes pending as provisional Possible Notes (no auto category/Plaid mutation); browser status reports pending eligible/matched/newly noted/unresolved, posted unresolved, unreadable product links and 30-order scan limit. Payment list sorted newest-first before cap. Same order can have multiple charges and refunds; original missing-Note cause not provable from prior aggregate extension status. v0.3.5 source in branch; CI/merge/Render/user reinstall pending.
+**2026-11-29 — Desktop Amazon browser pending Note eligibility + scan coverage:** User requests including pending Amazon bank charges, and an explanation for a missing Note on an older order. Existing bank-only eligibility skipped pending. Desktop payment-first matching now includes pending as provisional Possible Notes (no auto category/Plaid mutation); browser status reports pending eligible/matched/newly noted/unresolved, posted unresolved, unreadable product links and 30-order scan limit. Payment list sorted newest-first before cap. Same order can have multiple charges and refunds; original missing-Note cause not provable from prior aggregate extension status. v0.3.5 source in branch; final CI/merge/Render/user reinstall pending. Existing personal Notes are preserved and counted; deleting one makes that charge eligible on next scan, but a unique readable Amazon match is still required. Pending authorization Notes never trigger automatic categories.
 
 **2026-11-29 — Owner direction: desktop Amazon scans only:** All active Amazon extension scans will be performed in desktop Chrome/Edge. Pause iPhone/Orion integration work for now; existing code and older setup documentation may remain in the repository, but they are not the active validation target. Next step: install/reload Chrome v0.3.4 and verify a signed-in payment scan and saved Notes; current code/CI/Render success does not establish that live Amazon acceptance.
 
@@ -109,6 +109,10 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Clearing personal Notes allows a new browser match
+
+Owner asked whether deleting an existing personal Note permits Amazon scan to fill it. Confirmed: browser manual candidates exclude existing manually edited Notes; clearing the Note makes it eligible for the next scan, but only a uniquely supported payment/order match creates a provisional product Note. Expose the aggregate protected-personal-Notes count so blank vs preserved vs unmatched can be distinguished. Existing Notes are never overwritten.
 
 ### 2026-11-29 — Pending Amazon Notes, explicit unresolved counts
 
