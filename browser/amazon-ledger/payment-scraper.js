@@ -77,6 +77,10 @@
    if(rows.length>=MAX_ROWS)break;
   }
   // No "success" for a signed-in but unreadable page (the prior agent bug).
+  // DOM wrappers are sorted by text length during extraction; restore
+  // newest-first payment order before choosing up to 30 linked orders.
+  rows.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
+   a.orderId.localeCompare(b.orderId)||a.amountCents-b.amountCents);
   return {rows,skipped,pages:1,complete:rows.length>0};
  }
  function scanOrder(doc,id){
