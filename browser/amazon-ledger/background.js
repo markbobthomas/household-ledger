@@ -118,24 +118,32 @@ async function importAutomatically(tabId,csv){
 }
 // Only the real signed-in Transactions page can supply payment amounts.
 // Open order details separately for product titles, never substitute totals.
-async function paymentScan(tabId){
+async function paymentScan(tabId,{scrollToLoad=false}={}){
  await chrome.scripting.executeScript({target:{tabId},files:['payment-scraper.js']});
  const result=await chrome.scripting.executeScript({target:{tabId},
-  func:async()=>{
+  func:async shouldScroll=>{
    let report=null,last='',stable=0;
-   // Do not accept the first nonzero fragment. Wait for three matching
-   // observations of both the visible list and parsed payment rows.
-   for(let n=0;n<12;n++){
+   // A newly opened background Payments tab can lazy-load only the first
+   // few entries. Scroll only the TEMPORARY tab (never owner's open tabs)
+   // and allow the list to settle before claiming completion.
+   for(let n=0;n<(shouldScroll?20:12);n++){
+    if(shouldScroll){
+     const root=document.scrollingElement||document.documentElement;
+     if(root&&root.scrollHeight>root.clientHeight){
+      root.scrollTop=root.scrollHeight;
+      if(typeof window.scrollTo==='function')window.scrollTo(0,root.scrollHeight);
+     }
+    }
     report=globalThis.LedgerAmazonPayments.scanPayments(document);
     const signature=[report.rows.length,report.visibleCharges,
      report.unparsedVisibleCharges].join('|');
     stable=signature===last?stable+1:0;
     last=signature;
-    if(n>=2&&stable>=2&&report.complete)break;
+    if(n>=(shouldScroll?4:2)&&stable>=(shouldScroll?3:2)&&report.complete)break;
     await new Promise(resolve=>setTimeout(resolve,500));
    }
    return report;
-  }});
+  },args:[scrollToLoad]});
  const scan=result?.[0]?.result;
  if(scan?.unparsedVisibleCharges)
   throw Error('Amazon Payments includes '+scan.unparsedVisibleCharges+
@@ -275,7 +283,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   }
   const scan=preScanned||(mobile?await bounded(paymentScan(amazonTab.id),18000,
    'Orion did not finish reading visible Amazon Payments. No Notes were changed.'):
-   await paymentScan(amazonTab.id));
+   await paymentScan(amazonTab.id,{scrollToLoad:ownAmazonTab}));
   withinTime();
   await reportStage('Read '+scan.rows.length+' payments. Checking linked products…');
   // Only submit and request details for the payment date range accepted
