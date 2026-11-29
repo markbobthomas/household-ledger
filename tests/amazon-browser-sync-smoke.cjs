@@ -154,7 +154,7 @@ const vm=require('node:vm');
  assert.equal(saved.lastRunStatus.pendingEligible,0);
  assert.equal(saved.lastRunStatus.unmatched,0);
  assert.equal(saved.lastRunStatus.restored,0);
- assert.deepEqual(saved.lastRunStatus.unmatchedDetails,[]);
+ assert.equal(saved.lastRunStatus.unmatchedDetails.length,0);
  const completed=await send('LEDGER_AMAZON_STATUS');
  assert.equal(completed.ok,true);
  assert.equal(completed.run.status,'completed');
