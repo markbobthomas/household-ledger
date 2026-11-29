@@ -43,6 +43,14 @@ The extension starts from Amazon's **actual payment transaction rows** (date and
 - **Bounded coverage:** Only the currently visible Transactions list is scanned, with at most 30 linked order IDs checked per run and 100 parsed payment rows. Some additional payments, split shipments, refunds, digital orders and promotional-charge arrangements may remain unresolved.
 - **Existing export:** Ledger's Amazon CSV/ZIP importer remains available and is preferable for full itemized pricing, split-charge categorization, and longer history. Bank/Plaid refresh is separate from Amazon sync.
 
+## Verify a run actually updated Ledger Notes
+
+1. In the installed extension choose **Sync now**, with automatic iPhone checks still **off**. Check the result message: **payments read** counts Amazon payment records scanned, whereas **Notes saved** counts newly saved product Notes. A successful scan with **0 Notes saved** does **not** mean any bank transaction changed; a positive Notes count means Ledger reported saving them. **Possible matches** can still be unverified product identities.
+2. Open **Ledger → Transactions → Activity**, find a recent **posted Amazon charge**, and open its **Note**. Look for product details prefixed **Possible Amazon:**. A manually entered Note or a prior Amazon Note can prevent another Note from being saved; this is intentional, to protect earlier information.
+3. The extension's **Last check**, **Last success**, **Last result**, and **Needs attention** fields show the last attempt/result. A last-success timestamp by itself does **not** prove a new Note was created. Failed/unreadable scans save no new Notes.
+4. In **Ledger → Amazon purchases → Details and other import options → Saved Amazon matching quality**, view cumulative matches, legacy Notes, uncertain matches and unidentified charges. These are **cumulative**, not changes from the latest run.
+5. A direct check of an existing transaction's Note is the strongest confirmation. On iPhone Orion, background six-hour scheduled checks remain unverified; run **Sync now** manually instead.
+
 ## Troubleshooting
 
 | Symptom | Action |
