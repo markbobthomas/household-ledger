@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Desktop Amazon cleared-Note recovery and specific unmatched reasons:** Read-only inspection showed an empty personal Note while Lite still flagged previously saved Possible Amazon evidence. The current extension drops payment rows if linked order product extraction fails and hides the reason. v0.3.6 will retain incomplete payment rows for *diagnostics only* and restore cleared Notes from valid existing bank-account/amount-matched evidence on an owner-triggered browser scan, preserving original Possible wording. Private Chrome last-run status reports per-unmatched-charge date/amount/reason. No invented items, category changes, Plaid edits or overwritten personal Notes. Real order-detail DOM remains unverified; source/CI/merge/Render pending.
+
 **2026-11-29 — Amazon browser pending Notes and diagnostics VERIFIED LIVE:** [PR #885](https://github.com/markbobthomas/household-ledger/pull/885) merged code `8a464f3408d13a84d59c93e04079ce15cf14f511`. Exact head `5835e3ca0f5fdfdf413d83a0195d9991a9c49a12` passed core banking/forecast [#46297641981](https://github.com/markbobthomas/household-ledger/actions/runs/46297641981) and Chromium/iPhone WebKit UI [#46297642031](https://github.com/markbobthomas/household-ledger/actions/runs/46297642031). Private Render deployment `dep-dc67a0jrjlhs739n30rg` was **live** at `2026-11-29T18:55:31Z`. Desktop extension v0.3.5 is available through Ledger's new ZIP but the owner's installed unpacked Chrome extension still requires local reload/reinstall. Pending Notes are provisional; no user Notes, Plaid source, bank amounts or forecasts changed by the release. Owner's original unannotated charge with an existing personal Note will become eligible for a new Possible product Note if that Note is deleted; match requires uniqueness, readable order details and inclusion in scan coverage. Live acceptance still pending owner rerun.
 
 **2026-11-29 — Desktop Amazon browser pending Note eligibility + scan coverage:** User requests including pending Amazon bank charges, and an explanation for a missing Note on an older order. Existing bank-only eligibility skipped pending. Desktop payment-first matching now includes pending as provisional Possible Notes (no auto category/Plaid mutation); browser status reports pending eligible/matched/newly noted/unresolved, posted unresolved, unreadable product links and 30-order scan limit. Payment list sorted newest-first before cap. Same order can have multiple charges and refunds; original missing-Note cause not provable from prior aggregate extension status. v0.3.5 source in branch; final CI/merge/Render/user reinstall pending. Existing personal Notes are preserved and counted; deleting one makes that charge eligible on next scan, but a unique readable Amazon match is still required. Pending authorization Notes never trigger automatic categories.
@@ -111,6 +113,10 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Restore valid prior Amazon evidence after cleared personal Note
+
+Source confirms the browser scan formerly discarded any payment whose linked order did not return product names, preventing diagnosis and reuse of valid previously saved evidence. Restore blank Notes only from structured Amazon records still matching the bank account and amount; keep saved uncertainty and protect every nonblank personal Note. Show private charge-specific unmatched reasons rather than aggregate totals alone. Desktop Chrome remains the active workflow. Release to verify.
 
 ### 2026-11-29 — Clearing personal Notes allows a new browser match
 
