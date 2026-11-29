@@ -27,7 +27,7 @@ function build(state,prepared){
    String(raw.accountId)===String(row.accountId)?{
    id:String(row.id),editableNote:String(notes[keyFor(raw)]||'').slice(0,1000)}:{};
  };
- const categories=model.categories(ledger).filter(c=>!['Uncategorized','Income','Transfer','Savings'].includes(c));
+ const categories=model.categories(ledger).filter(c=>!['Income','Transfer','Savings'].includes(c));
  const grouped=new Map();
  const group=name=>{
   const category=model.canonicalCategory(ledger,name)||name||'Other';
