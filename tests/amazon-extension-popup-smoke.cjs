@@ -1,0 +1,92 @@
+'use strict';
+// Fictional, headless popup checks for desktop and Orion iPhone browsers.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'../browser/amazon-ledger/popup.js'),'utf8');
+const website='https://ledger.example.test';
+const at='2026-11-28T21:30:00.000Z';
+const ticks=()=>new Promise(resolve=>setTimeout(resolve,20));
+async function boot({agent='iPhone',run=null,attempt=null,success=null,
+ result=null,reply,failStatus=false}={}){
+ const controls=new Map();
+ function element(id){
+  if(!controls.has(id))controls.set(id,{
+   id,disabled:false,hidden:false,value:'',textContent:'',title:'',
+   listeners:{},addEventListener(name,fn){this.listeners[name]=fn}
+  });
+  return controls.get(id);
+ }
+ const storage={ledgerOrigin:website,autoEnabled:false,
+  lastRunStatus:run,lastAutoAttempt:attempt,lastAutoSuccess:success,lastAutoResult:result};
+ let onChange=null;
+ const chrome={
+  storage:{
+   local:{async get(keys){const array=Array.isArray(keys)?keys:[keys];
+    return Object.fromEntries(array.map(key=>[key,storage[key]]));
+   },async set(data){Object.assign(storage,data);
+    if(onChange&&data.lastRunStatus)
+     onChange({lastRunStatus:{newValue:data.lastRunStatus}},'local');
+   }},
+   onChanged:{addListener(callback){onChange=callback}}
+  },
+  runtime:{async sendMessage(message){
+   if(message.type!=='LEDGER_AMAZON_STATUS')return {ok:true};
+   if(failStatus)throw Error('Worker unavailable');
+   return {ok:true,active:reply?.active||false,run:reply?.run===undefined?run:reply.run};
+  }},
+  permissions:{async request(){return true},async contains(){return true}}
+ };
+ const ctx={document:{getElementById:element},navigator:{userAgent:agent},
+  chrome,URL,Date,Promise,setTimeout,clearTimeout,console};
+ vm.runInNewContext(source,ctx,{filename:'popup.js'});
+ await ticks();
+ return {el:element,storage,onChange};
+}
+(async()=>{
+ let p=await boot();
+ assert.match(p.el('run-status').textContent,/No completed Amazon sync/);
+ assert.equal(p.el('auto-toggle').disabled,true,'iPhone cannot enable untested automatic sync');
+ assert.match(p.el('auto-details').textContent,/iPhone: background sync is unavailable/);
+ assert.equal(p.el('run-now').hidden,false);
+
+ p=await boot({attempt:at});
+ assert.match(p.el('run-status').textContent,/Interrupted \/ not confirmed/);
+ assert.match(p.el('run-details').textContent,/no recorded completion/);
+ assert.doesNotMatch(p.el('run-details').textContent,/Notes saved: [1-9]/);
+
+ const completed={status:'completed',startedAt:at,finishedAt:at,
+  paymentsRead:4,ordersChecked:3,notes:2,possible:2};
+ p=await boot({run:completed,reply:{run:completed,active:false}});
+ assert.match(p.el('run-status').textContent,/Completed/);
+ assert.match(p.el('run-details').textContent,/Payments read: 4/);
+ assert.match(p.el('run-details').textContent,/Notes saved: 2/);
+ assert.match(p.el('run-details').textContent,/Possible matches: 2/);
+ assert.equal(p.el('run-now').disabled,false);
+
+ const failed={status:'failed',startedAt:at,finishedAt:at,stage:'Amazon sign-in required'};
+ p=await boot({run:failed});
+ assert.match(p.el('run-status').textContent,/Failed/);
+ assert.match(p.el('run-details').textContent,/Amazon sign-in required/);
+ assert.match(p.el('run-details').textContent,/No new Notes were confirmed/);
+
+ const running={status:'running',startedAt:new Date().toISOString(),
+  stage:'Checking order details 2 of 4…'};
+ p=await boot({run:running,reply:{run:running,active:true}});
+ assert.match(p.el('run-status').textContent,/In progress/);
+ assert.match(p.el('run-details').textContent,/Checking order details 2 of 4/);
+ assert.equal(p.el('run-now').disabled,true,'Second Sync now cannot launch during active work');
+ p.onChange({lastRunStatus:{newValue:completed}},'local');
+ assert.match(p.el('run-details').textContent,/Notes saved: 2/,
+  'Status display refreshes while popup stays open');
+
+ p=await boot({run:running,failStatus:true});
+ assert.match(p.el('run-details').textContent,/Status check unavailable/);
+ assert.doesNotMatch(p.el('run-status').textContent,/Completed/);
+ p=await boot({run:{status:'interrupted',startedAt:at,stage:'Browser stopped the scan'}});
+ assert.match(p.el('run-status').textContent,/Interrupted/);
+ assert.match(p.el('run-details').textContent,/Browser stopped the scan/);
+
+ const desktop=await boot({agent:'Chrome desktop'});
+ assert.equal(desktop.el('auto-toggle').disabled,false);
+ console.log('Amazon extension popup: completed, failed, interrupted, in-progress, blocked worker and Orion iPhone automatic-off PASS');
+})().catch(error=>{console.error(error);process.exitCode=1});
