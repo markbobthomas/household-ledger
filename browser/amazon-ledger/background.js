@@ -8,6 +8,16 @@ const PERIOD_MINUTES=360;
 // A mobile browser can suspend the MV3 worker. Persist the current run, not
 // just a timestamp, so its popup never mistakes an attempt for a completed save.
 const MAX_RUN_MS=8*60*1000;
+// Orion iOS can suspend workers waiting on inactive tabs. Mobile checks must
+// start on a visible, already loaded Amazon Payments tab instead.
+const IS_IOS=typeof navigator!=='undefined'&&/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+const MOBILE_ORDERS=8;
+function bounded(promise,ms,reason){
+ let timer;
+ return Promise.race([promise,new Promise((_,reject)=>{
+  timer=setTimeout(()=>reject(Error(reason)),ms);
+ })]).finally(()=>clearTimeout(timer));
+}
 let running=null;
 const paymentsPage=url=>/^https:\/\/www\.amazon\.com\/cpe\/yourpayments\/transactions\/?(?:\?|$)/i.test(url||'');
 const amazonPage=url=>/^https:\/\/(?:[a-z0-9-]+\.)?amazon\.com\//i.test(url||'')&&
@@ -151,6 +161,29 @@ async function readOrderTitles(orderId){
   if(tab)try{await chrome.tabs.remove(tab.id)}catch{}
  }
 }
+// Keep mobile order reads in the foreground Amazon page. A same-origin fetch
+// avoids opening many inactive tabs that Orion may never load. Failure returns
+// no titles and cannot produce an invented match.
+async function readOrderTitlesOnPage(tabId,orderId){
+ try{
+  const response=await chrome.scripting.executeScript({target:{tabId},
+   func:async id=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),4000);
+    try{
+     const url='/gp/your-account/order-details?orderID='+encodeURIComponent(id);
+     const response=await fetch(url,{credentials:'same-origin',cache:'no-store',
+      signal:controller.signal});
+     if(!response.ok)return [];
+     const html=await response.text();
+     if(html.length>1500000)return [];
+     const parsed=new DOMParser().parseFromString(html,'text/html');
+     return globalThis.LedgerAmazonPayments.scanOrder(parsed,id);
+    }catch{return []}finally{clearTimeout(timer)}
+   },args:[orderId]});
+  return Array.isArray(response?.[0]?.result)?response[0].result:[];
+ }catch{return []}
+}
 async function importPayments(tabId,payments){
  const r=await chrome.scripting.executeScript({target:{tabId},
   func:async report=>{
@@ -176,28 +209,55 @@ async function importPayments(tabId,payments){
   throw Error('Ledger did not confirm the payment import.');
  return out;
 }
-async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS){
- let amazonTab=null,ledgerTab=null;
+async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=IS_IOS}={}){
+ let amazonTab=null,ledgerTab=null,ownAmazonTab=false,ownLedgerTab=false;
  const withinTime=()=>{
   if(Date.now()>deadline)throw Error('Amazon scan exceeded eight minutes before saving. No new Notes were confirmed. Review Amazon sign-in or use the ZIP importer.');
  };
  try{
-  await reportStage('Opening Amazon Payments…');
-  amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
-  const page=await loaded(amazonTab.id);
-  if(!paymentsPage(page.url))throw Error(
-   'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
-  const scan=await paymentScan(amazonTab.id);
+  if(mobile){
+   const [focused]=await bounded(chrome.tabs.query({active:true,currentWindow:true}),6000,
+    'Orion did not identify the visible Amazon tab. No Notes were changed.');
+   if(!focused||!paymentsPage(focused.url)){
+    await reportStage('Open Amazon Payments in the foreground, then reopen the extension.');
+    await bounded(chrome.tabs.create({url:AMAZON_URL,active:true}),10000,
+     'Orion could not open Amazon Payments. Open it yourself, then retry.');
+    return {actionRequired:'Amazon Payments opened. Let the Transactions list appear, then reopen the extension and tap Sync now. The scan has not started and no Notes were changed.'};
+   }
+   amazonTab=focused;
+   // On iOS, the signed-in Ledger tab must already exist. Never create a
+   // second hidden tab and silently wait for the mobile browser to load it.
+   const existing=await bounded(chrome.tabs.query({}),6000,
+    'Orion could not find the open Ledger tab. No Notes were changed.');
+   ledgerTab=existing.find(tab=>{
+    try{return new URL(tab.url).origin===origin}catch{return false}
+   })||null;
+   if(!ledgerTab)return {actionRequired:
+    'Open your signed-in Ledger site in another Orion tab, return to the Amazon Payments tab, and tap Sync now. No Notes were changed.'};
+   await reportStage('Reading visible Amazon Payments…');
+  }else{
+   await reportStage('Opening Amazon Payments…');
+   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
+   ownAmazonTab=true;
+   const page=await loaded(amazonTab.id);
+   if(!paymentsPage(page.url))throw Error(
+    'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
+  }
+  const scan=mobile?await bounded(paymentScan(amazonTab.id),18000,
+   'Orion did not finish reading visible Amazon Payments. No Notes were changed.'):
+   await paymentScan(amazonTab.id);
   withinTime();
   await reportStage('Read '+scan.rows.length+' payments. Checking linked products…');
-  const maxOrders=30,ids=[...new Set(scan.rows.map(p=>p.orderId))].slice(0,maxOrders),
+  const maxOrders=mobile?MOBILE_ORDERS:30,ids=[...new Set(scan.rows.map(p=>p.orderId))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
   // order details are unreadable we record incomplete, never invent titles.
   for(let n=0;n<ids.length;n++){
    withinTime();
    await reportStage('Checking order details '+(n+1)+' of '+ids.length+'…');
-   titles.set(ids[n],await readOrderTitles(ids[n]));
+   titles.set(ids[n],mobile?await bounded(readOrderTitlesOnPage(amazonTab.id,ids[n]),7000,
+    'Orion could not finish reading an order. No Notes were changed.'):
+    await readOrderTitles(ids[n]));
    withinTime();
   }
   const payments=scan.rows.filter(p=>titles.get(p.orderId)?.length).map(p=>({
@@ -208,12 +268,25 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    'Amazon payment amounts were read, but linked order products were not readable. Nothing was saved.');
   withinTime();
   await reportStage('Sending matching payments to Ledger…');
-  ledgerTab=await chrome.tabs.create({url:origin+'/amazon-import',active:false});
-  const ready=await loaded(ledgerTab.id);
-  if(!ready.url||new URL(ready.url).origin!==origin||
-     new URL(ready.url).pathname!=='/amazon-import')
-   throw Error('Sign in to your private Ledger in this browser, then retry.');
+  if(!mobile){
+   ledgerTab=await chrome.tabs.create({url:origin+'/amazon-import',active:false});
+   ownLedgerTab=true;
+   const ready=await loaded(ledgerTab.id);
+   if(!ready.url||new URL(ready.url).origin!==origin||
+      new URL(ready.url).pathname!=='/amazon-import')
+    throw Error('Sign in to your private Ledger in this browser, then retry.');
+  }
   withinTime();
+  if(mobile){
+   // iOS may also suspend an existing background Ledger tab. Bring it to
+   // the foreground before its authenticated import script is injected.
+   await reportStage('Opening Ledger in front to save matched Notes…');
+   await bounded(chrome.tabs.update(ledgerTab.id,{active:true}),7000,
+    'Orion could not bring Ledger to the foreground. No Notes were confirmed.');
+   await bounded(loaded(ledgerTab.id),16000,
+    'Orion did not finish opening Ledger. No Notes were confirmed.');
+  }
+  await reportStage('Saving matched Notes to Ledger…');
   const saved=await importPayments(ledgerTab.id,payments);
   return {paymentsRead:scan.rows.length,ordersChecked:ids.length,
    productsFound:payments.length,unreadable:scan.rows.length-payments.length,
@@ -221,8 +294,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0)};
  }finally{
-  if(amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
-  if(ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
+  if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
+  if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
  }
 }
 async function permissionsFor(origin,auto=false){
@@ -241,7 +314,7 @@ function singleFlight(task){
 async function schedule(){
  const {autoEnabled,ledgerOrigin:origin}=await chrome.storage.local.get(['autoEnabled','ledgerOrigin']);
  await chrome.alarms.clear(ALARM);
- if(autoEnabled&&ledgerOrigin(origin))
+ if(!IS_IOS&&autoEnabled&&ledgerOrigin(origin))
   await chrome.alarms.create(ALARM,{periodInMinutes:PERIOD_MINUTES});
 }
 // This is an extension-local status, never a server-side banking job.
@@ -279,6 +352,12 @@ async function checkNow(){
   try{
    await permissionsFor(origin,true);
    const result=await automaticSync(origin,reportStage,Date.now()+MAX_RUN_MS);
+   if(result.actionRequired){
+    run={...run,status:'needs-action',finishedAt:new Date().toISOString(),
+     stage:result.actionRequired};
+    await chrome.storage.local.set({lastRunStatus:run});
+    return result;
+   }
    const finishedAt=new Date().toISOString();
    run={...run,status:'completed',finishedAt,stage:'Sync completed; Ledger confirmed the response.',
     paymentsRead:result.paymentsRead,ordersChecked:result.ordersChecked,
@@ -295,6 +374,7 @@ async function checkNow(){
  });
 }
 async function autoRun(){
+ if(IS_IOS)return {disabled:true};
  const {autoEnabled}=await chrome.storage.local.get('autoEnabled');
  if(!autoEnabled)return {disabled:true};
  return checkNow();
