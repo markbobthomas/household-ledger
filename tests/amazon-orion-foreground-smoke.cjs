@@ -60,7 +60,9 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
     possibleMatches:1,confirmedMatches:0,tinyFishAutomaticDisabled:true}}];
   }}
  };
- vm.runInNewContext(source,{chrome,navigator:{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'},
+ // Orion sometimes exposes a desktop Chrome user agent to its service worker.
+ // Manual Sync now MUST still use foreground tabs without relying on UA.
+ vm.runInNewContext(source,{chrome,navigator:{userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/120.0'},
   URL,Date,Blob,setTimeout,clearTimeout,console},{filename:'background.js'});
  const send=(type)=>new Promise(resolve=>{
   const accepted=listener({type},{id:'orion-fixture'},resolve);
@@ -98,5 +100,5 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
  assert.match(missing.actionRequired,/Open your signed-in Ledger/);
  assert.equal(saved.lastAutoSuccess,priorSuccess,'Action needed must not erase prior confirmed success');
  assert.equal(scripts.length,4,'Without Ledger tab no new payment read or upload');
- console.log('Orion iPhone extension foreground two-tap, matching, durable status, no hidden tabs PASS');
+ console.log('Orion desktop-spoofed UA: manual foreground two-tap, matching, status, no hidden tabs PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
