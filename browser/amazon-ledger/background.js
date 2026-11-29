@@ -8,8 +8,8 @@ const PERIOD_MINUTES=360;
 // A mobile browser can suspend the MV3 worker. Persist the current run, not
 // just a timestamp, so its popup never mistakes an attempt for a completed save.
 const MAX_RUN_MS=8*60*1000;
-// Orion iOS can suspend workers waiting on inactive tabs. Mobile checks must
-// start on a visible, already loaded Amazon Payments tab instead.
+// Orion may report a desktop user agent even on iPhone. Manual Sync now must
+// ALWAYS use visible tabs, regardless of the extension worker's user agent.
 const IS_IOS=typeof navigator!=='undefined'&&/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
 const MOBILE_ORDERS=8;
 function bounded(promise,ms,reason){
@@ -209,7 +209,7 @@ async function importPayments(tabId,payments){
   throw Error('Ledger did not confirm the payment import.');
  return out;
 }
-async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=IS_IOS}={}){
+async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=false}={}){
  let amazonTab=null,ledgerTab=null,ownAmazonTab=false,ownLedgerTab=false;
  const withinTime=()=>{
   if(Date.now()>deadline)throw Error('Amazon scan exceeded eight minutes before saving. No new Notes were confirmed. Review Amazon sign-in or use the ZIP importer.');
@@ -234,7 +234,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    })||null;
    if(!ledgerTab)return {actionRequired:
     'Open your signed-in Ledger site in another Orion tab, return to the Amazon Payments tab, and tap Sync now. No Notes were changed.'};
-   await reportStage('Reading visible Amazon Payments…');
+   await reportStage('Foreground scan: reading visible Amazon Payments…');
   }else{
    await reportStage('Opening Amazon Payments…');
    amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
@@ -336,22 +336,26 @@ async function runStatus(){
  }
  return {active:!!running,run:value};
 }
-async function checkNow(){
+async function checkNow({foreground=true}={}){
  if(running)return {busy:true};
  // Register the in-memory single flight BEFORE any asynchronous storage call.
  return singleFlight(async()=>{
   const {ledgerOrigin:origin}=await chrome.storage.local.get('ledgerOrigin');
   const startedAt=new Date().toISOString();
-  let run={status:'running',startedAt,stage:'Starting Amazon payment scan…',
+  let run={status:'running',startedAt,stageUpdatedAt:startedAt,
+   stage:foreground?'Starting foreground payment scan…':'Starting desktop scheduled scan…',
    ledgerOrigin:origin||null};
   await chrome.storage.local.set({lastAutoAttempt:startedAt,lastRunStatus:run});
   const reportStage=async stage=>{
-   run={...run,stage};
+   run={...run,stage,stageUpdatedAt:new Date().toISOString()};
    await chrome.storage.local.set({lastRunStatus:run});
   };
   try{
    await permissionsFor(origin,true);
-   const result=await automaticSync(origin,reportStage,Date.now()+MAX_RUN_MS);
+   // NEVER infer foreground mode from navigator.userAgent: Orion iOS can
+   // expose a desktop UA from the extension service worker.
+   const result=await automaticSync(origin,reportStage,Date.now()+MAX_RUN_MS,
+    {mobile:foreground});
    if(result.actionRequired){
     run={...run,status:'needs-action',finishedAt:new Date().toISOString(),
      stage:result.actionRequired};
@@ -377,7 +381,7 @@ async function autoRun(){
  if(IS_IOS)return {disabled:true};
  const {autoEnabled}=await chrome.storage.local.get('autoEnabled');
  if(!autoEnabled)return {disabled:true};
- return checkNow();
+ return checkNow({foreground:false});
 }
 async function manualRun(tabId,origin){
  const {ledgerOrigin:saved}=await chrome.storage.local.get('ledgerOrigin');
@@ -406,7 +410,7 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
    await schedule();return {enabled:false};
   }
   if(message?.type==='LEDGER_AMAZON_AUTO_NOW')return autoRun();
-  if(message?.type==='LEDGER_AMAZON_CHECK_NOW')return checkNow();
+  if(message?.type==='LEDGER_AMAZON_CHECK_NOW')return checkNow({foreground:true});
   if(message?.type==='LEDGER_AMAZON_STATUS')return runStatus();
   throw Error('Unknown Amazon sync command');
  };
