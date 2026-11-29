@@ -90,9 +90,10 @@ button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:
 .budget-entry-right{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;white-space:nowrap}
 .budget-entry-chevron{font-size:14px;color:#526172;line-height:1}
 .budget-entry-heading{display:flex;align-items:baseline;gap:5px;min-width:0;overflow:hidden;white-space:nowrap}
-.budget-entry-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;font-weight:650}
-.budget-entry-heading.has-note .budget-entry-name{max-width:60%}
-.budget-entry-note{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#536172;font-weight:400}
+/* Give the real merchant first claim on the row width; truncate only
+   the optional note. A long note must never shrink "Amazon" to "A…". */
+.budget-entry-name{flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+.budget-entry-note{min-width:0;flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#536172;font-weight:400}
 .budget-entry-date{color:#526172;font-size:12px;margin-top:4px}
 .budget-entry-amount{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:750}
 /* Minimal top bar: Lite is the current destination, Full is one direct link. */
