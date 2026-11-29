@@ -60,6 +60,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,su
 input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:#fff}
 .stat{background:#f1f4f7;border-radius:5px}
 .ok{color:#206945}.error{color:#aa2731}
+#amazon-manual-address{width:100%;max-width:100%;min-height:44px;padding:11px 12px;border:1px solid #8d9eaf;border-radius:5px;font:inherit;font-size:16px;margin:6px 0 12px;background:#fff;color:#15202c}
 
 </style></head>
 <body><main>
@@ -83,6 +84,8 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
   <a class="button" href="https://github.com/markbobthomas/household-ledger/blob/main/browser/amazon-ledger/README.md" target="_blank" rel="noopener noreferrer">Full setup guide</a>
  </div>
  <p class="muted" id="amazon-extension-message" role="status" aria-live="polite"></p>
+ <label for="amazon-manual-address" id="amazon-manual-address-label" hidden><strong>Ledger address — long-press to copy manually</strong></label>
+ <input type="text" id="amazon-manual-address" aria-label="Ledger website address for manual copying" autocomplete="off" autocapitalize="off" spellcheck="false" readonly hidden>
  <p><strong>iPhone limitation:</strong> Orion's Chrome extension support is still experimental. This extension was developed for desktop Chrome; installation does <strong>not</strong> guarantee its background worker, tabs or scripting functions work on iOS. <strong>Do not enable automatic six-hour checks on the phone.</strong> If an error appears, stop and report the message rather than repeatedly retrying.</p>
  <details id="orion-install-help">
   <summary><strong>Installed the file but Ledger doesn't appear in Orion?</strong></summary>
@@ -235,6 +238,44 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
+// The extension accepts a website origin only (no page path or login token).
+// iOS browsers may deny the asynchronous Clipboard API even on a user tap.
+// Try synchronous selection/copy first while the gesture is active, then the
+// modern API; if neither succeeds, expose the address to long-press and copy.
+$('amazon-copy-address').addEventListener('click',()=>{
+ const address=window.location.origin;
+ const field=$('amazon-manual-address');
+ const label=$('amazon-manual-address-label');
+ const status=$('amazon-extension-message');
+ field.value=address;
+ field.hidden=false;
+ label.hidden=false;
+ const selectAddress=()=>{
+  try{field.focus({preventScroll:true});field.select();field.setSelectionRange(0,address.length)}
+  catch(error){/* The user can still long-press the visible address. */}
+ };
+ const copied=()=>{
+  field.hidden=true;label.hidden=true;
+  status.textContent='Ledger address copied. Paste it into the extension’s Connect Ledger box.';
+ };
+ const manual=()=>{
+  field.hidden=false;label.hidden=false;
+  selectAddress();
+  status.textContent='Automatic copy was blocked. Long-press the Ledger address below and choose Copy.';
+ };
+ selectAddress();
+ let legacyCopied=false;
+ try{legacyCopied=Boolean(document.execCommand('copy'))}catch(error){/* Clipboard may be restricted. */}
+ if(legacyCopied){copied();return}
+ try{
+  const write=navigator.clipboard?.writeText;
+  if(typeof write==='function'){
+   Promise.resolve(write.call(navigator.clipboard,address)).then(copied,manual);
+   return;
+  }
+ }catch(error){/* Leave manual selection available. */}
+ manual();
+});
 let cloud=null,cloudBusy=false;
 const cloudMessage=s=>{$('cloud-status').textContent=s};
 async function cloudApi(path,action){
