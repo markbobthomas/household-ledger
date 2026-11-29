@@ -326,6 +326,7 @@ async function restartReview(errorTarget='feedback',fatal=false){
 $('reload').onclick=()=>restartReview('feedback');
 $('again').onclick=()=>restartReview('emptymsg');
 async function showBudget(expandedCategories=[]){
+ if(!Array.isArray(expandedCategories))expandedCategories=[];
  show('budget');text('budget-total','Loading…');text('budget-sub','');$('budget-rows').replaceChildren();
  text('budget-error','');
  try{
