@@ -136,7 +136,7 @@ async function paymentScan(tabId,{scrollToLoad=false}={}){
     }
     report=globalThis.LedgerAmazonPayments.scanPayments(document);
     const signature=[report.rows.length,report.visibleCharges,
-     report.unparsedVisibleCharges].join('|');
+     report.unparsedVisibleCharges,report.ambiguousCharges].join('|');
     stable=signature===last?stable+1:0;
     last=signature;
     if(n>=(shouldScroll?4:2)&&stable>=(shouldScroll?3:2)&&report.complete)break;
@@ -355,7 +355,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    protectedNotes:Number(saved.existingNonAmazonNotesProtected||0),
    restored:Number(saved.notesRestored||0),
    unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[],
-   visibleCharges:Number(scan.visibleCharges||0)};
+   visibleCharges:Number(scan.visibleCharges||0),
+   ambiguousCharges:Number(scan.ambiguousCharges||0)};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -435,7 +436,8 @@ async function checkNow({foreground=true}={}){
     unmatched:result.unmatched,truncated:result.truncated,
     protectedNotes:result.protectedNotes,restored:result.restored,
     notChecked:result.notChecked,unmatchedDetails:result.unmatchedDetails,
-    visibleCharges:result.visibleCharges};
+    visibleCharges:result.visibleCharges,
+    ambiguousCharges:result.ambiguousCharges};
    await chrome.storage.local.set({lastAutoSuccess:finishedAt,
     lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
    return result;
