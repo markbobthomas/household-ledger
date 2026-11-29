@@ -93,7 +93,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
  }else if(run?.status==='interrupted'||run?.status==='unconfirmed'){
   headline='Interrupted / not confirmed'+when(run.startedAt);
   detail=(run.stage||'No completed result was recorded.')+
-   '\nDo not assume Notes were saved. On iPhone a suspended extension worker can stop a scan.';
+   '\nDo not assume Notes were saved. A terminated extension worker can stop a scan.';
  }else if(run?.status==='running'){
   const stageAge=Date.now()-Date.parse(run.stageUpdatedAt||run.startedAt||0);
   const stalled=Number.isFinite(stageAge)&&stageAge>75*1000;
@@ -104,12 +104,12 @@ function showRunStatus(run,data,active=false,unavailable=false){
    active?'In progress':'In progress — browser status unverified')+
    when(run.startedAt);
   detail=(run.stage||'Checking Amazon…')+
-   (stalled?'\nNo completed result is confirmed. Orion may have suspended the worker. Reopen the extension to check status; do not start an overlapping scan.':
+   (stalled?'\nNo completed result is confirmed. The browser may have interrupted the worker. Reopen the extension to check status; do not start an overlapping scan.':
     overdue?'\nThe browser may have suspended this run. No new Notes are confirmed.':
     '\nNo saved-Notes result yet. Reopen the extension to see updated progress.');
  }
  if(unavailable&&run?.status==='running')
-  detail+='\nOrion did not answer the live status check; completion is unverified.';
+  detail+='\nThe extension did not answer the live status check; completion is unverified.';
  el('run-status').textContent=headline;
  el('run-details').textContent=detail;
  el('run-now').disabled=!!active;
@@ -134,7 +134,7 @@ async function refresh(){
  if(data.lastAutoAttempt)text+='\nLast check started: '+dateText(data.lastAutoAttempt);
  el('auto-details').textContent=text;
  showRunStatus(data.lastRunStatus,data);
- // Display locally persisted status first: Orion may suspend or drop messages.
+ // Display locally persisted status first; browser workers can be interrupted.
  try{
   const result=await Promise.race([
    send('LEDGER_AMAZON_STATUS'),
