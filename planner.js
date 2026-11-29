@@ -2238,6 +2238,7 @@ function historyInsights(rows,view,options={}){
     if(part.cents||provisional)g.items.push({date:r.date,
      merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
      cents:part.cents+provisional,source:provisional?'pending':'spent',id:r.id,
+      refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
      accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))});
     groups.set(category,g);
    }
@@ -2352,7 +2353,7 @@ function historyInsights(rows,view,options={}){
      '" data-budget-cents="'+item.cents+'">'+
      '<span class="history-budget-detail-date">'+escapeHTML(dayLabel(item.date))+'</span>'+
      '<span class="history-budget-detail-name"><strong>'+escapeHTML(item.merchant)+
-     '</strong>'+(item.source==='expected'?'<small>Expected</small>':
+     '</strong>'+refundBadge(item)+(item.source==='expected'?'<small>Expected</small>':
       (item.source==='pending'?'<small>Provisional pending · amount and category may change on posting</small>':'')+
       '<button type="button" class="btn history-budget-edit" data-history-plan="'+escapeHTML(item.id)+'" data-history-account="'+escapeHTML(item.accountId)+'" aria-label="Edit transaction category">Edit</button>')+'</span>'+
      '<strong class="history-budget-detail-amount">'+(item.cents<0?'−':'')+
@@ -2692,7 +2693,17 @@ async function saveTransactionNote(key,note){
  reviewCatalogSave=save.catch(()=>{});
  return save;
 }
-function historySignedCents(t){
+function refundBadge(row){
+  const status=row?.refundStatus;
+  if(!['refunded','partially-refunded','refund-credit'].includes(status))return '';
+  const cents=Number(row.refundedAmountCents)||0;
+  const label=status==='refunded'?'Refunded':
+   status==='partially-refunded'?'Partially refunded':row.pending?'Refund pending':'Refund credit';
+  const description=cents>0&&status!=='refund-credit'?label+' · '+cash(cents/100):label;
+  return '<span class="transaction-refund-badge" data-refund-status="'+status+
+   '" title="'+escapeHTML(description)+'">'+escapeHTML(description)+'</span>';
+ }
+ function historySignedCents(t){
  const incoming=['income','refund'].includes(t.type)||
   (t.type==='transfer'&&t.cashDirection==='in');
  return Math.round(Math.abs(Number(t.amount)||0)*100)*(incoming?1:-1);
@@ -2920,7 +2931,7 @@ function historyPage(bundle,s){
    '<span class="history-actual-description ledger-row-description ledger-transaction-identity recurrence-row-name">'+
     transactionTitleWithNote(t.merchant||'Bank transaction',bankNoteKey(aid,t.id))+
    '<small>'+escapeHTML(label(aid))+' · '+escapeHTML(t.type||'Unclassified')+
-    (t.pending?' · Pending':' · Posted')+' · <span class="history-recurring-status">'+
+    (t.pending?' · Pending':' · Posted')+refundBadge(t)+' · <span class="history-recurring-status">'+
     escapeHTML(caption)+'</span></small></span>'+
    '<strong class="history-actual-amount ledger-row-amount ledger-transaction-amount '+(incoming?'incoming':'outgoing')+'">'+
     ledgerMoney(t.amount,incoming?'+':'−')+'</strong>'+
