@@ -25,6 +25,15 @@ Orion iOS has preliminary Chrome/Firefox extension support and **Extensions → 
 5. Only if it appears, sign in to [Amazon Payments Transactions](https://www.amazon.com/cpe/yourpayments/transactions) and private Ledger in Orion. On Ledger's Amazon page select **Copy this Ledger address**. Open the extension from Orion's Extensions list, paste the address and select **Connect Ledger**.
 6. Attempt exactly **one manual Sync now**. If it fails due to unsupported scripting, background worker, permissions or tab APIs, stop. **Do not enable six-hour automatic checks on an iPhone**. Use the existing ZIP/CSV importer or desktop Chrome until phone compatibility is verified.
 
+### Update an existing Orion installation to v0.3.1
+
+**An extension installed from files does not update automatically when Ledger's source changes.** If the extension popup doesn't show **Extension v0.3.1**, it is an older installation and cannot show the new Last sync result screen.
+
+1. Download a fresh [Ledger source ZIP](https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip) and unzip it in iPhone **Files**. Replace the complete `amazon-ledger` folder under **On My iPhone → Orion → Extensions**. Do not copy only `manifest.json`.
+2. If Orion does not recognize the replacement, remove the old **Ledger Amazon Payments Sync** extension in Orion's Extensions menu, then use **+ → Install from File** to install the new folder or its `manifest.json`. Removing and reinstalling the extension may erase the extension's local settings and history; it does not erase Ledger bank data.
+3. Verify the popup says **Extension v0.3.1**. If the Ledger connection was reset, reconnect using **Copy this Ledger address** on your actual, bank-connected Ledger site; do not infer test/live status from the hostname.
+4. Keep automatic checks **off** on iPhone. Tap **Sync now** once and check **Last sync result** for **In progress**, **Completed** (payments read / Notes saved), **Failed** (error), or **Interrupted / not confirmed** (no completed result). An interrupted run does not prove any Notes were saved.
+
 ### The file picker closes but nothing appears in Orion
 
 This is a known failure pattern with file installation in Orion, independently reported to Orion's developers. The first troubleshooting priority is **the file location**: make sure `On My iPhone/Orion/Extensions/amazon-ledger/manifest.json` exists with the other extension files; files still in Downloads or iCloud Drive may not be loaded as expected. If selecting the folder fails, select its `manifest.json` where available. If neither is recognized, in Files **Compress only the `amazon-ledger` folder** and try the resulting extension-only ZIP in Install from File, not the full repository ZIP. For repeated **Invalid extension** failures, Orion has also suggested removing the old package and using a freshly copied/downloaded file.
@@ -47,7 +56,7 @@ The extension starts from Amazon's **actual payment transaction rows** (date and
 
 1. In the installed extension choose **Sync now**, with automatic iPhone checks still **off**. Check the result message: **payments read** counts Amazon payment records scanned, whereas **Notes saved** counts newly saved product Notes. A successful scan with **0 Notes saved** does **not** mean any bank transaction changed; a positive Notes count means Ledger reported saving them. **Possible matches** can still be unverified product identities.
 2. Open **Ledger → Transactions → Activity**, find a recent **posted Amazon charge**, and open its **Note**. Look for product details prefixed **Possible Amazon:**. A manually entered Note or a prior Amazon Note can prevent another Note from being saved; this is intentional, to protect earlier information.
-3. The extension's **Last check**, **Last success**, **Last result**, and **Needs attention** fields show the last attempt/result. A last-success timestamp by itself does **not** prove a new Note was created. Failed/unreadable scans save no new Notes.
+3. With extension **v0.3.1**, the **Last sync result** panel shows **In progress**, **Completed**, **Failed**, or **Interrupted / not confirmed**. A completed run shows payments read, orders checked, **Notes saved**, and possible matches. A check timestamp alone proves only that an attempt started; no completed result means no Notes are confirmed. A browser interruption is never treated as a successful import.
 4. In **Ledger → Amazon purchases → Details and other import options → Saved Amazon matching quality**, view cumulative matches, legacy Notes, uncertain matches and unidentified charges. These are **cumulative**, not changes from the latest run.
 5. A direct check of an existing transaction's Note is the strongest confirmation. On iPhone Orion, background six-hour scheduled checks remain unverified; run **Sync now** manually instead.
 
