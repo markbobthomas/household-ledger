@@ -49,7 +49,8 @@ assert.ok(!manifest.permissions.includes('cookies'),'No Amazon cookie API or sto
 const vm=require('node:vm');
 (async()=>{
  const fixtureCsv=csv;
- const payment={transactionDate:'2026-11-22',amountCents:2950,orderId:id,kind:'charge',productScope:'order',titles:[]};
+ const payment={transactionDate:new Date().toISOString().slice(0,10),
+  amountCents:2950,orderId:id,kind:'charge',productScope:'order',titles:[]};
  const saved={ledgerOrigin:'https://ledger.example.test',autoEnabled:false};
  const tabs=new Map(),created=[],removed=[],alarmCalls=[],uploads=[];
  let tabCounter=0,listener=null,alarmListener=null,onStartup=null,onInstalled=null,allowAmazon=true,amazonRedirect=false;

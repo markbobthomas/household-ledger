@@ -248,7 +248,16 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    await paymentScan(amazonTab.id);
   withinTime();
   await reportStage('Read '+scan.rows.length+' payments. Checking linked products…');
-  const maxOrders=mobile?MOBILE_ORDERS:30,ids=[...new Set(scan.rows.map(p=>p.orderId))].slice(0,maxOrders),
+  // Only submit and request details for the payment date range accepted
+  // by the private importer; older visible Amazon history must not reject
+  // the entire run because its diagnostic-only rows fall outside 47 days.
+  const floor=new Date(Date.now()-47*86400000).toISOString().slice(0,10),
+   ceiling=new Date(Date.now()+2*86400000).toISOString().slice(0,10),
+   eligibleRows=scan.rows.filter(p=>p.transactionDate>=floor&&p.transactionDate<=ceiling);
+  if(!eligibleRows.length)throw Error(
+   'The visible Amazon Payments list contains no charges within the last 47 days.');
+  const maxOrders=mobile?MOBILE_ORDERS:30,
+   ids=[...new Set(eligibleRows.map(p=>p.orderId))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
   // order details are unreadable we record incomplete, never invent titles.
@@ -262,7 +271,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   }
   // Preserve payment-only rows for private missing-Note diagnostics. Such rows
   // never supply product titles and cannot create or categorize a new item.
-  const payments=scan.rows.map(p=>{
+  const payments=eligibleRows.map(p=>{
    const items=titles.get(p.orderId);
    return {transactionDate:p.transactionDate,amountCents:p.amountCents,
     orderId:p.orderId,kind:'charge',productScope:'order',
@@ -295,7 +304,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    productsFound:readable,
    unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
    notChecked:payments.filter(p=>p.detailStatus==='not-checked').length,
-   truncated:ids.length<new Set(scan.rows.map(p=>p.orderId)).size,
+   truncated:ids.length<new Set(eligibleRows.map(p=>p.orderId)).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0),
    bankCandidates:Number(saved.eligibleBankCharges||0),
