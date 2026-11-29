@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Desktop Amazon browser pending Note eligibility + scan coverage:** User requests including pending Amazon bank charges, and an explanation for a missing Note on an older order. Existing bank-only eligibility skipped pending. Desktop payment-first matching now includes pending as provisional Possible Notes (no auto category/Plaid mutation); browser status reports pending eligible/matched/newly noted/unresolved, posted unresolved, unreadable product links and 30-order scan limit. Payment list sorted newest-first before cap. Same order can have multiple charges and refunds; original missing-Note cause not provable from prior aggregate extension status. v0.3.5 source in branch; CI/merge/Render/user reinstall pending.
+
 **2026-11-29 — Owner direction: desktop Amazon scans only:** All active Amazon extension scans will be performed in desktop Chrome/Edge. Pause iPhone/Orion integration work for now; existing code and older setup documentation may remain in the repository, but they are not the active validation target. Next step: install/reload Chrome v0.3.4 and verify a signed-in payment scan and saved Notes; current code/CI/Render success does not establish that live Amazon acceptance.
 
 **2026-11-29 — Chrome v0.3.4 RELEASE VERIFIED:** [PR #882](https://github.com/markbobthomas/household-ledger/pull/882) merged at `7da6dc3f70ab7352cac6f2eb07442a9b6b301b55`. Core banking/forecast CI [#46293090098](https://github.com/markbobthomas/household-ledger/actions/runs/46293090098) and desktop Chromium/iPhone WebKit CI [#46293090072](https://github.com/markbobthomas/household-ledger/actions/runs/46293090072) passed on exact head `cd0b4729cb2627568daa11219f1ae1885840bdeb`. Render deployment `dep-dc66jjutlv9c73a2irc0` reports **live** for exact merged SHA at `2026-11-29T18:07:45Z`. No banking data/Plaid/forecast mutation. Owner must replace/reload unpacked Chrome extension, verify popup v0.3.4 and try Sync now. Live signed-in Amazon parsing/Notes remain unverified.
@@ -107,6 +109,10 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Pending Amazon Notes, explicit unresolved counts
+
+Pending bank authorizations are eligible for unique date/amount/product matches and only provisional Notes; preserve owner edits, bank records, pricing and categories. Surface pending and posted unresolved matches rather than treat every completed scan as complete coverage. Investigated an order with multiple charge/refund events; do not guess item provenance. Desktop Chrome-only priority remains. CI and release to verify.
 
 ### 2026-11-29 — Desktop-only workflow preference
 
