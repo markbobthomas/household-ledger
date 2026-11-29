@@ -144,8 +144,18 @@ function post(route,body={},cookie='',extra={}){
   assert.match(ledger.body,/apple-touch-icon/,'iPhone gets an app icon');
   assert.equal((await get('/manifest.webmanifest',false)).status,303,
     'Install manifest is never exposed without private authentication');
-  assert.equal((await get('/ledger-icon.png',false)).status,303,
-    'The private icon follows the same authentication boundary');
+  assert.equal((await get('/ledger-icon.png',false)).status,200,
+    'Pink bank icon is accessible to unsigned shared Lite users');
+  assert.equal((await get('/ledger-icon-192.png',false)).status,200);
+  assert.equal((await get('/ledger-icon-512.png',false)).status,200);
+  assert.equal((await get('/lite.webmanifest',false)).status,200,
+    'Lite manifest is readable without Full Ledger sign-in');
+  const liteManifest=JSON.parse((await get('/lite.webmanifest',false)).body);
+  assert.equal(liteManifest.id,'/categorize');
+  assert.equal(liteManifest.start_url,undefined,
+    'Lite install must keep the share-link URL rather than redirecting to Full Ledger');
+  assert.equal((await get('/api/ledger',false)).status,401,
+    'Public branding cannot bypass bank authentication');
   assert.equal((await get('/manifest.webmanifest',true)).status,200);
   assert.equal((await get('/ledger-icon.png',true)).status,200);
   assert.equal((await get('/planner-transactions.js',true)).status,200,'Protected server serves forecast-only editing module');
