@@ -47,8 +47,12 @@ assert.equal(by.get('full').spendingAmount,40);
 assert.equal(by.get('full-credit').spendingAmount,-40);
 assert.equal(rows.reduce((n,t)=>n+t.spendingAmount,0),144,
  'Refund indicators must not count credits twice or include pending spending');
-const privateRows=Object.fromEntries(rows.filter(r=>r.accountId==='checking').map(r=>[
- String(r.id),{...r,itemId:'fictional-item'}]));
+// Lite receives signed, read-only Plaid source amounts, not the normalized
+// positive display amounts from model.records().
+const privateRows=Object.fromEntries(source.filter(t=>t.account_id==='checking').map(t=>[
+ t.transaction_id,{id:t.transaction_id,accountId:t.account_id,itemId:'fictional-item',
+  name:t.merchant_name,merchant:t.merchant_name,amount:t.amount,
+  date:t.date,pending:t.pending,category:null}]));
 const household={items:[{id:'fictional-item'}],
  accounts:[{id:'checking',itemId:'fictional-item',type:'depository',
   subtype:'checking',name:'Fictional Checking',current:800,available:800}],
@@ -57,7 +61,7 @@ const household={items:[{id:'fictional-item'}],
 const budget=Budget.build(household,{asOf:'2026-11-20'});
 assert.ok(budget,'Shared Budget from fictional records');
 const entries=budget.rows.flatMap(g=>g.items);
-assert.equal(entries.find(t=>t.id===by.get('full').id)?.refundStatus,'refunded');
-assert.equal(entries.find(t=>t.id===by.get('partial').id)?.refundedAmountCents,3500);
-assert.equal(entries.find(t=>t.id===by.get('full-credit').id)?.refundStatus,'refund-credit');
+assert.equal(entries.find(t=>t.id==='full')?.refundStatus,'refunded');
+assert.equal(entries.find(t=>t.id==='partial')?.refundedAmountCents,3500);
+assert.equal(entries.find(t=>t.id==='full-credit')?.refundStatus,'refund-credit');
 console.log('PASS refund status: full/partial, ambiguous, pending, cross-account, net budget, Lite');
