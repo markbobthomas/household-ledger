@@ -188,6 +188,10 @@ const text=(id,s)=>$(id).textContent=String(s??'');
 const show=which=>['owner','review','empty','budget','error'].forEach(id=>$(id).classList.toggle('hide',id!==which));
 function money(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Math.abs(Number(v)||0))}
 function signedMoney(v){return Number(v)<0?'−'+money(v):money(v)}
+// An Amazon product description already appears under a clearly named source;
+// keep the stored evidence/uncertainty marker intact, but omit its redundant
+// leading words from the transaction display.
+function displayedNote(value){return String(value||'').replace(/^Possible Amazon:\s*/i,'')}
 async function api(path,body,shared=false){
  const headers=shared&&token?{'X-Ledger-Share':token}: {};
  if(body!==undefined){headers['X-Pilot-Action']='1';headers['Content-Type']='application/json';if(revision)headers['X-Ledger-Revision']=revision}
@@ -271,7 +275,7 @@ function render(){
   const wrapper=document.createElement('div'),small=document.createElement('small');
   wrapper.className='note-entry';
   small.textContent=entry.label||'Note';
-  wrapper.append(small,document.createTextNode(entry.text));
+  wrapper.append(small,document.createTextNode(displayedNote(entry.text)));
   $('note').append(wrapper);
  }
  const suggested=new Set([item.suggested,item.category].filter(x=>x&&view.categories.includes(x)&&!['Other','Uncategorized'].includes(x)));
@@ -401,7 +405,7 @@ async function showBudget(expandedCategories=[]){
      const heading=document.createElement('div');heading.className='budget-entry-heading';
      heading.append(name);
      // Notes are already part of this scoped Budget row: preview only.
-     const notePreview=String(tx.editableNote||'').replace(/\s+/g,' ').trim();
+     const notePreview=displayedNote(tx.editableNote).replace(/\s+/g,' ').trim();
      if(notePreview){
       heading.classList.add('has-note');
       const preview=document.createElement('span');preview.className='budget-entry-note';
