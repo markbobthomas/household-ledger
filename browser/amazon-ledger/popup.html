@@ -31,7 +31,7 @@ a{color:#175dad}
 </section>
 <section>
 <h2>Amazon payment sync</h2>
-<p><strong>Desktop Chrome/Edge:</strong> Sync now scans in one click using your signed-in Amazon and Ledger browser sessions; no visible Amazon tab or second click needed. <strong>Orion iPhone:</strong> Keep Amazon Payments and Ledger open in separate tabs. If Amazon opens, let Transactions load, reopen this extension and tap again. Only supported posted charges can receive Possible product Notes.</p>
+<p><strong>Desktop Chrome or Edge:</strong> Sync now runs a one-click scan using your signed-in Amazon and Ledger browser sessions. You do not need to open an Amazon tab or click twice. Only supported posted charges can receive Possible product Notes. Mobile browser scans are not supported for now.</p>
 <div class="actions"><button class="primary" id="run-now" type="button" hidden>Sync now</button>
 <button id="auto-toggle" type="button">Enable desktop auto sync</button></div>
 <div id="auto-details">Automatic sync is off.</div>
@@ -48,6 +48,6 @@ a{color:#175dad}
 <button id="sync" type="button">Open manual import preview</button>
 </details>
 <p id="message" role="status" aria-live="polite"></p>
-<p class="muted">Desktop Chrome/Edge reads up to 30 linked orders; Orion iPhone foreground mode reads up to 8. Product Notes remain Possible; the ZIP export is needed for item-level split-charge prices. Automatic background checks are unavailable on iPhone, not desktop. Inspect Last sync result: starting does not mean Notes were saved.</p>
+<p class="muted">Desktop sync reads at most 30 linked orders. Product Notes remain Possible; the ZIP export is needed for item-level split-charge prices. Only enable optional six-hour automatic checks after one verified manual scan. Inspect Last sync result: starting does not mean Notes were saved.</p>
 <a href="https://github.com/markbobthomas/household-ledger/blob/main/browser/amazon-ledger/README.md" target="_blank" rel="noopener noreferrer">Setup and troubleshooting guide</a>
 <script src="popup.js"></script></body></html>
