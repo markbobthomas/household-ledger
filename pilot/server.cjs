@@ -1912,7 +1912,19 @@ async function start(port=Number(env.PORT||8788)){
      oldEnabled=oldCloud.enabled===true,
      newCloud={...oldCloud,enabled:false,
       lastOutcome:'TinyFish automatic checks OFF; desktop Amazon extension selected'};
-    const matched=new Set([...(plan?.matchedKeys||[]),...(plan?.possibleKeys||[])]),
+    const savedNotes=before.predictions?.transactionNotes||{},
+     evidence=require('./amazon-evidence.cjs'),
+     noteKey=t=>require('./amazon-pairing.cjs').keyFor(t),
+     // Existing non-importer Notes explain why a matching payment may not
+     // replace a transaction's text. Never overwrite or expose the text.
+     protectedExistingNotes=Object.values(state.transactions||{}).filter(t=>{
+      if(!evidence.isAmazonBrowser(t))return false;
+      const time=Date.parse(t.date+'T12:00:00Z');
+      if(!Number.isFinite(time)||time<Date.now()-45*86400000||time>Date.now()+2*86400000)return false;
+      const note=String(savedNotes[noteKey(t)]||'').trim();
+      return !!note&&!/^(?:Amazon: |Possible Amazon(?:\b|:))/i.test(note);
+     }).length,
+     matched=new Set([...(plan?.matchedKeys||[]),...(plan?.possibleKeys||[])]),
      // Unresolved counts mean missing Notes, not already-noted Possible
      // charges that were merely rechecked for stronger evidence.
      unnoted=targets.filter(key=>!String(before.predictions?.transactionNotes?.[key]||'').trim()),
@@ -1924,6 +1936,7 @@ async function start(port=Number(env.PORT||8788)){
      postedMatched=unnoted.filter(key=>byKey.get(key)?.pending!==true&&matched.has(key));
     const report={paymentRows:payments.length,eligibleBankCharges:unnoted.length,
      checkedBankCharges:targets.length,
+     existingNonAmazonNotesProtected:protectedExistingNotes,
      pendingEligibleBankCharges:pendingKeys.length,
      pendingMatchedBankCharges:pendingMatched.length,
      pendingNotesSaved:pendingSaved.length,
