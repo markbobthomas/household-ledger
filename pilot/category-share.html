@@ -80,7 +80,14 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 .budget-breakdown{margin-top:9px}
 .budget-breakdown>summary{min-height:36px;padding:7px 0;font-size:13px;color:#175dad}
 .budget-entries{padding-top:4px}
-.budget-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:10px 0;border-top:1px solid #e6ecf1;font-size:13px}
+.budget-entry{padding:5px 0;border-top:1px solid #e6ecf1;font-size:13px}
+.budget-entry-main{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;min-height:48px;width:100%;padding:8px 6px;border:0;border-radius:6px;background:transparent;color:inherit;text-align:left;font:inherit}
+button.budget-entry-main{cursor:pointer}
+button.budget-entry-main:hover,button.budget-entry-main[aria-expanded="true"]{background:#f0f5fa}
+button.budget-entry-main:active{background:#e6eff8}
+button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:1px}
+.budget-entry-right{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;white-space:nowrap}
+.budget-entry-chevron{font-size:14px;color:#526172;line-height:1}
 .budget-entry-name{min-width:0;overflow-wrap:anywhere;font-weight:650}
 .budget-entry-date{color:#526172;font-size:12px;margin-top:4px}
 .budget-entry-amount{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:750}
@@ -92,8 +99,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 .lite-share-footer{text-align:center;margin:16px 0 0;font-size:13px}
 .lite-share-footer[hidden]{display:none}
 .lite-share-link{color:#175dad;font-weight:650;text-decoration:underline}
-.budget-edit-button{border:1px solid #a6b9cb;background:#fff;color:#175dad;border-radius:5px;padding:4px 8px;margin-top:5px;min-height:40px;font-size:12px;font-weight:700}
-.budget-edit-form{grid-column:1/-1;background:#f3f6fa;border:1px solid #dae4ec;border-radius:6px;padding:12px;margin-top:4px}
+.budget-edit-form{background:#f3f6fa;border:1px solid #dae4ec;border-radius:6px;padding:12px;margin:4px 4px 8px}
 .budget-edit-form label{display:block;color:#394f64;font-size:12px;font-weight:700;margin-bottom:5px}
 .budget-edit-form select,.budget-edit-form textarea{width:100%;font:inherit;font-size:14px;color:#15202c;background:#fff;border:1px solid #9fb0c2;border-radius:5px;padding:9px}
 .budget-edit-form textarea{resize:vertical;min-height:60px}
@@ -357,7 +363,7 @@ async function showBudget(expandedCategories=[]){
     const boom=document.createElement('span');boom.className='budget-boom';
     boom.textContent='💥';boom.setAttribute('role','img');
     boom.setAttribute('aria-label','Over budget');
-    amountWrap.append(boom);
+    amountWrap.prepend(boom);
    }
    head.append(title,amountWrap);
    const detail=document.createElement('div');detail.className='budget-meta';
@@ -376,6 +382,14 @@ async function showBudget(expandedCategories=[]){
     const entries=document.createElement('div');entries.className='budget-entries';
     for(const tx of item.items){
      const row=document.createElement('div');row.className='budget-entry';
+     const editable=(tx.source==='posted'||tx.source==='pending')&&Boolean(tx.id);
+     // One full-row, keyboard-operable control without a separate Edit button.
+     const main=document.createElement(editable?'button':'div');
+     main.className='budget-entry-main';
+     if(editable){
+      main.type='button';main.setAttribute('aria-label','Edit '+tx.merchant);
+      main.setAttribute('aria-expanded','false');
+     }
      const left=document.createElement('div'),name=document.createElement('div'),
       date=document.createElement('div'),amount=document.createElement('strong');
      name.className='budget-entry-name';name.textContent=tx.merchant;
@@ -384,17 +398,32 @@ async function showBudget(expandedCategories=[]){
       tx.source==='pending'?' · Pending':' · Posted');
      amount.className='budget-entry-amount';amount.textContent=signedMoney(tx.cents/100);
      left.append(name,date);
-     if((tx.source==='posted'||tx.source==='pending')&&tx.id){
-      const edit=document.createElement('button');edit.type='button';
-      edit.className='budget-edit-button';edit.textContent='Edit';
-      edit.setAttribute('aria-label','Edit '+tx.merchant);
-      edit.onclick=()=>{
+     const right=document.createElement('span');right.className='budget-entry-right';
+     right.append(amount);
+     let chevron;
+     if(editable){
+      chevron=document.createElement('span');chevron.className='budget-entry-chevron';
+      chevron.textContent='▾';chevron.setAttribute('aria-hidden','true');
+      right.append(chevron);
+     }
+     if(editable){
+      main.onclick=()=>{
        if(busy)return;
-       document.querySelectorAll('.budget-edit-form').forEach(el=>el.remove());
+       const wasOpen=!!row.querySelector('.budget-edit-form');
+       document.querySelectorAll('#budget-rows .budget-entry-main[aria-expanded="true"]')
+        .forEach(el=>{
+         el.setAttribute('aria-expanded','false');el.removeAttribute('aria-controls');
+         const arrow=el.querySelector('.budget-entry-chevron');
+         if(arrow)arrow.textContent='▾';
+        });
+       document.querySelectorAll('#budget-rows .budget-edit-form').forEach(el=>el.remove());
+       if(wasOpen)return;
        const form=document.createElement('div');form.className='budget-edit-form';
        const categoryLabel=document.createElement('label');categoryLabel.textContent='Category';
        const select=document.createElement('select');
        const formId='lite-edit-'+(Math.random().toString(36).slice(2,9));
+       form.id=formId+'-panel';main.setAttribute('aria-controls',form.id);
+       main.setAttribute('aria-expanded','true');chevron.textContent='▴';
        select.id=formId;categoryLabel.htmlFor=formId;
        for(const category of budgetData.categories||[]){
         const option=document.createElement('option');option.value=category;option.textContent=category;
@@ -413,7 +442,11 @@ async function showBudget(expandedCategories=[]){
        cancel.className='secondary';cancel.textContent='Cancel';
        const feedback=document.createElement('span');feedback.className='status';
        feedback.setAttribute('role','status');
-       cancel.onclick=()=>form.remove();
+       cancel.onclick=()=>{
+        form.remove();main.setAttribute('aria-expanded','false');
+        main.removeAttribute('aria-controls');chevron.textContent='▾';
+        main.focus({preventScroll:true});
+       };
        save.onclick=async()=>{
         if(busy)return;
         busy=true;save.disabled=true;cancel.disabled=true;feedback.textContent='Saving…';
@@ -434,9 +467,8 @@ async function showBudget(expandedCategories=[]){
        // Show both editable fields without selecting one until the user taps it.
        row.append(form);
       };
-      left.append(edit);
      }
-     row.append(left,amount);entries.append(row);
+     main.append(left,right);row.append(main);entries.append(row);
     }
     expansion.append(toggle,entries);block.append(expansion);
    }
