@@ -7,7 +7,7 @@ const website='https://ledger.example.test';
 const at='2026-11-28T21:30:00.000Z';
 const ticks=()=>new Promise(resolve=>setTimeout(resolve,20));
 async function boot({agent='iPhone',run=null,attempt=null,success=null,
- result=null,reply,failStatus=false}={}){
+ result=null,reply,failStatus=false,screenWidth=1440,touchPoints=0}={}){
  const controls=new Map();
  function element(id){
   if(!controls.has(id))controls.set(id,{
@@ -36,8 +36,8 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
   }},
   permissions:{async request(){return true},async contains(){return true}}
  };
- const ctx={document:{getElementById:element},navigator:{userAgent:agent},
-  chrome,URL,Date,Promise,setTimeout,clearTimeout,console};
+ const ctx={document:{getElementById:element},navigator:{userAgent:agent,maxTouchPoints:touchPoints},
+  screen:{width:screenWidth},chrome,URL,Date,Promise,setTimeout,clearTimeout,console};
  vm.runInNewContext(source,ctx,{filename:'popup.js'});
  await ticks();
  return {el:element,storage,onChange};
@@ -92,6 +92,14 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  assert.match(p.el('run-status').textContent,/Interrupted/);
  assert.match(p.el('run-details').textContent,/Browser stopped the scan/);
 
+ const spoofed=await boot({agent:'Macintosh Chrome desktop',screenWidth:390,touchPoints:5});
+ assert.equal(spoofed.el('auto-toggle').disabled,true,
+  'Orion iPhone spoofing a desktop user agent must not enable automatic sync');
+ const stale=new Date(Date.now()-90000).toISOString();
+ const stalled={status:'running',startedAt:stale,stageUpdatedAt:stale,stage:'Opening Amazon Payments…'};
+ p=await boot({run:stalled,reply:{run:stalled,active:true}});
+ assert.match(p.el('run-status').textContent,/Stalled/);
+ assert.match(p.el('run-details').textContent,/No completed result is confirmed/);
  const desktop=await boot({agent:'Chrome desktop'});
  assert.equal(desktop.el('auto-toggle').disabled,false);
  console.log('Amazon extension popup: completed, failed, interrupted, in-progress, blocked worker and Orion iPhone automatic-off PASS');
