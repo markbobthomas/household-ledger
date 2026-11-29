@@ -370,6 +370,58 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   const splitNoteTask=shareLogic.snapshot(sourceState).items.find(x=>x.kind==='amazon-item');
   assert.ok(splitNoteTask.notes.some(n=>n.text==='Gift for a relative'));
   assert.ok(splitNoteTask.notes.some(n=>n.text.includes('Unidentified household object')));
-  console.log('PASS private spouse categorization: scope, save, forecast, consent and revocation');
+  // Pending bank purchases are editable; future forecasts and unlisted/stale
+  // bank charges remain outside the shared Budget transaction editor.
+  const pendingTx={id:'fictional-pending-grocery',accountId:'fake-checking',
+   itemId:'fake-item',date:'2026-11-23',name:'Fictional pending grocery',
+   merchant:'Fictional pending grocery',amount:9.45,pending:true,category:'Other'};
+  sourceState.transactions[pendingTx.id]=pendingTx;
+  const bankBefore=structuredClone(sourceState.transactions[pendingTx.id]);
+  const pendingView=budgetLogic.build(sourceState,{asOf:'2026-11-29'});
+  const pendingRow=pendingView.rows.flatMap(row=>row.items||[])
+   .find(entry=>entry.id===pendingTx.id&&entry.source==='pending');
+  assert.ok(pendingRow,'Pending purchase has a scoped ID in Lite Budget');
+  assert.equal(pendingRow.cents,945);
+  assert.equal(pendingRow.lineIndex,null);
+  assert.equal(pendingRow.editableNote,'');
+  const pendingChoice={id:pendingTx.id,lineIndex:null,category:'Groceries',
+   note:'Fictional family grocery note'};
+  const pendingEntry=budgetLogic.selection(sourceState,pendingView,pendingChoice);
+  assert.ok(pendingEntry,'Currently visible pending purchase is editable');
+  for(const invalid of [
+   {...pendingChoice,id:'not-in-budget'},
+   {...pendingChoice,lineIndex:0},
+   {...pendingChoice,category:'Income'},
+   {...pendingChoice,note:'a'.repeat(1001)}
+  ])assert.equal(budgetLogic.selection(sourceState,pendingView,invalid),null,
+   'Pending purchase edits remain strictly scoped');
+  const expectedOnly={categories:pendingView.categories,rows:[{
+   items:[{...pendingRow,source:'expected'}]}]};
+  assert.equal(budgetLogic.selection(sourceState,expectedOnly,pendingChoice),null,
+   'Projected expenses cannot be edited as bank transactions');
+  const stalePending=structuredClone(sourceState);
+  stalePending.transactions[pendingTx.id].pending=false;
+  assert.equal(budgetLogic.selection(stalePending,pendingView,pendingChoice),null,
+   'An item that has posted requires a fresh Budget revision');
+  const pendingChange=budgetLogic.change(sourceState,pendingChoice,pendingEntry);
+  assert.equal(pendingChange.categoryChanged,true);
+  assert.equal(pendingChange.noteChanged,true);
+  const pendingKey='bank:'+JSON.stringify([pendingTx.accountId,pendingTx.id]);
+  assert.equal(pendingChange.adjustments.categoryOverrides[pendingTx.id],'Groceries');
+  assert.equal(pendingChange.adjustments.predictions.transactionNotes[pendingKey],
+   'Fictional family grocery note');
+  assert.deepEqual(sourceState.transactions[pendingTx.id],bankBefore,
+   'Pending edits never modify bank source records');
+  const migrated=structuredClone(pendingChange.adjustments);
+  const postedId='fictional-posted-grocery';
+  require('../ledger-data.js').remapTransactionMetadata(
+   migrated,pendingTx.accountId,pendingTx.id,postedId);
+  const postedKey='bank:'+JSON.stringify([pendingTx.accountId,postedId]);
+  assert.equal(migrated.categoryOverrides[postedId],'Groceries');
+  assert.equal(migrated.predictions.transactionNotes[postedKey],
+   'Fictional family grocery note');
+  assert.equal(migrated.categoryOverrides[pendingTx.id],undefined);
+  assert.equal(migrated.predictions.transactionNotes[pendingKey],undefined);
+  console.log('PASS private spouse categorization: scope, pending edits, posted migration and revocation');
  }finally{child.kill('SIGTERM');fs.rmSync(folder,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});
