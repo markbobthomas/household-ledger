@@ -1,7 +1,10 @@
 'use strict';
 const el=id=>document.getElementById(id);
 const AMAZON_ACCESS='https://www.amazon.com/*';
-const IS_IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+// Orion can advertise a desktop UA on iPhone. Treat a narrow touch screen as
+// mobile too; manual sync itself does not depend on either heuristic.
+const IS_IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||
+ (typeof screen!=='undefined'&&screen.width<=500&&navigator.maxTouchPoints>1);
 let current={ledgerOrigin:null,autoEnabled:false};
 function originOf(value){
  const u=new URL(String(value||'').trim());
@@ -59,14 +62,18 @@ function showRunStatus(run,data,active=false,unavailable=false){
   detail=(run.stage||'No completed result was recorded.')+
    '\nDo not assume Notes were saved. On iPhone a suspended extension worker can stop a scan.';
  }else if(run?.status==='running'){
+  const stageAge=Date.now()-Date.parse(run.stageUpdatedAt||run.startedAt||0);
+  const stalled=Number.isFinite(stageAge)&&stageAge>75*1000;
   const overdue=!active&&run.startedAt&&
    Date.now()-Date.parse(run.startedAt)>9*60*1000;
-  headline=(overdue?'No completed result after nine minutes':
+  headline=(stalled?'Stalled — no progress for over 75 seconds':
+   overdue?'No completed result after nine minutes':
    active?'In progress':'In progress — browser status unverified')+
    when(run.startedAt);
   detail=(run.stage||'Checking Amazon…')+
-   (overdue?'\nThe browser may have suspended this run. No new Notes are confirmed.':
-   '\nNo saved-Notes result yet. Reopen the extension to see updated progress.');
+   (stalled?'\nNo completed result is confirmed. Orion may have suspended the worker. Reopen the extension to check status; do not start an overlapping scan.':
+    overdue?'\nThe browser may have suspended this run. No new Notes are confirmed.':
+    '\nNo saved-Notes result yet. Reopen the extension to see updated progress.');
  }
  if(unavailable&&run?.status==='running')
   detail+='\nOrion did not answer the live status check; completion is unverified.';
@@ -80,7 +87,7 @@ async function refresh(){
   'lastAutoError','lastAutoResult','lastRunStatus']);
  current={ledgerOrigin:data.ledgerOrigin,autoEnabled:!!data.autoEnabled};
  if(data.ledgerOrigin)el('ledger').value=data.ledgerOrigin;
- el('auto-toggle').textContent=data.autoEnabled?'Turn off automatic sync':'Enable automatic sync';
+ el('auto-toggle').textContent=data.autoEnabled?'Turn off desktop auto sync':'Enable desktop auto sync';
  el('run-now').hidden=!data.ledgerOrigin;
  if(IS_IOS){
   el('auto-toggle').disabled=!data.autoEnabled;

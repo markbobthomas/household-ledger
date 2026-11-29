@@ -12,14 +12,14 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
 (async()=>{
  const saved={ledgerOrigin:origin,autoEnabled:false};
  const tabs=new Map([[1,{id:1,url:origin+'/amazon-import',status:'complete',active:true}]]);
- const created=[],removed=[],scripts=[];
+ const created=[],removed=[],scripts=[],stages=[];
  let nextId=1,listener;
  const chrome={
   runtime:{id:'orion-fixture',onMessage:{addListener(f){listener=f}},
    onStartup:{addListener(){}},onInstalled:{addListener(){}}},
   storage:{local:{async get(keys){
    return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,saved[k]]));
-  },async set(x){Object.assign(saved,x)}}},
+  },async set(x){Object.assign(saved,x);if(x.lastRunStatus)stages.push(x.lastRunStatus.stage)}}},
   permissions:{async contains(){return true}},
   alarms:{onAlarm:{addListener(){}},async clear(){},async create(){}},
   tabs:{
@@ -60,7 +60,9 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
     possibleMatches:1,confirmedMatches:0,tinyFishAutomaticDisabled:true}}];
   }}
  };
- vm.runInNewContext(source,{chrome,navigator:{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'},
+ // Orion sometimes exposes a desktop Chrome user agent to its service worker.
+ // Manual Sync now MUST still use foreground tabs without relying on UA.
+ vm.runInNewContext(source,{chrome,navigator:{userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/120.0'},
   URL,Date,Blob,setTimeout,clearTimeout,console},{filename:'background.js'});
  const send=(type)=>new Promise(resolve=>{
   const accepted=listener({type},{id:'orion-fixture'},resolve);
@@ -79,6 +81,10 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
  assert.equal(second.ok,true);
  assert.equal(second.paymentsRead,1);
  assert.equal(second.notes,1);
+ assert(stages.some(stage=>/Foreground scan: reading visible Amazon Payments/.test(stage)),
+  'Manual Sync now must enter the foreground path despite desktop service-worker UA');
+ assert(!stages.some(stage=>/Opening Amazon Payments/.test(stage)),
+  'Desktop hidden-tab stage must be unreachable for any manual run');
  assert.equal(saved.lastRunStatus.status,'completed');
  assert.equal(saved.lastRunStatus.notes,1);
  assert.equal(created.length,1,'Mobile sync never opens inactive Amazon or Ledger tabs');
@@ -98,5 +104,5 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
  assert.match(missing.actionRequired,/Open your signed-in Ledger/);
  assert.equal(saved.lastAutoSuccess,priorSuccess,'Action needed must not erase prior confirmed success');
  assert.equal(scripts.length,4,'Without Ledger tab no new payment read or upload');
- console.log('Orion iPhone extension foreground two-tap, matching, durable status, no hidden tabs PASS');
+ console.log('Orion desktop-spoofed UA: manual foreground two-tap, matching, status, no hidden tabs PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
