@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Lite Amazon note prefix cleanup (verification pending):** Remove the redundant leading “Possible Amazon:” text from Amazon item descriptions presented in Lite's review and from Budget note previews and editable inputs. Keep the actual item description, existing category context and stored provenance/evidence intact; unchanged Notes are not rewritten when another field is saved. This is a UI-only formatting change, with browser regressions for transaction notes, previews and editors. Await bank/forecast and Chromium/iPhone WebKit CI, merge and Render verification.
+
 **2026-11-29 — Lite Budget Note previews and anchored Skip VERIFIED LIVE:** [PR #899](https://github.com/markbobthomas/household-ledger/pull/899) merged as `1bafcda5f7c904e81c04dcc5936b4f42a95943f4`. Exact PR head `e84682ced8fb2dec41a33b323227aa7da03e915d` passed [banking/forecast CI #46311375581](https://github.com/markbobthomas/household-ledger/actions/runs/46311375581) and [Chromium/iPhone WebKit CI #46311375585](https://github.com/markbobthomas/household-ledger/actions/runs/46311375585). Private Render deploy `dep-dc69e70473hc73bhak5g` independently confirmed **live** for the exact merge commit at 2026-11-29 21:21:21 UTC. Lite's Budget shows a one-line ellipsized saved Note inline beside each merchant; the full Note stays editable on row tap. Removed redundant possible-Amazon warning while preserving actual product clues. Skip/Refresh remain anchored to viewport bottom across different cards, safe area and scrolling. No banking, spending math, permissions or API changes.
 
 **2026-11-29 — Ledger Lite full-row editing VERIFIED LIVE:** [PR #897](https://github.com/markbobthomas/household-ledger/pull/897) merged as `2dbab6ec717261be696294240813845afe852a40`; exact head `56392c0d3e0c56999ad0517e2f20ac46b05def2d` passed banking/forecast CI [#46310219960](https://github.com/markbobthomas/household-ledger/actions/runs/46310219960) and Chromium/iPhone WebKit CI [#46310219915](https://github.com/markbobthomas/household-ledger/actions/runs/46310219915). Existing private Render service independently confirmed live for that merged commit via deploy `dep-dc698putlv9c73a5u2b0` at 2026-11-29 21:09:26 UTC. Over-budget 💥 now precedes the category amount; every posted/pending bank transaction row is a full-width tappable/keyboard-accessible editor with one expansion at a time, no separate Edit button. Expected expenses remain read-only. No backend, banking, budget-math or privacy-scope changes.
@@ -90,6 +92,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Simplify Amazon note text in Lite
+
+Display product names without the redundant “Possible Amazon:” prefix across Lite transaction note clues and Budget previews/editors, while retaining the actual product detail and canonical source Note for matching/reconciliation. Do not rewrite unchanged Notes on a category-only edit. No change to permissions, bank facts, Amazon sync confidence or forecast calculations; browser tests cover both mobile and desktop. CI/merge/deployment pending.
 
 ### 2026-11-29 — Lite notes in Budget rows and stable Skip placement
 
