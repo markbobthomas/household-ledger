@@ -4,7 +4,8 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),
  fs=require('node:fs'),os=require('node:os'),path=require('node:path'),
  http=require('node:http'),{spawn}=require('node:child_process');
 const P=require('../browser/amazon-ledger/payment-scraper.js'),
- V=require('../pilot/amazon-browser-payments.cjs');
+ V=require('../pilot/amazon-browser-payments.cjs'),
+ {bundle}=require('../pilot/amazon-extension-bundle.cjs');
 const id='123-1234567-1234567',now=new Date(),
  today=now.toISOString().slice(0,10);
 const row={transactionDate:today,amountCents:4737,orderId:id,kind:'charge',
@@ -62,6 +63,15 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
  });
  request.on('error',reject);request.end(raw);
 });
+const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
+ const request=http.request({hostname:'127.0.0.1',port,path:route,
+  method:'GET',headers},res=>{
+  const chunks=[];res.on('data',chunk=>chunks.push(chunk));
+  res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,
+   bytes:Buffer.concat(chunks)}));
+ });
+ request.on('error',reject);request.end();
+});
 (async()=>{
  const env={...process.env,PORT:String(port),PILOT_STATE_PATH:file,PILOT_PASSWORD:password,
   PILOT_ENCRYPTION_KEY:secret,PLAID_ENV:'sandbox',PLAID_CLIENT_ID:'fictional-id',
@@ -78,10 +88,26 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   assert(ready,'Private fictional server did not start');
   const route='/api/ledger/amazon-browser-import';
   assert.equal((await req(route,'POST',{payments:[row]})).status,401,'Login required');
+  assert.equal((await getZip('/amazon-extension/orion.zip')).status,303,
+   'Extension downloads require an authenticated Ledger session');
   const login=await req('/auth/login','POST',{password});
   assert.equal(login.status,200);
   const cookie=login.headers['set-cookie'].find(x=>x.startsWith('__Host-ledger_session='));
   const headers={Cookie:cookie};
+  const bankBeforeDownloads=decrypt(file);
+  for(const platform of ['orion','chrome']){
+   const path='/amazon-extension/'+platform+'.zip',download=await getZip(path,headers);
+   assert.equal(download.status,200,'Signed-in owner can download '+platform);
+   assert.match(download.headers['content-type'],/application\/zip/);
+   assert.match(download.headers['content-disposition'],
+    /Ledger-Amazon-(?:Orion|Chrome)\.zip/);
+   assert.equal(download.headers['cache-control'],'no-store');
+   assert.equal(download.headers['x-content-type-options'],'nosniff');
+   const expected=await bundle(platform);
+   assert.deepEqual(download.bytes,expected.bytes,
+    'Live private download must contain the exact generated extension archive');
+  }
+  assert.deepEqual(decrypt(file),bankBeforeDownloads,'Downloads never mutate banking data');
   assert.equal((await req(route,'POST',{payments:[{...row,productScope:'payment'}]},headers)).status,400,
    'Browser cannot claim shipment-level confirmation');
   assert.equal(decrypt(file).amazonCloud.enabled,true,'Invalid report leaves settings untouched');

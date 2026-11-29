@@ -1,10 +1,16 @@
-# Ledger Amazon Payments Sync — desktop Chrome / Edge
+# Ledger Amazon Payments Sync — Orion on iPhone and Chrome / Edge on desktop
 
-**Preferred Amazon integration:** Free, locally installed Manifest V3 browser extension. The old paid TinyFish integration is legacy; Ledger's Amazon purchases page promotes this extension. **Real signed-in Amazon acceptance is not yet verified.** The extension intentionally fails closed if Amazon changes its page or does not expose actual payment rows and linked products.
+This is one free Manifest V3 extension with **two browser-specific ZIP packages and two expandable setup guides inside Ledger → Amazon purchases**. Both archives contain identical extension source files and different `INSTALL-*.txt` instructions. The download is generated from the deployed source on the private Ledger server; it is **not an Amazon order history ZIP**. The old paid TinyFish integration is legacy. **Real signed-in Amazon acceptance has not been verified on either browser**, and Orion iPhone extension support is experimental. The extension must fail closed on incomplete payment/order evidence.
+
+- **Orion iPhone:** Open Ledger's **Orion on iPhone** steps, then download [Ledger-Amazon-Orion.zip](https://household-ledger-test.onrender.com/amazon-extension/orion.zip) from the private, signed-in Ledger service.
+- **Chrome/Edge desktop:** Open Ledger's **Chrome or Edge on a computer** steps, then download [Ledger-Amazon-Chrome.zip](https://household-ledger-test.onrender.com/amazon-extension/chrome.zip).
+- The existing Amazon order-history **ZIP/CSV importer** in Ledger is separate, and remains the supported fallback if either extension fails.
+
+The filenames are platform-specific so a household member can download the Chrome package now and install it later. No second extension implementation or separate bank-sync logic is maintained.
 
 ## Install on a Mac or PC
 
-1. Download and unzip the [current Ledger source ZIP](https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip). You need the \`browser/amazon-ledger\` folder inside the extracted directory.
+1. On your computer, download and unzip [Ledger-Amazon-Chrome.zip](https://household-ledger-test.onrender.com/amazon-extension/chrome.zip). It directly contains the `amazon-ledger` extension folder and `INSTALL-CHROME.txt` inside it. You do **not** need the full repository ZIP.
 2. In Chrome go to \`chrome://extensions\` (Edge: \`edge://extensions\`), switch on **Developer mode**, select **Load unpacked**, and choose precisely the \`browser/amazon-ledger\` folder containing \`manifest.json\`.
 3. Pin **Ledger Amazon Payments Sync** using the Extensions icon in the browser toolbar.
 4. Sign in to both your **private Ledger** site and [Amazon Your Payments → Transactions](https://www.amazon.com/cpe/yourpayments/transactions) in that same desktop browser profile.
@@ -19,8 +25,8 @@
 Orion iOS has preliminary Chrome/Firefox extension support and **Extensions → + → Install from File**. This desktop-written Manifest V3 Ledger extension has **not** passed a real signed-in iPhone acceptance test. If the extension is not visible in **Orion → ••• → Extensions**, the installation is **not confirmed**; do not proceed to sign-in or sync setup.
 
 1. In Orion on iPhone, open **••• → Settings → Extensions** and enable **Chrome extensions**.
-2. Download the [Ledger source ZIP](https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip). In iPhone **Files → Downloads**, tap the ZIP to extract `household-ledger-main`.
-3. In Files, find `household-ledger-main/browser/amazon-ledger`. **Move the complete `amazon-ledger` folder** to **Browse → On My iPhone → Orion → Extensions**. Keep all extension files together; don't move `manifest.json` on its own. If the Orion directory is absent, launch Orion and confirm Chrome extensions are enabled, then check Files again.
+2. In Ledger's Orion guide, download [Ledger-Amazon-Orion.zip](https://household-ledger-test.onrender.com/amazon-extension/orion.zip). In iPhone **Files → Downloads**, tap it to extract the `amazon-ledger` folder. The folder includes `INSTALL-ORION.txt`.
+3. In Files, find the extracted `amazon-ledger` folder. **Move the complete `amazon-ledger` folder** to **Browse → On My iPhone → Orion → Extensions**. Keep all extension files together; don't move `manifest.json` on its own. If the Orion directory is absent, launch Orion and confirm Chrome extensions are enabled, then check Files again.
 4. Back in Orion tap **••• → Extensions → + → Install from File**. Select **the `amazon-ledger` folder** if the picker allows it; otherwise select `manifest.json` from inside it. **Return to Extensions and verify that Ledger Amazon Payments Sync is listed and enabled.**
 5. Only if it appears, sign in to [Amazon Payments Transactions](https://www.amazon.com/cpe/yourpayments/transactions) and private Ledger in Orion. On Ledger's Amazon page select **Copy this Ledger address**. Open the extension from Orion's Extensions list, paste the address and select **Connect Ledger**.
 6. Keep the Amazon Payments Transactions page visible. With your signed-in Ledger tab also open, tap **Sync now**. If the first tap opens Amazon Payments, let it finish loading; **reopen the extension and tap Sync now a second time**. On every device, manual Sync now reads the visible page, makes bounded same-origin order-detail requests (up to eight order IDs), and sends the result to the already-open signed-in Ledger tab. Check **Last sync result** for actual **Notes saved**; an **Action needed** result is not a completed scan. If scripting or background-worker support fails, stop. **Do not enable six-hour automatic checks on an iPhone**. Use the existing ZIP/CSV importer or desktop Chrome until phone compatibility is verified.
@@ -29,14 +35,14 @@ Orion iOS has preliminary Chrome/Firefox extension support and **Extensions → 
 
 **An extension installed from files does not update automatically when Ledger's source changes.** If the extension popup doesn't show **Extension v0.3.3**, it is an older installation and cannot show the new Last sync result screen.
 
-1. Download a fresh [Ledger source ZIP](https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip) and unzip it in iPhone **Files**. Replace the complete `amazon-ledger` folder under **On My iPhone → Orion → Extensions**. Do not copy only `manifest.json`.
+1. Download a fresh [Orion extension ZIP](https://household-ledger-test.onrender.com/amazon-extension/orion.zip) and unzip it in iPhone **Files**. Replace the complete `amazon-ledger` folder under **On My iPhone → Orion → Extensions**. Do not copy only `manifest.json`.
 2. If Orion does not recognize the replacement, remove the old **Ledger Amazon Payments Sync** extension in Orion's Extensions menu, then use **+ → Install from File** to install the new folder or its `manifest.json`. Removing and reinstalling the extension may erase the extension's local settings and history; it does not erase Ledger bank data.
 3. Verify the popup says **Extension v0.3.3**. If the Ledger connection was reset, reconnect using **Copy this Ledger address** on your actual, bank-connected Ledger site; do not infer test/live status from the hostname.
 4. Keep automatic checks **off** on iPhone. Ensure private Ledger is open in another Orion tab. From Amazon Payments, tap **Sync now** and check **Last sync result** for **Action needed** (e.g. open Payments/retry), **In progress**, **Completed** (payments read / Notes saved), **Failed**, or **Interrupted / not confirmed**. An interrupted run does not prove any Notes were saved.
 
 ### The file picker closes but nothing appears in Orion
 
-This is a known failure pattern with file installation in Orion, independently reported to Orion's developers. The first troubleshooting priority is **the file location**: make sure `On My iPhone/Orion/Extensions/amazon-ledger/manifest.json` exists with the other extension files; files still in Downloads or iCloud Drive may not be loaded as expected. If selecting the folder fails, select its `manifest.json` where available. If neither is recognized, in Files **Compress only the `amazon-ledger` folder** and try the resulting extension-only ZIP in Install from File, not the full repository ZIP. For repeated **Invalid extension** failures, Orion has also suggested removing the old package and using a freshly copied/downloaded file.
+This is a known failure pattern with file installation in Orion, independently reported to Orion's developers. The first troubleshooting priority is **the file location**: make sure `On My iPhone/Orion/Extensions/amazon-ledger/manifest.json` exists with the other extension files; files still in Downloads or iCloud Drive may not be loaded as expected. If selecting the folder fails, select its `manifest.json` where available. If neither is recognized, try the downloaded **extension-only Orion ZIP** directly in Install from File, if that picker accepts ZIP files. Do not install the whole repository ZIP. For repeated **Invalid extension** failures, Orion has also suggested removing the old package and using a freshly copied/downloaded file.
 
 If the extension **still does not show in Orion's Extensions list**, stop. Orion's iOS API support is incomplete and a successful file-picker interaction isn't proof the extension was installed.
 

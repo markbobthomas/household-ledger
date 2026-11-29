@@ -1169,6 +1169,30 @@ async function start(port=Number(env.PORT||8788)){
     'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
+  // Download only the seven allowlisted extension source files and a
+  // browser-specific install guide. ZIPs are generated from deployed code, so
+  // links in Ledger cannot become stale after an extension source update.
+  if(req.method==='GET'&&
+     (requestPath==='/amazon-extension/orion.zip'||
+      requestPath==='/amazon-extension/chrome.zip')){
+   const kind=requestPath.endsWith('orion.zip')?'orion':'chrome';
+   let archive;
+   try{archive=await require('./amazon-extension-bundle.cjs').bundle(kind)}
+   catch(error){
+    process.stderr.write('Amazon extension archive unavailable: '+
+     String(error.code||'package-error').slice(0,30)+'\n');
+    return respond(503,{error:'Extension download temporarily unavailable. Use the manual importer.'});
+   }
+   res.writeHead(200,{
+    'Content-Type':'application/zip',
+    'Content-Disposition':'attachment; filename="'+archive.filename+'"',
+    'Content-Length':archive.bytes.length,
+    'Cache-Control':'no-store',
+    'X-Content-Type-Options':'nosniff',
+    'Referrer-Policy':'no-referrer'
+   });
+   return res.end(archive.bytes);
+  }
   if(req.method==='GET'&&requestPath==='/amazon-import'){
    let page;try{page=await fs.readFile(path.join(__dirname,'amazon-import.html'),'utf8')}
    catch{return respond(503,{error:'Amazon import screen unavailable'})}
