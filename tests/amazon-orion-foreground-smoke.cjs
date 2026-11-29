@@ -12,14 +12,14 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
 (async()=>{
  const saved={ledgerOrigin:origin,autoEnabled:false};
  const tabs=new Map([[1,{id:1,url:origin+'/amazon-import',status:'complete',active:true}]]);
- const created=[],removed=[],scripts=[];
+ const created=[],removed=[],scripts=[],stages=[];
  let nextId=1,listener;
  const chrome={
   runtime:{id:'orion-fixture',onMessage:{addListener(f){listener=f}},
    onStartup:{addListener(){}},onInstalled:{addListener(){}}},
   storage:{local:{async get(keys){
    return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,saved[k]]));
-  },async set(x){Object.assign(saved,x)}}},
+  },async set(x){Object.assign(saved,x);if(x.lastRunStatus)stages.push(x.lastRunStatus.stage)}}},
   permissions:{async contains(){return true}},
   alarms:{onAlarm:{addListener(){}},async clear(){},async create(){}},
   tabs:{
@@ -81,6 +81,10 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
  assert.equal(second.ok,true);
  assert.equal(second.paymentsRead,1);
  assert.equal(second.notes,1);
+ assert(stages.some(stage=>/Foreground scan: reading visible Amazon Payments/.test(stage)),
+  'Manual Sync now must enter the foreground path despite desktop service-worker UA');
+ assert(!stages.some(stage=>/Opening Amazon Payments/.test(stage)),
+  'Desktop hidden-tab stage must be unreachable for any manual run');
  assert.equal(saved.lastRunStatus.status,'completed');
  assert.equal(saved.lastRunStatus.notes,1);
  assert.equal(created.length,1,'Mobile sync never opens inactive Amazon or Ledger tabs');
