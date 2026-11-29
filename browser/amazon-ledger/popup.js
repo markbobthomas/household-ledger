@@ -18,7 +18,7 @@ const message=text=>{el('message').textContent=text};
 const dateText=iso=>iso?new Date(iso).toLocaleString():'Not yet';
 function busy(state){
  for(const id of ['save','sync','auto-toggle','run-now'])el(id).disabled=state;
- if(IS_IOS)el('auto-toggle').disabled=true;
+ if(IS_IOS&&!current.autoEnabled)el('auto-toggle').disabled=true;
 }
 async function send(type,args={}){
  const res=await chrome.runtime.sendMessage({type,...args});
@@ -79,10 +79,12 @@ async function refresh(){
  el('auto-toggle').textContent=data.autoEnabled?'Turn off automatic sync':'Enable automatic sync';
  el('run-now').hidden=!data.ledgerOrigin;
  if(IS_IOS){
-  el('auto-toggle').disabled=true;
+  el('auto-toggle').disabled=!data.autoEnabled;
   el('auto-toggle').title='Automatic background checks are not supported on iPhone. Use Sync now.';
  }
- let text=IS_IOS?'iPhone: background sync is unavailable. Use Sync now.':
+ let text=IS_IOS?(data.autoEnabled?
+  'iPhone: automatic sync was previously enabled. Turn it off; background checks are not reliable.':
+  'iPhone: background sync is unavailable. Use Sync now.'):
   (data.autoEnabled?'Automatic desktop sync is on (about every six hours while Chrome/Edge runs).':
    'Automatic sync is off.');
  if(data.lastAutoAttempt)text+='\\nLast check started: '+dateText(data.lastAutoAttempt);
@@ -117,7 +119,7 @@ el('save').addEventListener('click',async()=>{
  finally{busy(false)}
 });
 el('auto-toggle').addEventListener('click',async()=>{
- if(IS_IOS)return message('Automatic background sync is not supported in Orion on iPhone. Use Sync now.');
+ if(IS_IOS&&!current.autoEnabled)return message('Automatic background sync is not supported in Orion on iPhone. Use Sync now.');
  busy(true);message('');
  try{
   // Prompt for Amazon access directly from the click gesture: no
