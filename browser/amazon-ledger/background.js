@@ -5,6 +5,9 @@ const AMAZON_URL='https://www.amazon.com/cpe/yourpayments/transactions';
 const AMAZON_ACCESS='https://www.amazon.com/*';
 const ALARM='ledger-amazon-every-six-hours';
 const PERIOD_MINUTES=360;
+// A mobile browser can suspend the MV3 worker. Persist the current run, not
+// just a timestamp, so its popup never mistakes an attempt for a completed save.
+const MAX_RUN_MS=8*60*1000;
 let running=null;
 const paymentsPage=url=>/^https:\/\/www\.amazon\.com\/cpe\/yourpayments\/transactions\/?(?:\?|$)/i.test(url||'');
 const amazonPage=url=>/^https:\/\/(?:[a-z0-9-]+\.)?amazon\.com\//i.test(url||'')&&
@@ -173,30 +176,44 @@ async function importPayments(tabId,payments){
   throw Error('Ledger did not confirm the payment import.');
  return out;
 }
-async function automaticSync(origin){
+async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS){
  let amazonTab=null,ledgerTab=null;
+ const withinTime=()=>{
+  if(Date.now()>deadline)throw Error('Amazon scan exceeded eight minutes before saving. No new Notes were confirmed. Review Amazon sign-in or use the ZIP importer.');
+ };
  try{
+  await reportStage('Opening Amazon Payments…');
   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
   const page=await loaded(amazonTab.id);
   if(!paymentsPage(page.url))throw Error(
    'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
   const scan=await paymentScan(amazonTab.id);
+  withinTime();
+  await reportStage('Read '+scan.rows.length+' payments. Checking linked products…');
   const maxOrders=30,ids=[...new Set(scan.rows.map(p=>p.orderId))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
   // order details are unreadable we record incomplete, never invent titles.
-  for(const id of ids)titles.set(id,await readOrderTitles(id));
+  for(let n=0;n<ids.length;n++){
+   withinTime();
+   await reportStage('Checking order details '+(n+1)+' of '+ids.length+'…');
+   titles.set(ids[n],await readOrderTitles(ids[n]));
+   withinTime();
+  }
   const payments=scan.rows.filter(p=>titles.get(p.orderId)?.length).map(p=>({
    transactionDate:p.transactionDate,amountCents:p.amountCents,orderId:p.orderId,
    kind:'charge',productScope:'order',titles:titles.get(p.orderId)
   }));
   if(!payments.length)throw Error(
    'Amazon payment amounts were read, but linked order products were not readable. Nothing was saved.');
+  withinTime();
+  await reportStage('Sending matching payments to Ledger…');
   ledgerTab=await chrome.tabs.create({url:origin+'/amazon-import',active:false});
   const ready=await loaded(ledgerTab.id);
   if(!ready.url||new URL(ready.url).origin!==origin||
      new URL(ready.url).pathname!=='/amazon-import')
    throw Error('Sign in to your private Ledger in this browser, then retry.');
+  withinTime();
   const saved=await importPayments(ledgerTab.id,payments);
   return {paymentsRead:scan.rows.length,ordersChecked:ids.length,
    productsFound:payments.length,unreadable:scan.rows.length-payments.length,
@@ -227,22 +244,55 @@ async function schedule(){
  if(autoEnabled&&ledgerOrigin(origin))
   await chrome.alarms.create(ALARM,{periodInMinutes:PERIOD_MINUTES});
 }
-async function checkNow(){
- const {ledgerOrigin:origin}=await chrome.storage.local.get('ledgerOrigin');
- if(running)return {busy:true};
- const start=new Date().toISOString();
- await chrome.storage.local.set({lastAutoAttempt:start});
- try{
-  await permissionsFor(origin,true);
-  const result=await singleFlight(()=>automaticSync(origin));
-  await chrome.storage.local.set({lastAutoSuccess:new Date().toISOString(),
-   lastAutoError:'',lastAutoResult:result});
-  return result;
- }catch(error){
-  const message=String(error?.message||error).slice(0,170);
-  await chrome.storage.local.set({lastAutoError:message});
-  throw Error(message);
+// This is an extension-local status, never a server-side banking job.
+async function runStatus(){
+ const state=await chrome.storage.local.get(['lastRunStatus','lastAutoAttempt',
+  'lastAutoSuccess','lastAutoError']);
+ let value=state.lastRunStatus||null;
+ // Older installs persisted only Last check. Do not call that a success.
+ if(!value&&state.lastAutoAttempt&&
+    (!state.lastAutoSuccess||Date.parse(state.lastAutoAttempt)>Date.parse(state.lastAutoSuccess))){
+  value={status:'unconfirmed',startedAt:state.lastAutoAttempt,
+   stage:'This earlier check has no recorded completion. No new Notes are confirmed.'};
  }
+ // If the worker was terminated, its in-memory task no longer exists.
+ if(value?.status==='running'&&!running){
+  value={...value,status:'interrupted',finishedAt:new Date().toISOString(),
+   stage:'The browser interrupted the scan before reporting a result. No new Notes are confirmed.'};
+  await chrome.storage.local.set({lastRunStatus:value});
+ }
+ return {active:!!running,run:value};
+}
+async function checkNow(){
+ if(running)return {busy:true};
+ // Register the in-memory single flight BEFORE any asynchronous storage call.
+ return singleFlight(async()=>{
+  const {ledgerOrigin:origin}=await chrome.storage.local.get('ledgerOrigin');
+  const startedAt=new Date().toISOString();
+  let run={status:'running',startedAt,stage:'Starting Amazon payment scan…',
+   ledgerOrigin:origin||null};
+  await chrome.storage.local.set({lastAutoAttempt:startedAt,lastRunStatus:run});
+  const reportStage=async stage=>{
+   run={...run,stage};
+   await chrome.storage.local.set({lastRunStatus:run});
+  };
+  try{
+   await permissionsFor(origin,true);
+   const result=await automaticSync(origin,reportStage,Date.now()+MAX_RUN_MS);
+   const finishedAt=new Date().toISOString();
+   run={...run,status:'completed',finishedAt,stage:'Sync completed; Ledger confirmed the response.',
+    paymentsRead:result.paymentsRead,ordersChecked:result.ordersChecked,
+    notes:result.notes,possible:result.possible,unreadable:result.unreadable};
+   await chrome.storage.local.set({lastAutoSuccess:finishedAt,
+    lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
+   return result;
+  }catch(error){
+   const message=String(error?.message||error).slice(0,250);
+   run={...run,status:'failed',finishedAt:new Date().toISOString(),stage:message};
+   await chrome.storage.local.set({lastAutoError:message,lastRunStatus:run});
+   throw Error(message);
+  }
+ });
 }
 async function autoRun(){
  const {autoEnabled}=await chrome.storage.local.get('autoEnabled');
@@ -277,11 +327,12 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   }
   if(message?.type==='LEDGER_AMAZON_AUTO_NOW')return autoRun();
   if(message?.type==='LEDGER_AMAZON_CHECK_NOW')return checkNow();
+  if(message?.type==='LEDGER_AMAZON_STATUS')return runStatus();
   throw Error('Unknown Amazon sync command');
  };
  if(!['LEDGER_AMAZON_SYNC','LEDGER_AMAZON_AUTO_ENABLE',
    'LEDGER_AMAZON_AUTO_DISABLE','LEDGER_AMAZON_AUTO_NOW',
-   'LEDGER_AMAZON_CHECK_NOW'].includes(message?.type))return;
+   'LEDGER_AMAZON_CHECK_NOW','LEDGER_AMAZON_STATUS'].includes(message?.type))return;
  work().then(result=>sendResponse({ok:true,...result}))
   .catch(error=>sendResponse({ok:false,error:String(error.message||error)}));
  return true;
