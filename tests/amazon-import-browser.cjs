@@ -204,6 +204,15 @@ module.exports=(async()=>{
      'verify it appears','Amazon','Your Payments','Connect Ledger','Sync now'])
      assert(orionSteps.includes(phrase),'Missing explicit Orion instruction: '+phrase);
     assert.equal(await page.locator('#amazon-copy-address').isVisible(),true);
+    assert.equal(await page.locator('#amazon-sync-verification').getAttribute('open'),null,
+     'Amazon sync verification instructions are collapsed until requested');
+    await page.locator('#amazon-sync-verification > summary').click();
+    const verification=await page.locator('#amazon-sync-verification').innerText();
+    for(const phrase of ['Sync now','Payments read','Notes saved: 0',
+     'Transactions','Activity','Note','Possible Amazon:',
+     'Saved Amazon matching quality','cumulative','six-hour'])
+     assert(verification.includes(phrase),'Missing sync verification instruction: '+phrase);
+    await page.locator('#amazon-sync-verification > summary').click();
     // Copy must work with a direct mobile tap and must send only the
     // private website origin, never the /pilot page path or query.
     await page.evaluate(()=>{
