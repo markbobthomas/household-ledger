@@ -243,7 +243,7 @@ module.exports=(async()=>{
    await page.locator('.budget-edit-form select').selectOption('Shopping');
    await page.locator('.budget-edit-form textarea').fill('Corrected pending note');
    await page.locator('.budget-edit-form button.primary').click();
-   await page.waitForFunction(()=>document.querySelector('#budget-error')?.textContent==='Saved');
+   await page.locator('.budget-item[data-category="Shopping"] .budget-entry').waitFor();
    assert.equal(server.pendingBudgetCategory,'Shopping',
     name+': pending category saved without modifying bank amounts');
    assert.equal(server.pendingBudgetNote,'Corrected pending note');
