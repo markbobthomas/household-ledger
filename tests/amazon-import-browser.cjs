@@ -195,12 +195,13 @@ module.exports=(async()=>{
      'Orion iPhone setup must replace the desktop-first guide, not duplicate it');
     assert.equal(await page.locator('#browser-sync-setup h2').innerText(),
      'Install Amazon sync in Orion (iPhone)');
-    assert.equal(await page.locator('#orion-install-steps > li').count(),6,
+    assert.equal(await page.locator('#orion-install-steps > li').count(),7,
      'Every iPhone installation, pairing and manual-test step is shown');
     const orionSteps=await page.locator('#orion-install-steps').innerText();
     for(const phrase of ['Settings','Extensions','Chrome extensions',
      'Download Ledger ZIP','Files','Downloads','Install from File',
-     'manifest.json','Amazon','Your Payments','Connect Ledger','Sync now'])
+     'On My iPhone','Orion','Move','amazon-ledger','manifest.json',
+     'verify it appears','Amazon','Your Payments','Connect Ledger','Sync now'])
      assert(orionSteps.includes(phrase),'Missing explicit Orion instruction: '+phrase);
     assert.equal(await page.locator('#amazon-copy-address').isVisible(),true);
     assert.equal(await page.locator('#amazon-desktop-setup').getAttribute('open'),null,
@@ -210,6 +211,8 @@ module.exports=(async()=>{
     await page.locator('#orion-install-help > summary').click();
     assert.match(await page.locator('#orion-install-help').innerText(),/Compress/);
     assert.match(await page.locator('#orion-install-help').innerText(),/On My iPhone/);
+    assert.match(await page.locator('#orion-install-help').innerText(),/still absent|still rejects|still does not appear|still does not show/i);
+    assert.match(await page.locator('#orion-install-help').innerText(),/did not confirm the installation/);
     await page.locator('#orion-install-help > summary').click();
     await page.locator('#amazon-desktop-setup > summary').click();
     assert.match(await page.locator('#amazon-desktop-setup').innerText(),/Load unpacked/);
