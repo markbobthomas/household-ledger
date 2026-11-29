@@ -55,10 +55,14 @@ function showRunStatus(run,data,active=false,unavailable=false){
   detail=(run.stage||'No completed result was recorded.')+
    '\\nDo not assume Notes were saved. On iPhone a suspended extension worker can stop a scan.';
  }else if(run?.status==='running'){
-  headline=(active?'In progress':'In progress — browser status unverified')+
+  const overdue=!active&&run.startedAt&&
+   Date.now()-Date.parse(run.startedAt)>9*60*1000;
+  headline=(overdue?'No completed result after nine minutes':
+   active?'In progress':'In progress — browser status unverified')+
    when(run.startedAt);
   detail=(run.stage||'Checking Amazon…')+
-   '\\nNo saved-Notes result yet. Reopen the extension to see updated progress.';
+   (overdue?'\nThe browser may have suspended this run. No new Notes are confirmed.':
+   '\nNo saved-Notes result yet. Reopen the extension to see updated progress.');
  }
  if(unavailable&&run?.status==='running')
   detail+='\\nOrion did not answer the live status check; completion is unverified.';
@@ -170,4 +174,10 @@ el('sync').addEventListener('click',async()=>{
   message('Opened Ledger manual preview; review and click Import and save.');
  }catch(error){message(error.message)}finally{busy(false)}
 });
-refresh().catch(error=>message(error.message));
+// Display stages as they are persisted, even while the popup remains open.
+chrome.storage.onChanged?.addListener((changes,area)=>{
+ if(area==='local'&&changes.lastRunStatus)
+  showRunStatus(changes.lastRunStatus.newValue||null,{},
+   changes.lastRunStatus.newValue?.status==='running');
+});
+refresh().catch(error=>message('Unable to read saved sync status: '+error.message));
