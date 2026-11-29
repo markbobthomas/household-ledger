@@ -63,7 +63,13 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  assert.match(p.el('run-details').textContent,/Possible matches: 2/);
  assert.equal(p.el('run-now').disabled,false);
 
- const failed={status:'failed',startedAt:at,finishedAt:at,stage:'Amazon sign-in required'};
+ const action={status:'needs-action',startedAt:at,finishedAt:at,
+  stage:'Amazon Payments opened. Reopen extension and tap Sync now.'};
+ p=await boot({run:action});
+ assert.match(p.el('run-status').textContent,/Action needed/);
+ assert.match(p.el('run-details').textContent,/Reopen extension/);
+ assert.equal(p.el('run-now').disabled,false);
+  const failed={status:'failed',startedAt:at,finishedAt:at,stage:'Amazon sign-in required'};
  p=await boot({run:failed});
  assert.match(p.el('run-status').textContent,/Failed/);
  assert.match(p.el('run-details').textContent,/Amazon sign-in required/);
