@@ -55,6 +55,8 @@ const vm=require('node:vm');
  const tabs=new Map(),created=[],removed=[],alarmCalls=[],uploads=[];
  let tabCounter=0,listener=null,alarmListener=null,onStartup=null,onInstalled=null,allowAmazon=true,amazonRedirect=false;
  let pauseNextAmazon=false,releaseAmazonPause=null;
+ let existingPaymentTabs=[],richTabId=null,expectedPaymentCount=1;
+ const richPayment={...payment,orderId:'113-5555555-5555555',amountCents:2951};
  const fakeChrome={
   runtime:{id:'extension-fixture',onMessage:{addListener(fn){listener=fn}},
    onStartup:{addListener(fn){onStartup=fn}},onInstalled:{addListener(fn){onInstalled=fn}}},
@@ -72,6 +74,7 @@ const vm=require('node:vm');
    async create(name,params){alarmCalls.push({action:'create',name,...params})}
   },
   tabs:{
+   async query(){return existingPaymentTabs.map(id=>tabs.get(id)).filter(Boolean)},
    async get(id){return tabs.get(id)},
    async create({url,active}){
     if(pauseNextAmazon&&url.includes('/cpe/yourpayments/transactions')){
@@ -93,7 +96,8 @@ const vm=require('node:vm');
     assert(['scraper.js','payment-scraper.js'].includes(options.files[0]));
     return [{result:true}];
    }
-   if(tab.url.includes('/cpe/yourpayments/transactions'))return [{result:{complete:true,rows:[payment],pages:1,skipped:{}}}];
+   if(tab.url.includes('/cpe/yourpayments/transactions'))return [{result:{
+    complete:true,rows:tab.id===richTabId?[payment,richPayment]:[payment],pages:1,skipped:{}}}];
    if(tab.url.includes('/gp/your-account/order-details'))return [{result:['Laundry detergent, 50 oz']}];
    if(tab.url.includes('amazon.com'))return [{result:await options.func()}];
    assert(tab.url.startsWith('https://ledger.example.test/amazon-import'));
@@ -110,7 +114,7 @@ const vm=require('node:vm');
    assert.equal(options.headers['X-Pilot-Action'],'1');
    assert.equal(options.headers['X-Ledger-Revision'],'a'.repeat(64));
    const body=JSON.parse(options.body);
-   assert.equal(body.payments.length,1);
+   assert.equal(body.payments.length,expectedPaymentCount);
    assert.equal(body.payments[0].orderId,id);
    assert.deepEqual(body.payments[0].titles,['Laundry detergent, 50 oz']);
    assert.equal(body.payments[0].productScope,'order');
@@ -221,6 +225,28 @@ const vm=require('node:vm');
  assert.equal(removed.length,beforeRemoved+3,'Desktop closes temporary tabs');
  assert(created.slice(beforeCreated).every(tab=>tab.active===false));
  assert.equal(saved.lastRunStatus.status,'completed');
+ // A fresh Amazon tab can show a partial list. Reuse the open
+ // Payments tab containing more verified charges without touching the
+ // owner's tabs or starting another fresh Amazon history page.
+ const initialTabs=created.length,initialRemoved=removed.length,initialUploads=uploads.length;
+ const shortTab={id:++tabCounter,url:'https://www.amazon.com/cpe/yourpayments/transactions',
+  status:'complete',active:true};
+ const richTab={id:++tabCounter,url:shortTab.url,status:'complete',active:false};
+ tabs.set(shortTab.id,shortTab);tabs.set(richTab.id,richTab);
+ existingPaymentTabs=[shortTab.id,richTab.id];richTabId=richTab.id;
+ expectedPaymentCount=2;
+ const reuse=await send('LEDGER_AMAZON_CHECK_NOW',{mode:'desktop'});
+ assert.equal(reuse.ok,true);
+ assert.equal(reuse.paymentsRead,2,'Choose the open Amazon tab with fuller history');
+ assert.equal(uploads.length,initialUploads+1);
+ assert.equal(created.slice(initialTabs).some(t=>t.url.includes('/cpe/yourpayments/transactions')),
+  false,'No new partial Amazon Payments tab should be created');
+ assert.equal(created.length,initialTabs+3,'Two order detail reads and one Ledger tab');
+ assert.equal(removed.length,initialRemoved+3,'Temporary tabs are closed');
+ assert(tabs.has(shortTab.id)&&tabs.has(richTab.id),'Existing owner tabs are preserved');
+ existingPaymentTabs=[];richTabId=null;expectedPaymentCount=1;
+ tabs.delete(shortTab.id);tabs.delete(richTab.id);
+ console.log('Desktop prefers most complete existing Amazon Payments tab PASS');
  console.log('Desktop one-click payment/order/Notes save with auto OFF PASS');
  console.log('Payment-first six-hour Amazon sync: alarm, order details, private save, status, sign-in recovery, disable PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});

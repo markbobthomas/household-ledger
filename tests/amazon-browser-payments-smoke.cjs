@@ -28,6 +28,55 @@ const paymentsFixture={querySelectorAll:()=>[
  {textContent:'Payment charged on November 06, 2026 $47.37 Order # '+id,querySelectorAll:()=>[]},
  {textContent:'Payment charged on November 29, 2026 $62.91 Order # 123-4567890-7654321',querySelectorAll:()=>[]}
 ]};
+// Simulate Amazon's visible 31-charge list while its DOM selector returns
+// only eight card wrappers. The older extension would falsely "Complete".
+const fictionalPaymentBlock=(index)=>{
+ const day=index===30?'06':String(29-Math.floor(index/2)).padStart(2,'0');
+ const orderId='123-'+String(1000000+index)+'-'+String(2000000+index);
+ const amount=index===30?'60.78':(index+1)+'.22';
+ return 'Nov '+day+', 2026·AMZN Mktp US\nPrime Visa••••0000\nOrder #'+
+  orderId+'\n-$'+amount+'\nCharged';
+};
+const visiblePage=Array.from({length:31},(_,i)=>fictionalPaymentBlock(i)).join('\n')+
+ '\nNov 16, 2026·AMZN Mktp US\nPrime Visa••••0000\n'+
+ 'Order #123-9999999-9999999\n+$60.78\nRefunded';
+const partialCards=Array.from({length:8},(_,i)=>({
+ textContent:fictionalPaymentBlock(i),querySelectorAll:()=>[]
+}));
+const report=P.scanPayments({body:{innerText:visiblePage},
+ querySelectorAll:()=>partialCards});
+assert.equal(report.visibleCharges,31,'Visible charge count must not be just DOM cards');
+assert.equal(report.rows.length,31,'All visible charges must be recovered');
+assert.equal(report.complete,true);
+assert.equal(report.unparsedVisibleCharges,0);
+assert(report.rows.some(r=>r.amountCents===6078&&r.transactionDate==='2026-11-06'),
+ 'November charge missed by partial DOM must be read');
+assert(!report.rows.some(r=>r.orderId==='123-9999999-9999999'),
+ 'Refunds must never become positive bank purchases');
+const suspicious=P.scanPayments({body:{innerText:visiblePage+
+ '\nNov 03, 2026·AMZN Mktp US\nOrder #123-8888888-8888888\n'+
+ '-$20.00 -$10.00\nCharged'},querySelectorAll:()=>partialCards});
+assert.equal(suspicious.unparsedVisibleCharges,0);
+assert.equal(suspicious.ambiguousCharges,1);
+assert.equal(suspicious.complete,true,
+ 'Safely ambiguous multi-payment entries should not block other charges');
+const multiOrderDom={textContent:'Payment charged on November 24, 2026 '+
+ '$101.86 Order #123-8888888-8888888',querySelectorAll:()=>[]};
+const multiOrder=P.scanPayments({body:{innerText:visiblePage+
+ '\nNov 24, 2026·AMZN Mktp US\n'+
+ 'Order #123-8888888-8888888\nOrder #123-7777777-7777777\n'+
+ '-$101.86\nCharged'},querySelectorAll:()=>[...partialCards,multiOrderDom]});
+assert.equal(multiOrder.ambiguousCharges,1);
+assert(multiOrder.complete);
+assert(!multiOrder.rows.some(r=>r.amountCents===10186),
+ 'DOM child must not assign multi-order settlement to one arbitrary order');
+const invalidDateScan=P.scanPayments({body:{innerText:visiblePage+
+ '\nNov 32, 2026·AMZN Mktp US\nOrder #123-6666666-6666666\n'+
+ '-$20.00\nCharged'},querySelectorAll:()=>partialCards});
+assert.equal(invalidDateScan.unparsedVisibleCharges,1);
+assert.equal(invalidDateScan.complete,false,
+ 'Invalid visible payment date must fail rather than report complete');
+
 assert.deepEqual(P.scanPayments(paymentsFixture).rows.map(p=>p.transactionDate),
  ['2026-11-29','2026-11-06'],
  'Bounded order-detail scan must prefer newest charges, not DOM text length');

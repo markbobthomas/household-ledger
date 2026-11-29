@@ -118,22 +118,38 @@ async function importAutomatically(tabId,csv){
 }
 // Only the real signed-in Transactions page can supply payment amounts.
 // Open order details separately for product titles, never substitute totals.
-async function paymentScan(tabId){
+async function paymentScan(tabId,{scrollToLoad=false}={}){
  await chrome.scripting.executeScript({target:{tabId},files:['payment-scraper.js']});
  const result=await chrome.scripting.executeScript({target:{tabId},
-  func:async()=>{
-   let report=null;
-   // DOM completion can precede Amazon's asynchronously rendered list.
-   for(let n=0;n<12;n++){
+  func:async shouldScroll=>{
+   let report=null,last='',stable=0;
+   // A newly opened background Payments tab can lazy-load only the first
+   // few entries. Scroll only the TEMPORARY tab (never owner's open tabs)
+   // and allow the list to settle before claiming completion.
+   for(let n=0;n<(shouldScroll?20:12);n++){
+    if(shouldScroll){
+     const root=document.scrollingElement||document.documentElement;
+     if(root&&root.scrollHeight>root.clientHeight){
+      root.scrollTop=root.scrollHeight;
+      if(typeof window.scrollTo==='function')window.scrollTo(0,root.scrollHeight);
+     }
+    }
     report=globalThis.LedgerAmazonPayments.scanPayments(document);
-    if(report.complete)break;
+    const signature=[report.rows.length,report.visibleCharges,
+     report.unparsedVisibleCharges,report.ambiguousCharges].join('|');
+    stable=signature===last?stable+1:0;
+    last=signature;
+    if(n>=(shouldScroll?4:2)&&stable>=(shouldScroll?3:2)&&report.complete)break;
     await new Promise(resolve=>setTimeout(resolve,500));
    }
    return report;
-  }});
+  },args:[scrollToLoad]});
  const scan=result?.[0]?.result;
+ if(scan?.unparsedVisibleCharges)
+  throw Error('Amazon Payments includes '+scan.unparsedVisibleCharges+
+   ' visible charged rows that could not be safely parsed. No Notes changed; inspect the Transactions list.');
  if(!scan?.complete||!Array.isArray(scan.rows)||!scan.rows.length)
-  throw Error('Amazon Payments displayed no readable charges. Check sign-in, date filter and Transactions list. No Notes were changed.');
+  throw Error('Amazon Payments was incomplete or had no readable charges. Check sign-in and Transactions. No Notes changed.');
  if(scan.rows.length>100)throw Error('Amazon Payments reported too many transactions for a safe sync.');
  return scan;
 }
@@ -211,6 +227,7 @@ async function importPayments(tabId,payments){
 }
 async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=false}={}){
  let amazonTab=null,ledgerTab=null,ownAmazonTab=false,ownLedgerTab=false;
+ let preScanned=null;
  const withinTime=()=>{
   if(Date.now()>deadline)throw Error('Amazon scan exceeded eight minutes before saving. No new Notes were confirmed. Review Amazon sign-in or use the ZIP importer.');
  };
@@ -236,16 +253,37 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     'Open your signed-in Ledger site in another Orion tab, return to the Amazon Payments tab, and tap Sync now. No Notes were changed.'};
    await reportStage('Foreground scan: reading visible Amazon Payments…');
   }else{
-   await reportStage('Opening Amazon Payments…');
-   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
-   ownAmazonTab=true;
-   const page=await loaded(amazonTab.id);
-   if(!paymentsPage(page.url))throw Error(
-    'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
+   // Two tabs with the same Amazon Payments URL can have very different
+   // lazy-loaded history. Read without scrolling or altering the owner's
+   // tabs, and prefer the one with the broadest VERIFIED charge coverage.
+   await reportStage('Checking already-open Amazon Payments tabs…');
+   let openTabs=[];
+   try{openTabs=await chrome.tabs.query({url:[AMAZON_URL+'*']})}catch{}
+   const options=[];
+   for(const tab of openTabs.filter(t=>paymentsPage(t.url)).slice(0,5)){
+    try{
+     const result=await paymentScan(tab.id);
+     options.push({tab,result});
+    }catch{}
+   }
+   options.sort((a,b)=>b.result.rows.length-a.result.rows.length||
+    Number(b.result.visibleCharges||0)-Number(a.result.visibleCharges||0));
+   if(options.length){
+    amazonTab=options[0].tab;preScanned=options[0].result;
+    await reportStage('Using '+preScanned.rows.length+
+     ' verified payments from an already-open Amazon tab…');
+   }else{
+    await reportStage('Opening Amazon Payments…');
+    amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
+    ownAmazonTab=true;
+    const page=await loaded(amazonTab.id);
+    if(!paymentsPage(page.url))throw Error(
+     'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
+   }
   }
-  const scan=mobile?await bounded(paymentScan(amazonTab.id),18000,
+  const scan=preScanned||(mobile?await bounded(paymentScan(amazonTab.id),18000,
    'Orion did not finish reading visible Amazon Payments. No Notes were changed.'):
-   await paymentScan(amazonTab.id);
+   await paymentScan(amazonTab.id,{scrollToLoad:ownAmazonTab}));
   withinTime();
   await reportStage('Read '+scan.rows.length+' payments. Checking linked products…');
   // Only submit and request details for the payment date range accepted
@@ -316,7 +354,9 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    unmatched:Number(saved.unmatchedBankCharges||0),
    protectedNotes:Number(saved.existingNonAmazonNotesProtected||0),
    restored:Number(saved.notesRestored||0),
-   unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[]};
+   unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[],
+   visibleCharges:Number(scan.visibleCharges||0),
+   ambiguousCharges:Number(scan.ambiguousCharges||0)};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -395,7 +435,9 @@ async function checkNow({foreground=true}={}){
     pendingUnmatched:result.pendingUnmatched,postedUnmatched:result.postedUnmatched,
     unmatched:result.unmatched,truncated:result.truncated,
     protectedNotes:result.protectedNotes,restored:result.restored,
-    notChecked:result.notChecked,unmatchedDetails:result.unmatchedDetails};
+    notChecked:result.notChecked,unmatchedDetails:result.unmatchedDetails,
+    visibleCharges:result.visibleCharges,
+    ambiguousCharges:result.ambiguousCharges};
    await chrome.storage.local.set({lastAutoSuccess:finishedAt,
     lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
    return result;
