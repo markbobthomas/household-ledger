@@ -1895,7 +1895,10 @@ async function start(port=Number(env.PORT||8788)){
     }catch(error){return respond(400,{error:String(error.message||error).slice(0,170)})}
     const before=structuredClone(state.ledgerAdjustments||{}),
      oldCloud=structuredClone(state.amazonCloud||{}),
-     targets=cloudAmazon.manualCandidates(state).map(t=>t.key),
+     candidates=cloudAmazon.manualCandidates(state),
+     targets=candidates.map(t=>t.key),
+     byKey=new Map(Object.values(state.transactions||{}).map(t=>[
+      require('./amazon-pairing.cjs').keyFor(t),t])),
      categories=savedCategoryChoices(before.predictions,before.customCategories,
       before.categoryOverrides);
     let plan=null;
@@ -1909,7 +1912,37 @@ async function start(port=Number(env.PORT||8788)){
      oldEnabled=oldCloud.enabled===true,
      newCloud={...oldCloud,enabled:false,
       lastOutcome:'TinyFish automatic checks OFF; desktop Amazon extension selected'};
-    const report={paymentRows:payments.length,eligibleBankCharges:targets.length,
+    const savedNotes=before.predictions?.transactionNotes||{},
+     evidence=require('./amazon-evidence.cjs'),
+     noteKey=t=>require('./amazon-pairing.cjs').keyFor(t),
+     // Existing non-importer Notes explain why a matching payment may not
+     // replace a transaction's text. Never overwrite or expose the text.
+     protectedExistingNotes=Object.values(state.transactions||{}).filter(t=>{
+      if(!evidence.isAmazonBrowser(t))return false;
+      const time=Date.parse(t.date+'T12:00:00Z');
+      if(!Number.isFinite(time)||time<Date.now()-45*86400000||time>Date.now()+2*86400000)return false;
+      const note=String(savedNotes[noteKey(t)]||'').trim();
+      return !!note&&!/^(?:Amazon: |Possible Amazon(?:\b|:))/i.test(note);
+     }).length,
+     matched=new Set([...(plan?.matchedKeys||[]),...(plan?.possibleKeys||[])]),
+     // Unresolved counts mean missing Notes, not already-noted Possible
+     // charges that were merely rechecked for stronger evidence.
+     unnoted=targets.filter(key=>!String(before.predictions?.transactionNotes?.[key]||'').trim()),
+     pendingKeys=unnoted.filter(key=>byKey.get(key)?.pending===true),
+     pendingMatched=pendingKeys.filter(key=>matched.has(key)),
+     pendingSaved=pendingKeys.filter(key=>
+      !String(before.predictions?.transactionNotes?.[key]||'').trim()&&
+      !!String(plan?.nextPredictions?.transactionNotes?.[key]||'').trim()),
+     postedMatched=unnoted.filter(key=>byKey.get(key)?.pending!==true&&matched.has(key));
+    const report={paymentRows:payments.length,eligibleBankCharges:unnoted.length,
+     checkedBankCharges:targets.length,
+     existingNonAmazonNotesProtected:protectedExistingNotes,
+     pendingEligibleBankCharges:pendingKeys.length,
+     pendingMatchedBankCharges:pendingMatched.length,
+     pendingNotesSaved:pendingSaved.length,
+     pendingUnmatchedBankCharges:pendingKeys.length-pendingMatched.length,
+     postedUnmatchedBankCharges:unnoted.length-pendingKeys.length-postedMatched.length,
+     unmatchedBankCharges:unnoted.length-pendingMatched.length-postedMatched.length,
      possibleMatches:plan?.paymentPossible||0,confirmedMatches:plan?.paymentMatches||0,
      savedNotes:plan?.report?.notesReady||0,applied:plan?.ready||0,
      tinyFishAutomaticDisabled:true};

@@ -290,9 +290,17 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   const saved=await importPayments(ledgerTab.id,payments);
   return {paymentsRead:scan.rows.length,ordersChecked:ids.length,
    productsFound:payments.length,unreadable:scan.rows.length-payments.length,
-   truncated:scan.rows.length>maxOrders,
+   truncated:ids.length<new Set(scan.rows.map(p=>p.orderId)).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
-   possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0)};
+   possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0),
+   bankCandidates:Number(saved.eligibleBankCharges||0),
+   pendingEligible:Number(saved.pendingEligibleBankCharges||0),
+   pendingMatched:Number(saved.pendingMatchedBankCharges||0),
+   pendingNotesSaved:Number(saved.pendingNotesSaved||0),
+   pendingUnmatched:Number(saved.pendingUnmatchedBankCharges||0),
+   postedUnmatched:Number(saved.postedUnmatchedBankCharges||0),
+   unmatched:Number(saved.unmatchedBankCharges||0),
+   protectedNotes:Number(saved.existingNonAmazonNotesProtected||0)};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -365,7 +373,12 @@ async function checkNow({foreground=true}={}){
    const finishedAt=new Date().toISOString();
    run={...run,status:'completed',finishedAt,stage:'Sync completed; Ledger confirmed the response.',
     paymentsRead:result.paymentsRead,ordersChecked:result.ordersChecked,
-    notes:result.notes,possible:result.possible,unreadable:result.unreadable};
+    notes:result.notes,possible:result.possible,unreadable:result.unreadable,
+    bankCandidates:result.bankCandidates,pendingEligible:result.pendingEligible,
+    pendingMatched:result.pendingMatched,pendingNotesSaved:result.pendingNotesSaved,
+    pendingUnmatched:result.pendingUnmatched,postedUnmatched:result.postedUnmatched,
+    unmatched:result.unmatched,truncated:result.truncated,
+    protectedNotes:result.protectedNotes};
    await chrome.storage.local.set({lastAutoSuccess:finishedAt,
     lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
    return result;

@@ -69,7 +69,7 @@ function eligible(state,options={}){
   scanned=cloud.scanned||{};
  const now=Date.now();
  return Object.values(source).filter(t=>{
-  if(!Evidence.isAmazon(t))return false;
+  if(!(options.includePending?Evidence.isAmazonBrowser(t):Evidence.isAmazon(t)))return false;
   const day=Date.parse(t.date+'T12:00:00Z');
   if(!Number.isFinite(day)||day<now-45*86400000||day>now+2*86400000)return false;
   if(!options.retry&&scanned[keyFor(t)])return false;
@@ -94,7 +94,7 @@ function upgradeablePossible(state,tx){
 function manualCandidates(state){
  const notes=state.ledgerAdjustments?.predictions?.transactionNotes||{},
   byKey=new Map(Object.values(state.transactions||{}).map(t=>[keyFor(t),t]));
- return eligible(state,{retry:true}).filter(t=>{
+ return eligible(state,{retry:true,includePending:true}).filter(t=>{
   const tx=byKey.get(t.key);
   return tx&&(!String(notes[t.key]||'').trim()||upgradeablePossible(state,tx));
  });
@@ -390,10 +390,10 @@ function parseOrders(run){
 function preparePayments(state,payments,categories,targets){
  const before=state.ledgerAdjustments||{},
   chosen=new Set(Array.isArray(targets)?targets:[]),
-  all=Object.values(state.transactions||{}).filter(Evidence.isAmazon),
+  all=Object.values(state.transactions||{}).filter(Evidence.isAmazonBrowser),
   scoped=all.filter(t=>chosen.has(keyFor(t))),
   notes=before.predictions?.transactionNotes||{};
- if(!scoped.length)throw Error('Reserved Amazon charges are no longer posted');
+ if(!scoped.length)throw Error('Reserved Amazon charges are no longer present');
  const gap=(bank,day)=>Math.round((Date.parse(bank.date+'T12:00:00Z')-
   Date.parse(day+'T12:00:00Z'))/86400000);
  const matches=[],suggestions=[];
@@ -420,13 +420,16 @@ function preparePayments(state,payments,categories,targets){
    orderId:payment.orderId,date:tx.date,items,
    categories:[],lines:[],needsReview:true,alreadyImported:false,
    notesOnly:true};
-  if(payment.productScope==='payment'){
+  // A pending bank authorization is provisional, even with a unique
+  // Amazon payment: never claim a confirmed settlement or item category.
+  if(payment.productScope==='payment'&&tx.pending!==true){
    matches.push({...shared,confidence:'exact',
     source:'payment-transaction-no-item-prices',
     note:pairing.itemNote(items)});
   }else{
    suggestions.push({...shared,confidence:'possible',
-    source:'payment-order-products-not-shipment-verified',
+    source:tx.pending===true?'payment-pending-bank-authorization':
+     'payment-order-products-not-shipment-verified',
     note:pairing.itemNote(items,'Possible Amazon: '),
     choices:[{orderId:payment.orderId,date:payment.transactionDate,items}],
     suggestedCategory:null});

@@ -22,6 +22,16 @@ for(const [product,category] of [
 assert.equal(Tax.refineCategory('Generic club membership','Subscriptions',cats),null);
 const tx={id:'fictional-1',accountId:'card-1',name:'Amazon Marketplace',
  date:'2026-11-24',amount:54.5,pending:false};
+assert.equal(Evidence.isAmazonBrowser({...tx,pending:true}),true,
+ 'Pending Amazon is allowed only for private browser matching');
+assert.equal(Evidence.isAmazon({...tx,pending:true}),false,
+ 'Posted-only reports must not treat a pending authorization as settled');
+const pendingEvidence={version:1,source:'amazon-import',accountId:tx.accountId,
+ amountCents:5450,orderId:'fictional-order',match:'possible',
+ uncertainty:'payment-pending-bank-authorization',choices:[{orderId:'fictional-order',
+ items:[{title:'Packaged coffee beans',cents:null}],date:'2026-11-24'}]};
+assert.equal(Evidence.category(pendingEvidence,cats),null,
+ 'Pending authorization product evidence must never automatically categorize');
 const lines=[
  {orderId:'fake-order',date:'2026-11-20',shipmentDate:'2026-11-22',
  title:'Packaged coffee beans',cents:2500},

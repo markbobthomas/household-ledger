@@ -47,6 +47,16 @@ function showRunStatus(run,data,active=false,unavailable=false){
    '\nOrders checked: '+Number(run.ordersChecked||0)+
    '\nNotes saved: '+Number(run.notes||0)+
    '\nPossible matches: '+Number(run.possible||0)+
+   (run.bankCandidates===undefined?'':
+    '\nBank charges eligible for Notes: '+Number(run.bankCandidates||0)+
+    '\nPending eligible: '+Number(run.pendingEligible||0)+
+    '\nPending matched: '+Number(run.pendingMatched||0)+
+    '\nPending Notes newly saved: '+Number(run.pendingNotesSaved||0)+
+    '\nPending still unmatched: '+Number(run.pendingUnmatched||0)+
+    '\nPosted still unmatched: '+Number(run.postedUnmatched||0)+
+    '\nExisting personal Notes preserved: '+Number(run.protectedNotes||0))+
+   '\nPayment rows without readable products: '+Number(run.unreadable||0)+
+   (run.truncated?'\nOnly 30 linked orders checked; others may be unexamined.':'')+
    '\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
    'A completed scan with 0 Notes saved did not add Notes.';
  }else if(run?.status==='needs-action'){
@@ -172,7 +182,10 @@ el('run-now').addEventListener('click',async()=>{
   }
   message('Read '+Number(result.paymentsRead||0)+' payments; '+
    Number(result.notes||0)+' Notes saved; '+
-   Number(result.possible||0)+' possible matches. '+
+   Number(result.possible||0)+' possible matches; '+
+   Number(result.pendingEligible||0)+' pending eligible, '+
+   Number(result.pendingNotesSaved||0)+' pending Notes saved, '+
+   Number(result.unmatched||0)+' unmatched bank charges. '+
    (result.unreadable?'Unreadable order links: '+result.unreadable+'. ':'')+
    (result.truncated?'More than 30 orders were found; only the first 30 were checked.':''));
  }catch(error){message(error.message)}

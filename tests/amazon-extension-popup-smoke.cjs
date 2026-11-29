@@ -57,12 +57,21 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  assert.doesNotMatch(p.el('run-details').textContent,/Notes saved: [1-9]/);
 
  const completed={status:'completed',startedAt:at,finishedAt:at,
-  paymentsRead:4,ordersChecked:3,notes:2,possible:2};
+  paymentsRead:4,ordersChecked:3,notes:2,possible:2,
+  bankCandidates:5,pendingEligible:2,pendingMatched:1,pendingNotesSaved:1,
+  pendingUnmatched:1,postedUnmatched:2,unreadable:1,truncated:true,
+  protectedNotes:3};
  p=await boot({run:completed,reply:{run:completed,active:false}});
  assert.match(p.el('run-status').textContent,/Completed/);
  assert.match(p.el('run-details').textContent,/Payments read: 4/);
  assert.match(p.el('run-details').textContent,/Notes saved: 2/);
  assert.match(p.el('run-details').textContent,/Possible matches: 2/);
+ assert.match(p.el('run-details').textContent,/Pending eligible: 2/);
+ assert.match(p.el('run-details').textContent,/Pending Notes newly saved: 1/);
+ assert.match(p.el('run-details').textContent,/Pending still unmatched: 1/);
+ assert.match(p.el('run-details').textContent,/Posted still unmatched: 2/);
+ assert.match(p.el('run-details').textContent,/Existing personal Notes preserved: 3/);
+ assert.match(p.el('run-details').textContent,/Only 30 linked orders checked/);
  assert.equal(p.el('run-now').disabled,false);
 
  const action={status:'needs-action',startedAt:at,finishedAt:at,
