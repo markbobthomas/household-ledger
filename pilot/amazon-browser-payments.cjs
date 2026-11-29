@@ -23,14 +23,17 @@ function validate(body,now=new Date()){
      !Number.isSafeInteger(row.amountCents)||row.amountCents<1||row.amountCents>20000000||
      !/^\d{3}-\d{7}-\d{7}$/.test(String(row.orderId||''))||
      row.kind!=='charge'||row.productScope!=='order'||
-     !Array.isArray(row.titles)||row.titles.length<1||row.titles.length>40||
+     !['read','unreadable','not-checked'].includes(row.detailStatus||'read')||
+     !Array.isArray(row.titles)||row.titles.length>40||
+     ((row.detailStatus||'read')==='read'?row.titles.length<1:row.titles.length!==0)||
      row.titles.some(t=>typeof t!=='string'||t.trim().length<5||t.length>240||
       /[\x00-\x1f]/.test(t)))throw Error('Amazon payment report contains an incomplete or unverified row');
   const key=[row.orderId,row.transactionDate,row.amountCents].join('|');
   if(seen.has(key))continue;seen.add(key);
   payments.push({transactionDate:row.transactionDate,amountCents:row.amountCents,
    orderId:row.orderId,kind:'charge',productScope:'order',
-   titles:[...new Set(row.titles.map(t=>t.trim()))]});
+   titles:[...new Set(row.titles.map(t=>t.trim()))],
+   detailStatus:row.detailStatus||'read'});
  }
  if(!payments.length)throw Error('No valid Amazon charges were read');
  return payments;
