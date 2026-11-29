@@ -65,22 +65,38 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
 <body><main>
 <a href="/">← Ledger</a>
 <h1>Amazon purchases</h1>
-<p class="muted">Use the desktop Amazon extension to compare actual Amazon payments with existing bank charges. No paid browser agent or Amazon password is needed.</p>
-<section class="panel" id="browser-sync-setup" aria-label="Desktop Amazon payment sync">
- <h2>Amazon sync on your computer</h2>
- <p>Start with a single <strong>Sync now</strong>. It reads Amazon <strong>Your Payments → Transactions</strong> and linked order details. Uncertain products stay labeled <strong>Possible</strong>—never guessed or auto-categorized.</p>
- <ol>
-  <li>On a Mac or PC, <a href="https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">download the Ledger extension ZIP</a> and unzip it.</li>
-  <li>In Chrome open <strong>chrome://extensions</strong>, enable Developer mode, choose <strong>Load unpacked</strong> and select the <strong>browser/amazon-ledger</strong> folder.</li>
-  <li>In the same Chrome profile, sign in to <a href="https://www.amazon.com/cpe/yourpayments/transactions" target="_blank" rel="noopener noreferrer">Amazon Transactions</a> and private Ledger.</li>
-  <li>Open the extension, paste this private Ledger address, select <strong>Connect Ledger</strong>, then <strong>Sync now</strong>. Approve Amazon access only when asked. You can enable six-hour checks after a successful test.</li>
+<p class="muted">Set up Amazon payment matching in <strong>Orion on your iPhone</strong>. The extension is free; it reads Amazon transactions and compares them with existing posted bank charges. Phone compatibility is <strong>experimental</strong> until the first signed-in test succeeds.</p>
+<section class="panel" id="browser-sync-setup" aria-label="Orion iPhone Amazon payment sync">
+ <h2>Install Amazon sync in Orion (iPhone)</h2>
+ <p class="muted">Use <strong>Orion</strong> for the entire setup. No computer, TinyFish API key, Amazon password in Ledger, or programming is required to attempt installation.</p>
+ <ol class="cloud-steps" id="orion-install-steps">
+  <li><strong>Allow extensions in Orion.</strong><p>Tap Orion's <strong>•••</strong> menu → <strong>Settings</strong> → <strong>Extensions</strong>, then turn on <strong>Chrome extensions</strong>.</p></li>
+  <li><strong>Download the Ledger extension files.</strong><p>Tap <a href="https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">Download Ledger ZIP</a>. Open your iPhone's <strong>Files</strong> app → <strong>Downloads</strong>, then tap the downloaded ZIP to unzip it. This creates a <strong>household-ledger-main</strong> folder.</p></li>
+  <li><strong>Install from Files.</strong><p>Return to Orion → <strong>•••</strong> → <strong>Extensions</strong> → <strong>+</strong> → <strong>Install from File</strong>. Browse to <strong>household-ledger-main → browser → amazon-ledger</strong> and select <code>manifest.json</code>. Allow the requested site permissions only if you trust this local extension.</p></li>
+  <li><strong>Sign in on both sites inside Orion.</strong><p>Open <a href="https://www.amazon.com/cpe/yourpayments/transactions" target="_blank" rel="noopener noreferrer">Amazon → Your Payments → Transactions</a> and your private <strong>Ledger</strong> website in Orion. Complete sign-in/verification on each site's own page.</p></li>
+  <li><strong>Connect Ledger in the extension.</strong><p>Tap <strong>Copy this Ledger address</strong> below. In Orion's <strong>••• → Extensions</strong> menu, open <strong>Ledger Amazon Payments Sync</strong>, paste the address and tap <strong>Connect Ledger</strong>.</p></li>
+  <li><strong>Try one manual sync.</strong><p>Tap <strong>Sync now</strong> in the extension and grant Amazon access if requested. Look for a result showing payment rows and saved Notes. A successful import may create <strong>Possible Amazon</strong> Notes only; it does not invent product prices or change bank transactions.</p></li>
  </ol>
  <div class="actions">
   <button type="button" id="amazon-copy-address">Copy this Ledger address</button>
-  <a class="button" href="https://github.com/markbobthomas/household-ledger/blob/main/browser/amazon-ledger/README.md" target="_blank" rel="noopener noreferrer">Detailed setup and troubleshooting</a>
+  <a class="button" href="https://github.com/markbobthomas/household-ledger/blob/main/browser/amazon-ledger/README.md" target="_blank" rel="noopener noreferrer">Full setup guide</a>
  </div>
  <p class="muted" id="amazon-extension-message" role="status" aria-live="polite"></p>
- <p class="muted">The extension runs only while Chrome is open. This is a locally installed extension, not an automatically updated Web Store release. When Amazon changes the page, Ledger will report unreadable records instead of inventing matches. Use the ZIP importer below as a fallback.</p>
+ <p><strong>iPhone limitation:</strong> Orion's Chrome extension support is still experimental. This extension was developed for desktop Chrome; installation does <strong>not</strong> guarantee its background worker, tabs or scripting functions work on iOS. <strong>Do not enable automatic six-hour checks on the phone.</strong> If an error appears, stop and report the message rather than repeatedly retrying.</p>
+ <details id="orion-install-help">
+  <summary><strong>Can't install the file?</strong></summary>
+  <p>In Files, long-press the extracted <strong>amazon-ledger</strong> folder (not the outer Ledger folder), choose <strong>Compress</strong>, then try installing that extension-only ZIP using Orion's <strong>Install from File</strong>. If the file is unavailable, try saving the extracted folder under <strong>On My iPhone</strong> instead of iCloud Drive.</p>
+  <p>If Orion still rejects the extension, or <strong>Sync now</strong> cannot access the browser functions, this version is not yet compatible on your phone. Use the <a href="#manual-amazon-import">Amazon ZIP/CSV importer</a> below or the desktop option. No Amazon payment should be guessed.</p>
+  <p class="muted"><a href="https://help.kagi.com/orion/browser-extensions/ios-ipados-extensions.html" target="_blank" rel="noopener noreferrer">Orion's official iPhone extension instructions</a></p>
+ </details>
+ <details id="amazon-desktop-setup">
+  <summary><strong>Using Chrome or Edge on a computer instead?</strong></summary>
+  <ol>
+   <li>Download and unzip the <a href="https://github.com/markbobthomas/household-ledger/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">Ledger ZIP</a>.</li>
+   <li>Open <strong>chrome://extensions</strong> (Edge: <strong>edge://extensions</strong>), enable Developer mode, select <strong>Load unpacked</strong>, then the <strong>browser/amazon-ledger</strong> folder.</li>
+   <li>Sign into Amazon Transactions and private Ledger in that browser. Open the extension, paste this private Ledger address, select <strong>Connect Ledger</strong> and then <strong>Sync now</strong>. After a verified first run, optional six-hour scheduled checks work while your desktop browser is open.</li>
+  </ol>
+ </details>
 </section>
 <details id="amazon-cloud-legacy">
  <summary><strong>Older TinyFish integration (paid; no longer recommended)</strong></summary>

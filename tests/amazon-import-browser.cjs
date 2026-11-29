@@ -192,8 +192,30 @@ module.exports=(async()=>{
     assert.match(await page.locator('#review-count').innerText(),/2 remaining/);
     assert.equal(await page.locator('#results').isHidden(),true,'No diagnostics before import');
     assert.equal(await page.locator('#browser-sync-setup').count(),1,
-     'Desktop setup is the primary, single recommended integration');
+     'Orion iPhone setup must replace the desktop-first guide, not duplicate it');
+    assert.equal(await page.locator('#browser-sync-setup h2').innerText(),
+     'Install Amazon sync in Orion (iPhone)');
+    assert.equal(await page.locator('#orion-install-steps > li').count(),6,
+     'Every iPhone installation, pairing and manual-test step is shown');
+    const orionSteps=await page.locator('#orion-install-steps').innerText();
+    for(const phrase of ['Settings','Extensions','Chrome extensions',
+     'Download Ledger ZIP','Files','Downloads','Install from File',
+     'manifest.json','Amazon','Your Payments','Connect Ledger','Sync now'])
+     assert(orionSteps.includes(phrase),'Missing explicit Orion instruction: '+phrase);
     assert.equal(await page.locator('#amazon-copy-address').isVisible(),true);
+    assert.equal(await page.locator('#amazon-desktop-setup').getAttribute('open'),null,
+     'Desktop setup stays available but collapsed');
+    assert.equal(await page.locator('#orion-install-help').getAttribute('open'),null,
+     'Troubleshooting is available but collapsed');
+    await page.locator('#orion-install-help > summary').click();
+    assert.match(await page.locator('#orion-install-help').innerText(),/Compress/);
+    assert.match(await page.locator('#orion-install-help').innerText(),/On My iPhone/);
+    await page.locator('#orion-install-help > summary').click();
+    await page.locator('#amazon-desktop-setup > summary').click();
+    assert.match(await page.locator('#amazon-desktop-setup').innerText(),/Load unpacked/);
+    await page.locator('#amazon-desktop-setup > summary').click();
+    assert.match(await page.locator('#browser-sync-setup').innerText(),
+     /Do not enable automatic six-hour checks on the phone/);
     assert.equal(await page.locator('#amazon-cloud').isVisible(),false,
      'Paid legacy agent is collapsed by default');
     await page.locator('#amazon-cloud-legacy > summary').click();
