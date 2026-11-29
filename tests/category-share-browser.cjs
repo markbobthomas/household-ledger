@@ -205,9 +205,37 @@ module.exports=(async()=>{
     name+': category expands to source transactions');
    assert.match(await page.locator('.budget-entries').textContent(),/Fictional planned charge/);
    assert.match(await page.locator('.budget-entries').textContent(),/Expected/);
-   assert.equal(await page.locator('.budget-edit-button').count(),2,
-    name+': posted and pending purchases are editable; expected remains read-only');
-   await page.getByRole('button',{name:'Edit Fictional purchase'}).click();
+   assert.equal(await page.locator('.budget-edit-button').count(),0,
+    name+': separate Edit buttons are removed from the budget list');
+   const postedRow=page.locator('.budget-entry').filter({hasText:'Fictional purchase'});
+   const pendingRow=page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'});
+   const expectedRow=page.locator('.budget-entry').filter({hasText:'Fictional planned charge'});
+   const postedTrigger=postedRow.locator('.budget-entry-main');
+   assert.equal(await postedTrigger.evaluate(el=>el.tagName),'BUTTON',
+    name+': the whole posted transaction is a native button');
+   assert.equal(await pendingRow.locator('.budget-entry-main').evaluate(el=>el.tagName),'BUTTON',
+    name+': the whole pending transaction is editable');
+   assert.equal(await expectedRow.locator('button').count(),0,
+    name+': a predicted future expense has no edit action');
+   assert.equal(await postedTrigger.getAttribute('aria-expanded'),'false');
+   assert.ok(await postedTrigger.evaluate(el=>el.getBoundingClientRect().height)>=44,
+    name+': complete row has an accessible touch target');
+   await postedRow.locator('.budget-entry-amount').click();
+   assert.equal(await postedTrigger.getAttribute('aria-expanded'),'true',
+    name+': tapping the amount opens the whole transaction editor');
+   assert.ok(await page.locator('.budget-edit-form').isVisible());
+   await postedTrigger.click();
+   assert.equal(await postedTrigger.getAttribute('aria-expanded'),'false',
+    name+': tapping the same row again closes its editor');
+   assert.equal(await page.locator('.budget-edit-form').count(),0);
+   await postedTrigger.focus();
+   await page.keyboard.press('Enter');
+   assert.equal(await postedTrigger.getAttribute('aria-expanded'),'true',
+    name+': keyboard Enter opens the editor too');
+   await page.locator('.budget-edit-form button.secondary').click();
+   assert.equal(await postedTrigger.getAttribute('aria-expanded'),'false',
+    name+': Cancel closes the inline editor');
+   await postedTrigger.click();
    assert.equal(await page.locator('.budget-edit-form select').isVisible(),true,
     name+': category field appears when Edit is tapped');
    assert.equal(await page.locator('.budget-edit-form textarea').isVisible(),true,
@@ -229,13 +257,20 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.budget-item.over .budget-head').textContent().then(x=>x.includes('Dining')),
     true,name+': an over-budget category—not the whole Budget—gets pink');
    assert.equal(await page.locator('.budget-item.over .budget-boom').textContent(),'💥',
-    name+': explosion emoji is beside over-budget dollars');
+    name+': explosion emoji appears on over-budget categories');
+   assert.equal(await page.locator('.budget-item.over .budget-head-amount')
+    .evaluate(el=>el.firstElementChild?.classList.contains('budget-boom')&&
+     el.lastElementChild?.tagName==='STRONG'),true,
+    name+': explosion is immediately to the left of the dollar amount');
    assert.equal(await page.locator('.budget-item:not(.over) .budget-boom').count(),0,
     name+': no explosion on under-budget categories');
    assert.equal(await page.locator('.budget-item.over .budget-breakdown').evaluate(el=>el.open),
     true,name+': newly selected category stays expanded after saving');
    assert.match(await page.locator('.budget-item.over .budget-entries').textContent(),/Fictional purchase/);
-   await page.getByRole('button',{name:'Edit Fictional pending purchase'}).click();
+   await page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'})
+    .locator('.budget-entry-date').click();
+   assert.equal(await page.locator('.budget-edit-form').count(),1,
+    name+': tapping pending row opens exactly one editor');
    assert.equal(await page.locator('.budget-edit-form select').inputValue(),'Groceries',
     name+': pending edit opens its existing category');
    assert.equal(await page.locator('.budget-edit-form textarea').inputValue(),'Pending purchase note',
@@ -249,7 +284,9 @@ module.exports=(async()=>{
    assert.equal(server.pendingBudgetNote,'Corrected pending note');
    assert.equal(await page.locator('.budget-item').filter({hasText:'Shopping'}).locator('.budget-breakdown').evaluate(el=>el.open),true,
     name+': edited pending purchase is visible in its new category');
-   assert.equal(await page.getByRole('button',{name:'Edit Fictional pending purchase'}).count(),1);
+   assert.equal(await page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'})
+    .locator('.budget-entry-main[aria-expanded="false"]').count(),1,
+    name+': the saved pending row returns to the collapsed state');
    assert.equal(await page.locator('.budget-item.over .budget-boom').count(),1,
     name+': over-budget warning survives pending edits');
    assert.equal(await page.getByRole('button',{name:'Back to categorizing'}).count(),1);
