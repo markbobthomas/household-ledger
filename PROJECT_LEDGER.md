@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-11-29 — Orion v0.3.3 manual-sync routing correction (PR pending):** Follow-up owner iPhone screenshot on installed v0.3.2 still showed the desktop-only “Opening Amazon Payments…” state for minutes; the extension worker can present a desktop-like user agent in Orion. Manual Sync now now **always** uses visible foreground Amazon/Ledger tabs without UA inference (also on desktop); scheduled desktop sync retains separate background mode. Added explicit regression with desktop-spoofed Orion UA, 75-second stale-stage warning, clearer desktop-only auto label, updated v0.3.3 setup help. Preserve payment matching safeguards; real signed-in Orion acceptance and Notes saved remain unverified. Checks, merge and Render deploy pending.
+**2026-11-29 — Orion v0.3.3 manual-sync routing VERIFIED LIVE:** [PR #876](https://github.com/markbobthomas/household-ledger/pull/876) merged at `778efec611e1753c4d582d846efd96d4987a62fd` (head `07efb8e5ab959ff691ae658bd6b77630de5c6f75`). Core banking/forecast CI #46275721510 and Chromium/iPhone WebKit CI #46275721445 passed. The manual foreground path now ignores UA (explicit desktop-spoofed Orion regression), preserving desktop scheduled scans; added stalled-stage alert and shorter instructions. Existing private Render service deployed `778efec` successfully and reported live at `2026-11-29T15:02:09Z`. No bank/server settings changed. Owner must reinstall entire v0.3.3 extension; real signed-in Orion Notes saving remains unverified.
 
 **2026-11-29 — Orion v0.3.2 MERGED / RENDER LIVE:** [PR #874](https://github.com/markbobthomas/household-ledger/pull/874) merged as `4548750` (head `0b39c96`). Banking/forecast CI #46274182454 and desktop Chromium/iPhone WebKit CI #46274182477 passed. Mobile scans visible Amazon Payments (up to eight orders), focuses a signed-in Ledger tab, and distinguishes Action needed from saved Notes; iPhone alarms remain off. Existing private Render deployment `4548750` is live (14:44:08Z). Owner must reinstall v0.3.2; real Orion/Amazon Notes saving remains unverified. No bank or server settings changed.
 
@@ -96,6 +96,8 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+**2026-11-29 — v0.3.3 release verified:** [PR #876](https://github.com/markbobthomas/household-ledger/pull/876) merged; both required suites passed and private Render reported same commit live. This fixes the wrong manual route from desktop-like Orion UA, not yet actual Amazon parsing; owner's updated extension test must confirm a completed scan and saved-Notes count.
 
 **2026-11-29 — Mobile/manual sync repeatedly stalling:** Owner installed v0.3.2 but observed desktop background stage (“Opening Amazon Payments”) on iPhone; v0.3.3 removes UA-based routing for all manual Sync now operations, exercises desktop-spoofed Orion fixture and flags stalled progress. CI and real device verification are separate gates.
 
