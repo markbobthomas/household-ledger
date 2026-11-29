@@ -102,7 +102,7 @@ module.exports=(async()=>{
   json(404,{error:'Not found'});
  });
  server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.pendingBudgetCategory='Groceries';
- server.pendingBudgetNote='Pending purchase note';server.addSecond=false;server.writeCount=0;
+ server.pendingBudgetNote='Possible Amazon: Pending purchase note';server.addSecond=false;server.writeCount=0;
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const url='http://127.0.0.1:'+server.address().port+'/categorize#'+token;
  let desktop,iphone;
@@ -112,7 +112,7 @@ module.exports=(async()=>{
    ['iPhone WebKit',webkit,{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]])
   {
    server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.pendingBudgetCategory='Groceries';
-   server.pendingBudgetNote='Pending purchase note';server.addSecond=true;server.writeCount=0;
+   server.pendingBudgetNote='Possible Amazon: Pending purchase note';server.addSecond=true;server.writeCount=0;
    const browser=await driver.launch({headless:true});
    if(name.startsWith('Desktop'))desktop=browser;else iphone=browser;
    const context=await browser.newContext(options),page=await context.newPage();
@@ -186,7 +186,10 @@ module.exports=(async()=>{
    await page.getByRole('button',{name:'Save note'}).click();
    await page.waitForFunction(()=>document.querySelector('#note-feedback')?.textContent==='Note saved');
    assert.equal(server.note,'Reviewed together','Editable note must persist before choosing a category');
-   assert.equal(await page.getByText('Possible Amazon: Fictional lunch bag').count(),1);
+   assert.equal(await page.locator('.note-entry').filter({hasText:'Fictional lunch bag'}).count(),1,
+    name+': the Amazon product name remains visible as a note');
+   assert.equal(await page.getByText('Possible Amazon: Fictional lunch bag').count(),0,
+    name+': redundant Possible Amazon prefix is absent from the review note');
    assert.equal(await page.getByText('Amazon product details').count(),1);
    assert.equal(await page.locator('#possible').count(),0,
     name+': redundant Possible Amazon warning is removed from the review');
@@ -247,7 +250,9 @@ module.exports=(async()=>{
     return Math.abs(merchant.top-note.top)<10&&note.width>20;
    }),true,name+': note preview is inline and visible on a narrow phone');
    assert.equal(await pendingRow.locator('.budget-entry-note').textContent(),
-    '· Pending purchase note',name+': pending personal Note is previewed too');
+    '· Pending purchase note',name+': pending preview removes only the redundant Amazon label');
+   assert.equal(await pendingRow.locator('.budget-entry-note').getAttribute('title'),
+    'Pending purchase note',name+': tooltip also omits the redundant label');
    assert.equal(await expectedRow.locator('.budget-entry-note').count(),0,
     name+': expected forecast without personal Note has no placeholder');
    assert.equal(await postedTrigger.evaluate(el=>el.tagName),'BUTTON',

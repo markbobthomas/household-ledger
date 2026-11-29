@@ -188,6 +188,10 @@ const text=(id,s)=>$(id).textContent=String(s??'');
 const show=which=>['owner','review','empty','budget','error'].forEach(id=>$(id).classList.toggle('hide',id!==which));
 function money(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Math.abs(Number(v)||0))}
 function signedMoney(v){return Number(v)<0?'−'+money(v):money(v)}
+// An Amazon product description already appears under a clearly named source;
+// keep the stored evidence/uncertainty marker intact, but omit its redundant
+// leading words from the transaction display.
+function displayedNote(value){return String(value||'').replace(/^Possible Amazon:\s*/i,'')}
 async function api(path,body,shared=false){
  const headers=shared&&token?{'X-Ledger-Share':token}: {};
  if(body!==undefined){headers['X-Pilot-Action']='1';headers['Content-Type']='application/json';if(revision)headers['X-Ledger-Revision']=revision}
@@ -260,7 +264,7 @@ function render(){
  const item=view.items[index];show('review');
  text('meta',(item.kind==='amazon-item'?'AMAZON ITEM':item.kind==='transaction'?'TRANSACTION':'UPCOMING PAYMENT')+' · '+(item.date||'Date not set'));
  text('merchant',item.merchant);text('amount',money(item.amount));
- $('shared-note').value=item.editableNote||'';text('note-feedback','');
+ $('shared-note').value=displayedNote(item.editableNote);text('note-feedback','');
  text('reason',item.category&&item.category!=='Other'&&item.category!=='Uncategorized'?'Current suggestion: '+item.category:'');
  const itemNotes=Array.isArray(item.notes)?item.notes:
   item.note?[{label:'Saved note',text:item.note}]:[];
@@ -271,7 +275,7 @@ function render(){
   const wrapper=document.createElement('div'),small=document.createElement('small');
   wrapper.className='note-entry';
   small.textContent=entry.label||'Note';
-  wrapper.append(small,document.createTextNode(entry.text));
+  wrapper.append(small,document.createTextNode(displayedNote(entry.text)));
   $('note').append(wrapper);
  }
  const suggested=new Set([item.suggested,item.category].filter(x=>x&&view.categories.includes(x)&&!['Other','Uncategorized'].includes(x)));
@@ -288,7 +292,7 @@ async function load(restart=false){
  if(restart)index=0;
  render();
 }
-function currentNoteChanged(item){return $('shared-note').value!==(item.editableNote||'')}
+function currentNoteChanged(item){return $('shared-note').value!==displayedNote(item.editableNote)}
 async function writeNote(item){
  const note=$('shared-note').value;
  await api('/api/share/categorize',{kind:item.kind,id:item.id,note},true);
@@ -401,7 +405,7 @@ async function showBudget(expandedCategories=[]){
      const heading=document.createElement('div');heading.className='budget-entry-heading';
      heading.append(name);
      // Notes are already part of this scoped Budget row: preview only.
-     const notePreview=String(tx.editableNote||'').replace(/\s+/g,' ').trim();
+     const notePreview=displayedNote(tx.editableNote).replace(/\s+/g,' ').trim();
      if(notePreview){
       heading.classList.add('has-note');
       const preview=document.createElement('span');preview.className='budget-entry-note';
@@ -448,7 +452,7 @@ async function showBudget(expandedCategories=[]){
        const noteLabel=document.createElement('label');noteLabel.className='editor-note-label';
        noteLabel.textContent=tx.lineIndex===null?'Your note':'Note for this Amazon charge';
        const note=document.createElement('textarea');
-       note.maxLength=1000;note.rows=2;note.value=tx.editableNote||'';
+       note.maxLength=1000;note.rows=2;note.value=displayedNote(tx.editableNote);
        const noteId=formId+'-note';note.id=noteId;noteLabel.htmlFor=noteId;
        const actions=document.createElement('div');actions.className='budget-edit-actions';
        const save=document.createElement('button');save.type='button';
@@ -467,7 +471,7 @@ async function showBudget(expandedCategories=[]){
         busy=true;save.disabled=true;cancel.disabled=true;feedback.textContent='Saving…';
         try{
          await api('/api/share/budget/edit',{id:tx.id,lineIndex:tx.lineIndex,
-          category:select.value,note:note.value},true);
+          category:select.value,note:note.value===displayedNote(tx.editableNote)?tx.editableNote:note.value},true);
          const expanded=[...document.querySelectorAll('#budget-rows .budget-item')]
           .filter(el=>el.querySelector('.budget-breakdown')?.open).map(el=>el.dataset.category);
          if(!expanded.includes(select.value))expanded.push(select.value);
