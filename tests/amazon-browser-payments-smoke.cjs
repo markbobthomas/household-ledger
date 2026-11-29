@@ -45,10 +45,16 @@ function decrypt(filename){
 const tx={id:'fictional-amazon-debit',accountId:'fictional-card',date:today,
  merchant:'Amazon Marketplace',name:'Amazon Marketplace',amount:47.37,pending:false};
 const txKey='bank:'+JSON.stringify([tx.accountId,tx.id]);
+const pendingTx={id:'fictional-pending-authorization',accountId:tx.accountId,
+ date:today,merchant:'Amazon Marketplace',name:'Amazon Marketplace',
+ amount:62.91,pending:true};
+const pendingKey='bank:'+JSON.stringify([pendingTx.accountId,pendingTx.id]);
+const pendingRow={...row,orderId:'123-4567890-7654321',amountCents:6291,
+ titles:['Fictional wool desk mat']};
 const initial={items:[{id:'fictional-item',token:'fictional-token',accountIds:[tx.accountId]}],
  accounts:[{id:tx.accountId,itemId:'fictional-item',name:'Fictional credit card',
  type:'credit',subtype:'credit card',current:100}],
- transactions:{[tx.id]:tx},ledgerAdjustments:{predictions:{},categoryOverrides:{[tx.id]:'Other'},
+ transactions:{[tx.id]:tx,[pendingTx.id]:pendingTx},ledgerAdjustments:{predictions:{},categoryOverrides:{[tx.id]:'Other'},
   categoryProvenance:{[tx.id]:{source:'manual',category:'Other'}}},
  amazonCloud:{enabled:true,apiKey:'fictional-key',profileId:'fictional-profile',run:null,
   baselineAt:now.toISOString()}};
@@ -116,6 +122,11 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(post.data.paymentRows,1);
   assert.equal(post.data.confirmedMatches,0);
   assert.equal(post.data.possibleMatches,1);
+  assert.equal(post.data.eligibleBankCharges,2,'Pending and posted unnoted charges considered');
+  assert.equal(post.data.pendingEligibleBankCharges,1);
+  assert.equal(post.data.pendingMatchedBankCharges,0);
+  assert.equal(post.data.pendingUnmatchedBankCharges,1);
+  assert.equal(post.data.postedUnmatchedBankCharges,0);
   assert.equal(post.data.tinyFishAutomaticDisabled,true);
   const saved=decrypt(file);
   assert.equal(saved.amazonCloud.enabled,false,'No future TinyFish paid automatic checks');
@@ -129,7 +140,36 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(again.status,200);
   assert.equal(again.data.savedNotes,0,'Repeated payment sync does not rewrite a Note');
   assert.deepEqual(decrypt(file).transactions,initial.transactions,'Idempotent bank history');
-  console.log('PASS Amazon browser payment import: strict parser, auth, conservative Notes, manual categories, TinyFish OFF, idempotence');
+  const pending=await req(route,'POST',{payments:[pendingRow]},headers);
+  assert.equal(pending.status,200,JSON.stringify(pending.data));
+  assert.equal(pending.data.eligibleBankCharges,1,
+   'Already-noted posted charge is not incorrectly reported as unresolved');
+  assert.equal(pending.data.pendingEligibleBankCharges,1);
+  assert.equal(pending.data.pendingMatchedBankCharges,1);
+  assert.equal(pending.data.pendingNotesSaved,1);
+  assert.equal(pending.data.pendingUnmatchedBankCharges,0);
+  assert.equal(pending.data.postedUnmatchedBankCharges,0);
+  const pendingNote=decrypt(file+'.forecasts').transactionNotes[pendingKey];
+  assert.match(pendingNote,/^Possible Amazon: Fictional wool desk mat/,
+   'Pending may receive only a clearly provisional product Note');
+  assert.equal(decrypt(file).ledgerAdjustments.categoryOverrides[pendingTx.id],undefined,
+   'Pending product evidence must not assign any category');
+  assert.equal(decrypt(file).ledgerAdjustments.amazonAllocations?.[pendingTx.id],undefined,
+   'Pending cannot invent item cents or allocations');
+  assert.deepEqual(decrypt(file).transactions,initial.transactions,
+   'Pending matching cannot change bank transaction or pending status');
+  const migration={predictions:{transactionNotes:{[pendingKey]:pendingNote}}};
+  require('../ledger-data.js').remapTransactionMetadata(migration,
+   pendingTx.accountId,pendingTx.id,'fictional-posted-replacement');
+  assert.equal(migration.predictions.transactionNotes[
+   'bank:'+JSON.stringify([pendingTx.accountId,'fictional-posted-replacement'])],pendingNote,
+   'Provider-supplied pending-to-posted replacement carries its Note');
+  assert(!migration.predictions.transactionNotes[pendingKey]);
+  const secondPending=await req(route,'POST',{payments:[pendingRow]},headers);
+  assert.equal(secondPending.data.savedNotes,0,'Pending sync is idempotent');
+  assert.equal(secondPending.data.unmatchedBankCharges,0,
+   'An already-noted pending charge is not considered an unresolved Note');
+  console.log('PASS Amazon browser payment import: strict parser, posted+pending Notes, coverage counts, no bank mutation, idempotence');
  }finally{
   child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));
  }
