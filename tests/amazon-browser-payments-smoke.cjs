@@ -70,11 +70,11 @@ assert.equal(multiOrder.ambiguousCharges,1);
 assert(multiOrder.complete);
 assert(!multiOrder.rows.some(r=>r.amountCents===10186),
  'DOM child must not assign multi-order settlement to one arbitrary order');
-const unreadable=P.scanPayments({body:{innerText:visiblePage+
+const invalidDateScan=P.scanPayments({body:{innerText:visiblePage+
  '\nNov 32, 2026·AMZN Mktp US\nOrder #123-6666666-6666666\n'+
  '-$20.00\nCharged'},querySelectorAll:()=>partialCards});
-assert.equal(unreadable.unparsedVisibleCharges,1);
-assert.equal(unreadable.complete,false,
+assert.equal(invalidDateScan.unparsedVisibleCharges,1);
+assert.equal(invalidDateScan.complete,false,
  'Invalid visible payment date must fail rather than report complete');
 
 assert.deepEqual(P.scanPayments(paymentsFixture).rows.map(p=>p.transactionDate),
