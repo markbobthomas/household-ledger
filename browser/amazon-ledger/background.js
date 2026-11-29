@@ -299,7 +299,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    pendingNotesSaved:Number(saved.pendingNotesSaved||0),
    pendingUnmatched:Number(saved.pendingUnmatchedBankCharges||0),
    postedUnmatched:Number(saved.postedUnmatchedBankCharges||0),
-   unmatched:Number(saved.unmatchedBankCharges||0)};
+   unmatched:Number(saved.unmatchedBankCharges||0),
+   protectedNotes:Number(saved.existingNonAmazonNotesProtected||0)};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -376,7 +377,8 @@ async function checkNow({foreground=true}={}){
     bankCandidates:result.bankCandidates,pendingEligible:result.pendingEligible,
     pendingMatched:result.pendingMatched,pendingNotesSaved:result.pendingNotesSaved,
     pendingUnmatched:result.pendingUnmatched,postedUnmatched:result.postedUnmatched,
-    unmatched:result.unmatched,truncated:result.truncated};
+    unmatched:result.unmatched,truncated:result.truncated,
+    protectedNotes:result.protectedNotes};
    await chrome.storage.local.set({lastAutoSuccess:finishedAt,
     lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
    return result;
