@@ -16,6 +16,22 @@ the private Render service is running the same commit.
    directly or through `sandbox/server.cjs` with its existing live-mode
    environment switch. Its deployment revision must be verified independently.
 
+## Do not infer data mode from a Render service name
+
+`render.yaml` describes the **default fictional Blueprint configuration**, but its
+service name (including a name ending in `-test`) does **not** prove which backend
+is actually deployed or whether its persisted data is real. Specifically,
+`sandbox/server.cjs` explicitly delegates to the **real** `pilot/server.cjs`
+when the deployed `LIVE_PLAID_ENABLED` environment variable is `1`.
+An existing Render service could therefore have the same name as the test
+Blueprint but run the authenticated, bank-connected Ledger. Verify the actual
+live service's start command, environment **flag names and enabled state without
+revealing secrets**, deployment and `/healthz` `mode` before describing its data
+as fictional or live. Respect the owner's statement about which site contains
+their real transactions; do not direct them to disconnect or change services
+based only on a hostname. Do not change live Render configuration as a means of
+verifying it.
+
 ## How to verify the private revision
 
 The private server's unauthenticated `GET /healthz` responds with `ok`,
