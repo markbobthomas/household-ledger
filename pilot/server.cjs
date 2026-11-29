@@ -1085,7 +1085,7 @@ async function start(port=Number(env.PORT||8788)){
   }
   if(requestPath==='/api/share/budget'){
    if(!canUseLite())return respond(401,{error:'Lite access has ended.'});
-   if(req.method!=='GET')return respond(403,{error:'Use the Edit action for a posted transaction'});
+   if(req.method!=='GET')return respond(403,{error:'Use Edit to change a purchase category or note'});
    try{
     const prepared=preparedFor(ledgerPayload());
     const budget=require('./category-share-budget.cjs').build(state,prepared);

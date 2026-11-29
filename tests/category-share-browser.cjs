@@ -59,32 +59,50 @@ module.exports=(async()=>{
   if(url.pathname==='/api/share/budget/edit'&&req.method==='POST'){
    const chunks=[];req.on('data',x=>chunks.push(x));return req.on('end',()=>{
     const choice=JSON.parse(Buffer.concat(chunks).toString());
-    assert.deepEqual(choice,{id:'fixture-1',lineIndex:null,category:'Dining',
-     note:'Corrected purchase note'});
-    server.budgetCategory=choice.category;server.budgetNote=choice.note;
+    if(choice.id==='fixture-pending'){
+     assert.deepEqual(choice,{id:'fixture-pending',lineIndex:null,category:'Shopping',
+      note:'Corrected pending note'});
+     server.pendingBudgetCategory=choice.category;server.pendingBudgetNote=choice.note;
+    }else{
+     assert.deepEqual(choice,{id:'fixture-1',lineIndex:null,category:'Dining',
+      note:'Corrected purchase note'});
+     server.budgetCategory=choice.category;server.budgetNote=choice.note;
+    }
     json(200,{saved:true});
    });
   }
   if(url.pathname==='/api/share/budget'&&req.method==='GET')
    return json(200,{month:'2026-11',asOf:'2026-11-24',budgetSet:true,
-    spentCents:3025,pendingCents:0,expectedCents:1200,expectedIncluded:true,
-    usedCents:4225,totalBudgetCents:12000,
+    spentCents:3025,pendingCents:1025,expectedCents:1200,expectedIncluded:true,
+    usedCents:5250,totalBudgetCents:14500,
     categories:['Groceries','Dining','Shopping'],
     rows:[{name:'Groceries',spentCents:server.budgetCategory==='Groceries'?3025:0,
-     pendingCents:0,expectedCents:1200,
-     usedCents:server.budgetCategory==='Groceries'?4225:1200,targetCents:10000,
+     pendingCents:server.pendingBudgetCategory==='Groceries'?1025:0,expectedCents:1200,
+     usedCents:(server.budgetCategory==='Groceries'?3025:0)+
+      (server.pendingBudgetCategory==='Groceries'?1025:0)+1200,targetCents:10000,
      items:[...(server.budgetCategory==='Groceries'?[{
       id:'fixture-1',lineIndex:null,category:'Groceries',editableNote:server.budgetNote,
       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025}]:[]),
+      ...(server.pendingBudgetCategory==='Groceries'?[{
+       id:'fixture-pending',lineIndex:null,category:'Groceries',
+       editableNote:server.pendingBudgetNote,date:'2026-11-23',
+       merchant:'Fictional pending purchase',source:'pending',cents:1025}]:[]),
       {date:'2026-11-23',merchant:'Fictional planned charge',source:'expected',cents:1200}]},
      {name:'Dining',spentCents:server.budgetCategory==='Dining'?3025:0,
       pendingCents:0,expectedCents:0,usedCents:server.budgetCategory==='Dining'?3025:0,
       targetCents:2000,items:server.budgetCategory==='Dining'?[{
        id:'fixture-1',lineIndex:null,category:'Dining',editableNote:server.budgetNote,
-       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025}]:[]}]});
+       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025}]:[]},
+     {name:'Shopping',spentCents:0,pendingCents:server.pendingBudgetCategory==='Shopping'?1025:0,
+      expectedCents:0,usedCents:server.pendingBudgetCategory==='Shopping'?1025:0,
+      targetCents:2500,items:server.pendingBudgetCategory==='Shopping'?[{
+       id:'fixture-pending',lineIndex:null,category:'Shopping',
+       editableNote:server.pendingBudgetNote,date:'2026-11-23',
+       merchant:'Fictional pending purchase',source:'pending',cents:1025}]:[]}]});
   json(404,{error:'Not found'});
  });
- server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.addSecond=false;server.writeCount=0;
+ server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.pendingBudgetCategory='Groceries';
+ server.pendingBudgetNote='Pending purchase note';server.addSecond=false;server.writeCount=0;
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const url='http://127.0.0.1:'+server.address().port+'/categorize#'+token;
  let desktop,iphone;
@@ -93,7 +111,8 @@ module.exports=(async()=>{
    ['Desktop Chromium',chromium,{viewport:{width:1200,height:900}}],
    ['iPhone WebKit',webkit,{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]])
   {
-   server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.addSecond=true;server.writeCount=0;
+   server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.pendingBudgetCategory='Groceries';
+   server.pendingBudgetNote='Pending purchase note';server.addSecond=true;server.writeCount=0;
    const browser=await driver.launch({headless:true});
    if(name.startsWith('Desktop'))desktop=browser;else iphone=browser;
    const context=await browser.newContext(options),page=await context.newPage();
@@ -171,8 +190,8 @@ module.exports=(async()=>{
    const budgetLink=page.locator('#open-ledger-after-budget');
    assert.equal(await budgetLink.getAttribute('href'),'/',name+': Budget retains a Full link');
    assert.equal(await budgetLink.isVisible(),true);
-   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$77.75'));
-   assert.match(await page.locator('#budget-total').textContent(),/\$77\.75/);
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
+   assert.match(await page.locator('#budget-total').textContent(),/\$92\.50/);
    assert.match(await page.locator('#budget-rows').textContent(),/Groceries/);
    const underFill=page.locator('.budget-item:not(.over) .budget-meter > div').first();
    assert.equal(await underFill.evaluate(el=>getComputedStyle(el).backgroundColor),
@@ -182,12 +201,12 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.budget-entry:visible').count(),0,
     name+': detailed transactions are collapsed by default');
    await breakdown.locator('summary').click();
-   assert.equal(await page.locator('.budget-entry:visible').count(),2,
+   assert.equal(await page.locator('.budget-entry:visible').count(),3,
     name+': category expands to source transactions');
    assert.match(await page.locator('.budget-entries').textContent(),/Fictional planned charge/);
    assert.match(await page.locator('.budget-entries').textContent(),/Expected/);
-   assert.equal(await page.locator('.budget-edit-button').count(),1,
-    name+': only posted purchase is editable; expected remains read-only');
+   assert.equal(await page.locator('.budget-edit-button').count(),2,
+    name+': posted and pending purchases are editable; expected remains read-only');
    await page.getByRole('button',{name:'Edit Fictional purchase'}).click();
    assert.equal(await page.locator('.budget-edit-form select').isVisible(),true,
     name+': category field appears when Edit is tapped');
@@ -206,11 +225,33 @@ module.exports=(async()=>{
    await page.locator('.budget-item.over .budget-meter > div').waitFor();
    const overFill=page.locator('.budget-item.over .budget-meter > div');
    assert.equal(await overFill.evaluate(el=>getComputedStyle(el).backgroundColor),
-    'rgb(245, 140, 189)',name+': over-budget bar uses the bright pastel pink');
+    'rgb(240, 46, 140)',name+': over-budget bar uses the stronger hot pink');
    assert.equal(await page.locator('.budget-item.over .budget-head').textContent().then(x=>x.includes('Dining')),
     true,name+': an over-budget category—not the whole Budget—gets pink');
-   await page.locator('.budget-breakdown').last().locator('summary').click();
-   assert.match(await page.locator('.budget-entries').last().textContent(),/Fictional purchase/);
+   assert.equal(await page.locator('.budget-item.over .budget-boom').textContent(),'💥',
+    name+': explosion emoji is beside over-budget dollars');
+   assert.equal(await page.locator('.budget-item:not(.over) .budget-boom').count(),0,
+    name+': no explosion on under-budget categories');
+   assert.equal(await page.locator('.budget-item.over .budget-breakdown').evaluate(el=>el.open),
+    true,name+': newly selected category stays expanded after saving');
+   assert.match(await page.locator('.budget-item.over .budget-entries').textContent(),/Fictional purchase/);
+   await page.getByRole('button',{name:'Edit Fictional pending purchase'}).click();
+   assert.equal(await page.locator('.budget-edit-form select').inputValue(),'Groceries',
+    name+': pending edit opens its existing category');
+   assert.equal(await page.locator('.budget-edit-form textarea').inputValue(),'Pending purchase note',
+    name+': pending note remains editable');
+   await page.locator('.budget-edit-form select').selectOption('Shopping');
+   await page.locator('.budget-edit-form textarea').fill('Corrected pending note');
+   await page.locator('.budget-edit-form button.primary').click();
+   await page.locator('.budget-item[data-category="Shopping"] .budget-entry').waitFor();
+   assert.equal(server.pendingBudgetCategory,'Shopping',
+    name+': pending category saved without modifying bank amounts');
+   assert.equal(server.pendingBudgetNote,'Corrected pending note');
+   assert.equal(await page.locator('.budget-item').filter({hasText:'Shopping'}).locator('.budget-breakdown').evaluate(el=>el.open),true,
+    name+': edited pending purchase is visible in its new category');
+   assert.equal(await page.getByRole('button',{name:'Edit Fictional pending purchase'}).count(),1);
+   assert.equal(await page.locator('.budget-item.over .budget-boom').count(),1,
+    name+': over-budget warning survives pending edits');
    assert.equal(await page.getByRole('button',{name:'Back to categorizing'}).count(),1);
    assert.equal(await page.locator('body').evaluate(el=>el.scrollWidth<=window.innerWidth),true,
     name+': no horizontal scrolling in the shared budget');

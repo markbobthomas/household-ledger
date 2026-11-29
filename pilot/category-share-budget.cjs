@@ -1,8 +1,8 @@
 'use strict';
-// Read-only shared Budget: the same normalized Plaid records, accounting
-// measures, monthly targets, Amazon allocations and prepared forecast used by
-// the main Ledger Budget. Budget targets remain read-only; a guarded posted
-// transaction editor changes only the household's category override and note.
+// Shared Budget uses the same normalized Plaid records, accounting measures,
+// monthly targets, Amazon allocations and prepared forecast as full Ledger.
+// Budget targets and bank records remain read-only. The guarded editor changes
+// only category overrides and household notes for visible posted/pending purchases.
 const model=require('../ledger-data.js');
 const Accounting=require('../accounting.js');
 const T=require('../planner-transactions.js');
@@ -21,12 +21,13 @@ function build(state,prepared){
  const monthRows=all.filter(r=>r.date.slice(0,7)===month);
  const prefs=ledger.predictions||{},targets=prefs.categoryMonthlyBudgets||{};
  const notes=prefs.transactionNotes||{};
- const postedIdentity=row=>{
+ const editableIdentity=(row,source)=>{
   const raw=state.transactions?.[String(row.id)];
-  return raw&&!raw.pending&&String(raw.accountId)===String(row.accountId)?{
+  return raw&&Boolean(raw.pending)===(source==='pending')&&
+   String(raw.accountId)===String(row.accountId)?{
    id:String(row.id),editableNote:String(notes[keyFor(raw)]||'').slice(0,1000)}:{};
  };
- const categories=model.categories(ledger).filter(c=>!['Uncategorized','Income','Transfer','Savings'].includes(c));
+ const categories=model.categories(ledger).filter(c=>!['Income','Transfer','Savings'].includes(c));
  const grouped=new Map();
  const group=name=>{
   const category=model.canonicalCategory(ledger,name)||name||'Other';
@@ -50,19 +51,20 @@ function build(state,prepared){
     const line=parts[lineIndex],category=group(line.category);
     category.spentCents+=line.cents;
     category.items.push({date:row.date,merchant:String(line.title||merchant).slice(0,140),
-     cents:line.cents,source:'posted',...postedIdentity(row),lineIndex,
+     cents:line.cents,source:'posted',...editableIdentity(row,'posted'),lineIndex,
      category:category.name});
    }
   }else if(posted){
    const category=group(row.category||'Other');
    category.spentCents+=posted;
    category.items.push({date:row.date,merchant,cents:posted,source:'posted',
-    ...postedIdentity(row),lineIndex:null,category:category.name});
+    ...editableIdentity(row,'posted'),lineIndex:null,category:category.name});
   }
   if(pending){
    const category=group(row.category||'Other');
    category.pendingCents+=pending;
-   category.items.push({date:row.date,merchant,cents:pending,source:'pending'});
+   category.items.push({date:row.date,merchant,cents:pending,source:'pending',
+    ...editableIdentity(row,'pending'),lineIndex:null,category:category.name});
   }
  }
  const projection=prepared?.bundle?.projection;
@@ -137,9 +139,10 @@ function build(state,prepared){
   budgetSet,expectedIncluded:!!projection};
 }
 
-// Only already-visible posted Budget lines can be edited. Never allow a
-// bearer to classify unknown transaction IDs, money movement, other months,
-// pending charges, expected bills or a whole split Amazon charge.
+// Edit only currently visible posted/pending purchases, never unlisted IDs,
+// account movements, other months, expected forecasts or whole split charges.
+// Pending categories/Notes follow the bank's explicit pending_transaction_id
+// replacement mapping when the charge posts.
 function selection(state,visible,choice){
  if(!choice||typeof choice!=='object'||Array.isArray(choice)||
     Object.keys(choice).sort().join(',')!=='category,id,lineIndex,note'||
@@ -149,10 +152,13 @@ function selection(state,visible,choice){
     !(choice.lineIndex===null||Number.isSafeInteger(choice.lineIndex)&&choice.lineIndex>=0))
   return null;
  const entry=visible.rows.flatMap(r=>r.items||[]).find(e=>
-  e.source==='posted'&&e.id===choice.id&&e.lineIndex===choice.lineIndex);
+  ['posted','pending'].includes(e.source)&&e.id===choice.id&&
+  e.lineIndex===choice.lineIndex);
  const raw=state.transactions?.[choice.id];
- if(!entry||!raw||raw.pending||!entry.id||!Number.isSafeInteger(entry.cents)||
-    entry.cents<=0)return null;
+ if(!entry||!raw||!entry.id||Boolean(raw.pending)!==(entry.source==='pending')||
+    !Number.isSafeInteger(entry.cents)||entry.cents<=0)return null;
+ if(entry.source==='pending'&&(choice.lineIndex!==null||
+    Math.round(Number(raw.amount)*100)!==entry.cents))return null;
  const split=state.ledgerAdjustments?.amazonAllocations?.[choice.id];
  // Split identities must be validated again against the immutable bank
  // charge, not trusted from an arbitrary browser payload.

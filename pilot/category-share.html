@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#fafaf8">
 <title>Ledger Lite · Categorize</title>
 <style>
-:root{--lite-budget-under:#8bdcab;--lite-budget-over:#f58cbd;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#20241f;background:#fafaf8}
+:root{--lite-budget-under:#8bdcab;--lite-budget-over:#f02e8c;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#20241f;background:#fafaf8}
 *{box-sizing:border-box}body{margin:0}main{max-width:540px;margin:0 auto;padding:env(safe-area-inset-top) 18px calc(28px + env(safe-area-inset-bottom))}
 header{padding:24px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{font-size:15px;letter-spacing:.02em;font-weight:750;color:#60685e}
@@ -36,7 +36,7 @@ hr{border:0;border-top:1px solid #e6ebe4;margin:24px 0}
 .budget-total{font-size:35px;font-weight:800;letter-spacing:-.035em;margin:12px 0 4px}
 .budget-sub{color:#636f64;font-size:14px}.budget-item{padding:14px 0;border-top:1px solid #e7ece5}
 .budget-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:15px}
-.budget-head strong{font-size:16px}.budget-meta{font-size:13px;color:#73796e;margin:4px 0 7px}
+.budget-head strong{font-size:16px}.budget-head-amount{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap}.budget-boom{font-size:18px;line-height:1}.budget-meta{font-size:13px;color:#73796e;margin:4px 0 7px}
 .budget-meter{height:8px;background:#e7eae4;border-radius:20px;overflow:hidden}
 .budget-meter>div{height:100%;background:var(--lite-budget-under);border-radius:20px}
 .budget-item.over .budget-meter>div{background:var(--lite-budget-over)}
@@ -68,7 +68,7 @@ input.shareurl{border:1.5px solid #8d9eaf;border-radius:5px;color:#15202c}
 .budget-meter{background:#e3e7ec;border-radius:4px}
 .budget-meter>div{background:var(--lite-budget-under);border-radius:4px}
 .budget-item.over .budget-meter>div{background:var(--lite-budget-over)}
-.budget-item.over .budget-head strong{color:#b42332}
+.budget-item.over .budget-head strong{color:#ac145d}
 button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #256fc7;outline-offset:2px}
 /* Personal notes are editable; imported Amazon product clues remain read-only. */
 .note-editor{margin:14px 0;padding:13px;background:#f1f4f7;border:1px solid #dce3e9;border-radius:5px}
@@ -92,7 +92,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 .lite-share-footer{text-align:center;margin:16px 0 0;font-size:13px}
 .lite-share-footer[hidden]{display:none}
 .lite-share-link{color:#175dad;font-weight:650;text-decoration:underline}
-.budget-edit-button{border:1px solid #a6b9cb;background:#fff;color:#175dad;border-radius:5px;padding:4px 8px;margin-top:5px;min-height:29px;font-size:12px;font-weight:700}
+.budget-edit-button{border:1px solid #a6b9cb;background:#fff;color:#175dad;border-radius:5px;padding:4px 8px;margin-top:5px;min-height:40px;font-size:12px;font-weight:700}
 .budget-edit-form{grid-column:1/-1;background:#f3f6fa;border:1px solid #dae4ec;border-radius:6px;padding:12px;margin-top:4px}
 .budget-edit-form label{display:block;color:#394f64;font-size:12px;font-weight:700;margin-bottom:5px}
 .budget-edit-form select,.budget-edit-form textarea{width:100%;font:inherit;font-size:14px;color:#15202c;background:#fff;border:1px solid #9fb0c2;border-radius:5px;padding:9px}
@@ -124,7 +124,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 <p id="owner-feedback" class="status" role="status" aria-live="polite"></p>
 <hr><button id="revoke" class="secondary" type="button" hidden>Turn off shared access</button>
 </div>
-<p class="muted">The same private link remains active until you turn sharing off. Each visit shows the latest purchases needing categorization, including new ones. Anyone with the link can review and categorize new purchases, edit their Notes, and see the current month’s Budget. They can also change categories and personal Notes for posted purchases shown in that Budget. Bank balances, account controls, and the full Ledger app still require a separate sign-in.</p>
+<p class="muted">The same private link remains active until you turn sharing off. Each visit shows the latest purchases needing categorization, including new ones. Anyone with the link can review and categorize new purchases, edit their Notes, and see the current month’s Budget. They can also change categories and personal Notes for posted and pending purchases shown in that Budget. Pending charges may update when the bank finalizes them. Bank balances, account controls, and the full Ledger app still require a separate sign-in.</p>
 <a href="/" class="secondary">Return to Ledger</a>
 </section>
 <section id="review" class="hide">
@@ -325,7 +325,8 @@ async function restartReview(errorTarget='feedback',fatal=false){
 }
 $('reload').onclick=()=>restartReview('feedback');
 $('again').onclick=()=>restartReview('emptymsg');
-async function showBudget(){
+async function showBudget(expandedCategories=[]){
+ if(!Array.isArray(expandedCategories))expandedCategories=[];
  show('budget');text('budget-total','Loading…');text('budget-sub','');$('budget-rows').replaceChildren();
  text('budget-error','');
  try{
@@ -344,12 +345,21 @@ async function showBudget(){
    (result.expectedIncluded?' · '+signedMoney(result.expectedCents/100)+' expected':''));
   if(!result.expectedIncluded)text('budget-error','Future expected expenses are temporarily unavailable; only posted and pending spending is shown.');
   for(const item of result.rows||[]){
-   const block=document.createElement('div');block.className='budget-item'+
-    (item.targetCents!==null&&item.usedCents>item.targetCents?' over':'');
+   const over=item.targetCents!==null&&item.usedCents>item.targetCents;
+   const block=document.createElement('div');block.className='budget-item'+(over?' over':'');
+   block.dataset.category=item.name;
    const head=document.createElement('div');head.className='budget-head';
    const title=document.createElement('span');title.textContent=item.name;
    const spent=document.createElement('strong');spent.textContent=signedMoney(item.usedCents/100);
-   head.append(title,spent);
+   const amountWrap=document.createElement('span');amountWrap.className='budget-head-amount';
+   amountWrap.append(spent);
+   if(over){
+    const boom=document.createElement('span');boom.className='budget-boom';
+    boom.textContent='💥';boom.setAttribute('role','img');
+    boom.setAttribute('aria-label','Over budget');
+    amountWrap.append(boom);
+   }
+   head.append(title,amountWrap);
    const detail=document.createElement('div');detail.className='budget-meta';
    detail.textContent=item.targetCents===null?'No monthly budget set':
     'of '+money(item.targetCents/100)+' budget'+
@@ -360,6 +370,7 @@ async function showBudget(){
    meter.append(fill);block.append(head,detail,meter);
    if(item.items&&item.items.length){
     const expansion=document.createElement('details');expansion.className='budget-breakdown';
+    expansion.open=expandedCategories.includes(item.name);
     const toggle=document.createElement('summary');
     toggle.textContent='View '+item.items.length+' transaction'+(item.items.length===1?'':'s');
     const entries=document.createElement('div');entries.className='budget-entries';
@@ -373,7 +384,7 @@ async function showBudget(){
       tx.source==='pending'?' · Pending':' · Posted');
      amount.className='budget-entry-amount';amount.textContent=signedMoney(tx.cents/100);
      left.append(name,date);
-     if(tx.source==='posted'&&tx.id){
+     if((tx.source==='posted'||tx.source==='pending')&&tx.id){
       const edit=document.createElement('button');edit.type='button';
       edit.className='budget-edit-button';edit.textContent='Edit';
       edit.setAttribute('aria-label','Edit '+tx.merchant);
@@ -409,7 +420,10 @@ async function showBudget(){
         try{
          await api('/api/share/budget/edit',{id:tx.id,lineIndex:tx.lineIndex,
           category:select.value,note:note.value},true);
-         await showBudget();
+         const expanded=[...document.querySelectorAll('#budget-rows .budget-item')]
+          .filter(el=>el.querySelector('.budget-breakdown')?.open).map(el=>el.dataset.category);
+         if(!expanded.includes(select.value))expanded.push(select.value);
+         await showBudget(expanded);
          text('budget-error','Saved');
         }catch(error){feedback.textContent=error.message+'. Refresh Budget before retrying.'}
         finally{busy=false;save.disabled=false;cancel.disabled=false}
