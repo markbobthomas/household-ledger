@@ -197,6 +197,20 @@ const vm=require('node:vm');
  assert.equal(interrupted.active,false);
  assert.equal(interrupted.run.status,'interrupted');
  assert.match(interrupted.run.stage,/No new Notes are confirmed/);
+ // Desktop Sync now must scan and save in one click with automatic sync OFF.
+ assert.equal((await send('LEDGER_AMAZON_AUTO_DISABLE')).enabled,false);
+ const beforeUploads=uploads.length,beforeCreated=created.length,beforeRemoved=removed.length;
+ const desktopManual=await send('LEDGER_AMAZON_CHECK_NOW',{mode:'desktop'});
+ assert.equal(desktopManual.ok,true);
+ assert.equal(desktopManual.actionRequired,undefined,'No second click on desktop');
+ assert.equal(desktopManual.paymentsRead,1);
+ assert.equal(desktopManual.notes,1);
+ assert.equal(uploads.length,beforeUploads+1,'Desktop manual reaches Ledger importer');
+ assert.equal(created.length,beforeCreated+3,'Desktop opens Amazon/order/Ledger tabs');
+ assert.equal(removed.length,beforeRemoved+3,'Desktop closes temporary tabs');
+ assert(created.slice(beforeCreated).every(tab=>tab.active===false));
+ assert.equal(saved.lastRunStatus.status,'completed');
+ console.log('Desktop one-click payment/order/Notes save with auto OFF PASS');
  console.log('Payment-first six-hour Amazon sync: alarm, order details, private save, status, sign-in recovery, disable PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
 

@@ -71,6 +71,8 @@ function unzip(bytes){
    assert.match(guide,/chrome:\/\/extensions/);
    assert.match(guide,/Load unpacked/);
    assert.match(guide,/Developer mode/);
+   assert.match(guide,/Sync now ONCE/,'Desktop ZIP must not tell user to tap twice');
+   assert.doesNotMatch(guide,/first click opens Payments/);
    assert(!entries.has('amazon-ledger/INSTALL-ORION.txt'));
   }
   const same=await bundle(platform);

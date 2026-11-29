@@ -19,6 +19,7 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  const storage={ledgerOrigin:website,autoEnabled:false,
   lastRunStatus:run,lastAutoAttempt:attempt,lastAutoSuccess:success,lastAutoResult:result};
  let onChange=null;
+ const sent=[];
  const chrome={
   storage:{
    local:{async get(keys){const array=Array.isArray(keys)?keys:[keys];
@@ -30,6 +31,7 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
    onChanged:{addListener(callback){onChange=callback}}
   },
   runtime:{async sendMessage(message){
+   sent.push(message);
    if(message.type!=='LEDGER_AMAZON_STATUS')return {ok:true};
    if(failStatus)throw Error('Worker unavailable');
    return {ok:true,active:reply?.active||false,run:reply?.run===undefined?run:reply.run};
@@ -40,7 +42,7 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
   screen:{width:screenWidth},chrome,URL,Date,Promise,setTimeout,clearTimeout,console};
  vm.runInNewContext(source,ctx,{filename:'popup.js'});
  await ticks();
- return {el:element,storage,onChange};
+ return {el:element,storage,onChange,sent};
 }
 (async()=>{
  let p=await boot();
@@ -102,5 +104,9 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  assert.match(p.el('run-details').textContent,/No completed result is confirmed/);
  const desktop=await boot({agent:'Chrome desktop'});
  assert.equal(desktop.el('auto-toggle').disabled,false);
+ await desktop.el('run-now').listeners.click();
+ assert.equal(desktop.sent.find(x=>x.type==='LEDGER_AMAZON_CHECK_NOW')?.mode,'desktop');
+ await spoofed.el('run-now').listeners.click();
+ assert.equal(spoofed.sent.find(x=>x.type==='LEDGER_AMAZON_CHECK_NOW')?.mode,'foreground');
  console.log('Amazon extension popup: completed, failed, interrupted, in-progress, blocked worker and Orion iPhone automatic-off PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
