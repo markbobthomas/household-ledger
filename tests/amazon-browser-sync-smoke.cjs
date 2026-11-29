@@ -174,7 +174,8 @@ const vm=require('node:vm');
  // While a run is in progress, reopening the popup can obtain its persisted
  // stage; duplicate clicks must not start another charge scan.
  amazonRedirect=false;pauseNextAmazon=true;
- const inFlight=send('LEDGER_AMAZON_CHECK_NOW');
+ await send('LEDGER_AMAZON_AUTO_ENABLE');
+ const inFlight=send('LEDGER_AMAZON_AUTO_NOW');
  await new Promise(resolve=>setTimeout(resolve,0));
  const active=await send('LEDGER_AMAZON_STATUS');
  assert.equal(active.active,true);
