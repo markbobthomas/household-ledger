@@ -134,6 +134,7 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(post.data.pendingMatchedBankCharges,0);
   assert.equal(post.data.pendingUnmatchedBankCharges,1);
   assert.equal(post.data.postedUnmatchedBankCharges,0);
+  assert.equal(post.data.existingNonAmazonNotesProtected,0);
   assert.equal(post.data.tinyFishAutomaticDisabled,true);
   const saved=decrypt(file);
   assert.equal(saved.amazonCloud.enabled,false,'No future TinyFish paid automatic checks');
