@@ -404,6 +404,21 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   stalePending.transactions[pendingTx.id].pending=false;
   assert.equal(budgetLogic.selection(stalePending,pendingView,pendingChoice),null,
    'An item that has posted requires a fresh Budget revision');
+  const uncatState=structuredClone(sourceState);
+  uncatState.ledgerAdjustments.categoryOverrides[pendingTx.id]='Uncategorized';
+  const uncatView=budgetLogic.build(uncatState,{asOf:'2026-11-29'});
+  assert.ok(uncatView.categories.includes('Uncategorized'),
+   'An uncategorized purchase can retain its category during a Note-only edit');
+  const uncatRow=uncatView.rows.flatMap(row=>row.items||[])
+   .find(entry=>entry.id===pendingTx.id&&entry.source==='pending');
+  const noteOnly={id:pendingTx.id,lineIndex:null,category:'Uncategorized',
+   note:'Family note before categorizing'};
+  const uncatEntry=budgetLogic.selection(uncatState,uncatView,noteOnly);
+  assert.ok(uncatEntry);
+  const noteOnlyChange=budgetLogic.change(uncatState,noteOnly,uncatEntry);
+  assert.equal(noteOnlyChange.categoryChanged,false);
+  assert.equal(noteOnlyChange.noteChanged,true);
+  assert.equal(noteOnlyChange.adjustments.categoryOverrides[pendingTx.id],'Uncategorized');
   const pendingChange=budgetLogic.change(sourceState,pendingChoice,pendingEntry);
   assert.equal(pendingChange.categoryChanged,true);
   assert.equal(pendingChange.noteChanged,true);
