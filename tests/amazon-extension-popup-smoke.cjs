@@ -60,7 +60,9 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
   paymentsRead:4,ordersChecked:3,notes:2,possible:2,
   bankCandidates:5,pendingEligible:2,pendingMatched:1,pendingNotesSaved:1,
   pendingUnmatched:1,postedUnmatched:2,unreadable:1,truncated:true,
-  protectedNotes:3};
+  protectedNotes:3,restored:1,notChecked:2,
+  unmatchedDetails:[{date:'2026-11-24',amountCents:5641,pending:false,
+    reason:'products-unreadable'}]};
  p=await boot({run:completed,reply:{run:completed,active:false}});
  assert.match(p.el('run-status').textContent,/Completed/);
  assert.match(p.el('run-details').textContent,/Payments read: 4/);
@@ -71,6 +73,9 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  assert.match(p.el('run-details').textContent,/Pending still unmatched: 1/);
  assert.match(p.el('run-details').textContent,/Posted still unmatched: 2/);
  assert.match(p.el('run-details').textContent,/Existing personal Notes preserved: 3/);
+ assert.match(p.el('run-details').textContent,/Recovered from earlier Amazon evidence: 1/);
+ assert.match(p.el('run-details').textContent,/Payments beyond the 30-order scan limit: 2/);
+ assert.match(p.el('run-details').textContent,/2026-11-24 · \$56\.41 · Amazon order products unreadable/);
  assert.match(p.el('run-details').textContent,/Only 30 linked orders checked/);
  assert.equal(p.el('run-now').disabled,false);
 

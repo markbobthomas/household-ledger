@@ -113,6 +113,7 @@ const vm=require('node:vm');
    assert.equal(body.payments[0].orderId,id);
    assert.deepEqual(body.payments[0].titles,['Laundry detergent, 50 oz']);
    assert.equal(body.payments[0].productScope,'order');
+   assert.equal(body.payments[0].detailStatus,'read');
    return {ok:true,json:async()=>({paymentRows:1,applied:1,savedNotes:1,
     possibleMatches:1,confirmedMatches:0,eligibleBankCharges:1,
     pendingEligibleBankCharges:0,pendingMatchedBankCharges:0,
@@ -152,6 +153,8 @@ const vm=require('node:vm');
  assert.equal(saved.lastRunStatus.bankCandidates,1);
  assert.equal(saved.lastRunStatus.pendingEligible,0);
  assert.equal(saved.lastRunStatus.unmatched,0);
+ assert.equal(saved.lastRunStatus.restored,0);
+ assert.deepEqual(saved.lastRunStatus.unmatchedDetails,[]);
  const completed=await send('LEDGER_AMAZON_STATUS');
  assert.equal(completed.ok,true);
  assert.equal(completed.run.status,'completed');

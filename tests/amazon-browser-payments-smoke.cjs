@@ -17,6 +17,13 @@ assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' '+i
 assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' 999-2222222-3333333').reason,'missing-or-ambiguous-order');
 assert.equal(P.parsePayment('Payment Feb 30, 2026 $47.37 Order # '+id).reason,'missing-or-ambiguous-date');
 assert.equal(V.validate({payments:[row,row]},now).length,1,'Duplicate payment rows ignored');
+const unreadable={...row,orderId:'123-0000000-0000001',
+ amountCents:6291,titles:[],detailStatus:'unreadable'};
+const notChecked={...unreadable,detailStatus:'not-checked'};
+assert.equal(V.validate({payments:[unreadable,notChecked]},now).length,1,
+ 'Incomplete payment metadata is allowed only for safe diagnosis');
+assert.equal(V.validate({payments:[{...row,detailStatus:'read'}]},now)[0].detailStatus,'read');
+
 const paymentsFixture={querySelectorAll:()=>[
  {textContent:'Payment charged on November 06, 2026 $47.37 Order # '+id,querySelectorAll:()=>[]},
  {textContent:'Payment charged on November 29, 2026 $62.91 Order # 123-4567890-7654321',querySelectorAll:()=>[]}
@@ -29,6 +36,9 @@ for(const bad of [
  {...row,amountCents:0},
  {...row,kind:'refund'},
  {...row,titles:[]},
+ {...row,titles:[],detailStatus:'read'},
+ {...row,titles:['Fake product'],detailStatus:'unreadable'},
+ {...row,titles:[],detailStatus:'unknown'},
  {...row,transactionDate:'2020-01-01'},
  {...row,orderId:'not-an-order'},
  {...row,titles:['Fake\nheader']}
@@ -133,6 +143,9 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(post.data.pendingEligibleBankCharges,1);
   assert.equal(post.data.pendingMatchedBankCharges,0);
   assert.equal(post.data.pendingUnmatchedBankCharges,1);
+  assert.equal(post.data.notesRestored,0);
+  assert(post.data.unmatchedDetails.some(item=>item.amountCents===pendingRow.amountCents&&
+   item.reason==='payment-not-read'),'No payment observed must be explained');
   assert.equal(post.data.postedUnmatchedBankCharges,0);
   assert.equal(post.data.existingNonAmazonNotesProtected,0);
   assert.equal(post.data.tinyFishAutomaticDisabled,true);
@@ -148,6 +161,14 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(again.status,200);
   assert.equal(again.data.savedNotes,0,'Repeated payment sync does not rewrite a Note');
   assert.deepEqual(decrypt(file).transactions,initial.transactions,'Idempotent bank history');
+  const incomplete=await req(route,'POST',{
+   payments:[{...pendingRow,titles:[],detailStatus:'unreadable'}]},headers);
+  assert.equal(incomplete.status,200,JSON.stringify(incomplete.data));
+  assert.equal(incomplete.data.savedNotes,0,'Unreadable payment cannot invent product titles');
+  assert.equal(incomplete.data.paymentsWithoutProducts,1);
+  assert(incomplete.data.unmatchedDetails.some(item=>
+   item.amountCents===pendingRow.amountCents&&item.reason==='products-unreadable'),
+   'Private report must state when linked products are unreadable');
   const pending=await req(route,'POST',{payments:[pendingRow]},headers);
   assert.equal(pending.status,200,JSON.stringify(pending.data));
   assert.equal(pending.data.eligibleBankCharges,1,

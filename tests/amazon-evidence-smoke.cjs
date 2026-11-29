@@ -4,6 +4,7 @@ const Import=require('../pilot/amazon-import.cjs');
 const Pair=require('../pilot/amazon-pairing.cjs');
 const Apply=require('../pilot/amazon-apply.cjs');
 const Evidence=require('../pilot/amazon-evidence.cjs');
+const Cloud=require('../pilot/amazon-cloud.cjs');
 const AI=require('../pilot/amazon-ai-categories.cjs');
 const Tax=require('../pilot/amazon-taxonomy.cjs');
 const cats=['Other','Uncategorized','Shopping','Groceries','Insurance','Healthcare',
@@ -32,6 +33,40 @@ const pendingEvidence={version:1,source:'amazon-import',accountId:tx.accountId,
  items:[{title:'Packaged coffee beans',cents:null}],date:'2026-11-24'}]};
 assert.equal(Evidence.category(pendingEvidence,cats),null,
  'Pending authorization product evidence must never automatically categorize');
+// A cleared Note can have legitimate saved Amazon evidence even when the
+// linked order page no longer exposes product titles.
+const recent={...tx,date:new Date().toISOString().slice(0,10)};
+const recentKey=Pair.keyFor(recent);
+const recoveryState={transactions:{[recent.id]:recent},ledgerAdjustments:{
+ predictions:{transactionNotes:{}},
+ amazonEvidence:{[recent.id]:pendingEvidence}
+}};
+assert.equal(Cloud.manualCandidates(recoveryState).length,1);
+const unreadablePayment={transactionDate:recent.date,amountCents:5450,
+ orderId:'123-1234567-7654321',kind:'charge',productScope:'order',
+ titles:[],detailStatus:'unreadable'};
+const restored=Cloud.prepare(recoveryState,{payments:[unreadablePayment]},
+ cats,[recentKey]);
+assert.equal(restored.report.restoredNotes,1);
+assert.equal(restored.report.notesReady,1);
+assert.match(restored.nextPredictions.transactionNotes[recentKey],/^Possible Amazon:/);
+assert.equal(restored.next.categoryOverrides[recent.id],undefined,
+ 'An uncertain recovered note must not invent a category');
+assert.deepEqual(recoveryState.transactions[recent.id],recent,'Bank data is immutable');
+const manualState={...recoveryState,ledgerAdjustments:{
+ ...recoveryState.ledgerAdjustments,predictions:{transactionNotes:{
+  [recentKey]:'Keep my manually written Note'
+ }}}};
+const protectedNote=Cloud.prepare(manualState,{payments:[unreadablePayment]},
+ cats,[recentKey]);
+assert.equal(protectedNote.report.restoredNotes,0);
+assert.equal(protectedNote.nextPredictions.transactionNotes[recentKey],
+ 'Keep my manually written Note');
+const exactEvidence={...pendingEvidence,match:'exact'};
+assert.equal(Cloud.manualCandidates({...recoveryState,ledgerAdjustments:{
+ predictions:{transactionNotes:{}},amazonEvidence:{[recent.id]:exactEvidence}
+}}).length,1,'Clearing an exact Amazon Note must not prevent re-import');
+
 const lines=[
  {orderId:'fake-order',date:'2026-11-20',shipmentDate:'2026-11-22',
  title:'Packaged coffee beans',cents:2500},
