@@ -186,7 +186,7 @@ module.exports=(async()=>{
    await page.getByRole('button',{name:'Save note'}).click();
    await page.waitForFunction(()=>document.querySelector('#note-feedback')?.textContent==='Note saved');
    assert.equal(server.note,'Reviewed together','Editable note must persist before choosing a category');
-   assert.equal(await page.getByText('Fictional lunch bag',{exact:true}).count(),1,
+   assert.equal(await page.locator('.note-entry').filter({hasText:'Fictional lunch bag'}).count(),1,
     name+': the Amazon product name remains visible as a note');
    assert.equal(await page.getByText('Possible Amazon: Fictional lunch bag').count(),0,
     name+': redundant Possible Amazon prefix is absent from the review note');
