@@ -384,7 +384,8 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(pendingRow.cents,945);
   assert.equal(pendingRow.lineIndex,null);
   assert.equal(pendingRow.editableNote,'');
-  const pendingChoice={id:pendingTx.id,lineIndex:null,category:'Groceries',
+  const pendingChoice={id:pendingTx.id,lineIndex:null,
+   category:pendingRow.category==='Dining'?'Shopping':'Dining',
    note:'Fictional family grocery note'};
   const pendingEntry=budgetLogic.selection(sourceState,pendingView,pendingChoice);
   assert.ok(pendingEntry,'Currently visible pending purchase is editable');
@@ -407,7 +408,7 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(pendingChange.categoryChanged,true);
   assert.equal(pendingChange.noteChanged,true);
   const pendingKey='bank:'+JSON.stringify([pendingTx.accountId,pendingTx.id]);
-  assert.equal(pendingChange.adjustments.categoryOverrides[pendingTx.id],'Groceries');
+  assert.equal(pendingChange.adjustments.categoryOverrides[pendingTx.id],pendingChoice.category);
   assert.equal(pendingChange.adjustments.predictions.transactionNotes[pendingKey],
    'Fictional family grocery note');
   assert.deepEqual(sourceState.transactions[pendingTx.id],bankBefore,
@@ -417,7 +418,7 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   require('../ledger-data.js').remapTransactionMetadata(
    migrated,pendingTx.accountId,pendingTx.id,postedId);
   const postedKey='bank:'+JSON.stringify([pendingTx.accountId,postedId]);
-  assert.equal(migrated.categoryOverrides[postedId],'Groceries');
+  assert.equal(migrated.categoryOverrides[postedId],pendingChoice.category);
   assert.equal(migrated.predictions.transactionNotes[postedKey],
    'Fictional family grocery note');
   assert.equal(migrated.categoryOverrides[pendingTx.id],undefined);
