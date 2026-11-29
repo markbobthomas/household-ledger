@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Desktop Chrome Amazon incomplete payment coverage v0.3.7:** Owner reported a Completed extension run showing only 8 payments/0 Notes and the previous v0.3.5 wording, despite v0.3.6 being live. Read-only connected Amazon Transactions page showed 31 explicit charged entries (and eight refunds), including the older charge sought by the owner. Existing scraper only queries certain DOM wrappers, sorts by short text and stops as soon as any payment appears, so it can omit older transactions while claiming success. v0.3.7 adds an independent strict date-bulleted charge parser, merges with DOM findings, never imports refunds or ambiguous rows, waits for stable coverage, and shows visible charge count. The owner's Chrome popup still needs local unpacked-folder replacement/reload; duplicate/old extensions should be removed. Code/CI/Render verification pending. Do not claim the specific bank Note was saved without a subsequent observed signed-in scan.
+
 **2026-11-29 — Chrome Amazon evidence recovery v0.3.6 VERIFIED LIVE:** [PR #887](https://github.com/markbobthomas/household-ledger/pull/887) merged at `4651a3cfc909f4341a5d42812cf9407fb20f7dd1` after banking/forecast CI [#46301065815](https://github.com/markbobthomas/household-ledger/actions/runs/46301065815) and Chromium/iPhone WebKit UI CI [#46301065856](https://github.com/markbobthomas/household-ledger/actions/runs/46301065856) passed on exact PR head `997f743c7878a832df90bd74722d5c93ca462429`. Private Render deployment `dep-dc67qu0ae00c73fhl3sg` reports **live** at `2026-11-29T19:32:08Z`. Desktop Chrome extension v0.3.6 now recovers cleared Notes from intact account/amount-validated Amazon evidence on Sync now and returns private unresolved charge reasons; missing product titles never authorize guessed items. No bank facts, manual Notes or categories rewritten. **Next:** owner must replace/reload unpacked Chrome ZIP, Sync now, then check the Note and any exact unmatched-charge reason. Live Amazon acceptance still pending owner observation.
 
 **2026-11-29 — Desktop Amazon cleared-Note recovery and specific unmatched reasons:** Read-only inspection showed an empty personal Note while Lite still flagged previously saved Possible Amazon evidence. The current extension drops payment rows if linked order product extraction fails and hides the reason. v0.3.6 will retain incomplete payment rows for *diagnostics only* and restore cleared Notes from valid existing bank-account/amount-matched evidence on an owner-triggered browser scan, preserving original Possible wording. Private Chrome last-run status reports per-unmatched-charge date/amount/reason. No invented items, category changes, Plaid edits or overwritten personal Notes. Real order-detail DOM remains unverified; source/CI/merge/Render pending.
@@ -74,6 +76,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Amazon scan coverage and outdated local extension
+
+User-supplied scan read 8 payments, 8 orders, 0 Notes saved, 1 unmatched posted charge; its status label matches older code rather than shipped v0.3.6. The current Amazon browser tab lists 31 charges, so eight reads demonstrate incomplete coverage. Fixed scraper to parse strict visible dated/charged/amount/order blocks as independent evidence, protect refund exclusion, reject ambiguous blocks, await stable list and surface visible charge count. Desktop-only implementation; no bank-data edits or guessed product identities. Version v0.3.7 requires a manual local Chrome extension replacement; Render deploy alone is not an extension update.
 
 ### 2026-11-29 — Live verified desktop Amazon Note recovery
 
