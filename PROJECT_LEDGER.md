@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Pink house + mint dollar icon (CI and deploy pending):** Replaced the bank icon with the approved pink house and dollar sign using the exact under-budget bar green `#8BDCAB`; replaced 180/192/512-pixel PNGs. Refreshed Full/Lite app manifests, Home Screen/favicons, header logos, login, AI analysis, Amazon import and bank connections. Same Lite share-link behavior; no changes to bank data, transaction math, forecasting or private permissions. CI/PR/Render outcome pending.
+
 **2026-11-29 — Pink bank Home Screen icon VERIFIED LIVE:** [PR #907](https://github.com/markbobthomas/household-ledger/pull/907) merged as `6b6aad299372eec994b1dd721c8e86e1c66640d2`; tested head `2a69c654ed85fe624671aba71cabc32b7f582c9b` passed core CI #46315486626 and Chromium/iPhone WebKit CI #46315486578. Existing Render deploy `dep-dc6a38jrjlhs739qfpbg` independently confirmed **live** for matching merge SHA at 22:06:05 UTC. Full Ledger and shared Lite use the hot-pink bank PNG (180/192/512), distinct install identities, and Lite's link-specific URL is preserved by omitting a fixed start URL. No bank state changed; a physical iPhone Home Screen install still requires real-device confirmation.
 
 **2026-11-29 — Refund indicators VERIFIED LIVE:** [PR #905](https://github.com/markbobthomas/household-ledger/pull/905) merged as `8914dff3681ee0727aaf4cb36036daf05b4d5a76`; checked head `db197bbb` passed core CI #46314138620 and desktop Chromium/iPhone WebKit CI #46314138631. Existing Render service deploy `dep-dc69scjrjlhs739q8dmg` independently reported **live** at 21:51:18 UTC for the matching merge SHA. `/healthz` was inaccessible to public web fetch; separate endpoint check unavailable. Refund flags are derived only (no bank, forecast, category or net-spending mutation).
@@ -98,6 +100,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Use house with Budget-green dollar sign everywhere
+
+The approved glossy pink house replaces the earlier pink bank as Full and Lite's shared branding. The green dollar mark matches the Budget under-target bar (#8BDCAB). Cache-bust PNG icon and manifest URLs for Home Screen installs, add same artwork to auxiliary owner pages, and preserve separate Lite identity and sharing boundaries. No banking or spending logic changes; release status is tracked in Current state.
 
 ### 2026-11-29 — Pink bank logo for Full and Lite Home Screen installs
 

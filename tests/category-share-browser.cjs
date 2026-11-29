@@ -132,7 +132,7 @@ module.exports=(async()=>{
    await page.getByRole('heading',{name:'Categorize',exact:true}).waitFor();
    assert.equal(await page.title(),'Ledger Lite · Categorize',name+': title uses product name');
    assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'),
-    '/ledger-icon.png?v=pink-bank-1',name+': iOS Home Screen points to the pink bank');
+    '/ledger-icon.png?v=pink-house-mint-1',name+': iOS Home Screen points to the pink house with green dollar sign');
    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),
     'Ledger Lite',name+': Lite uses its own installed app title');
    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),

@@ -3567,7 +3567,7 @@ a:hover{color:#166e61}
 }
 .topbar h1::before{
  content:"";width:31px;height:31px;flex:none;border-radius:9px;
- background:#f42584 url("/ledger-icon.png?v=pink-bank-1") center/cover no-repeat;
+ background:#f42584 url("/ledger-icon.png?v=pink-house-mint-1") center/cover no-repeat;
  box-shadow:0 3px 10px #d829802b;
 }
 .topbar .top-actions{justify-content:flex-end}

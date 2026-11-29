@@ -1,11 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" sizes="180x180" href="/ledger-icon.png?v=pink-house-mint-1">
+<link rel="apple-touch-icon" sizes="180x180" href="/ledger-icon.png?v=pink-house-mint-1">
 <title>Ledger · AI Analysis</title>
 <style>
 :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif;color:#202c29;background:#f7f9f7;font-size:15px}
 *{box-sizing:border-box}body{margin:0}main{max-width:1060px;margin:0 auto;padding:17px 17px 100px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:32px}
 header a{font-size:.9rem;color:#386658;text-decoration:none}
+.ledger-brand{display:inline-flex;align-items:center;gap:9px}
+.ledger-brand img{width:29px;height:29px;border-radius:8px;flex:none}
 h1{font-size:clamp(1.75rem,3.2vw,2.5rem);letter-spacing:-.04em;margin:0 0 8px}
 h2{font-size:1.3rem;letter-spacing:-.015em}h3{font-size:1.04rem;margin:18px 0 9px}
 p{line-height:1.6;margin:11px 0}.muted,small{color:#64736d}
@@ -194,7 +198,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 }
 
 </style></head><body><main>
-<header><strong>Ledger</strong><a href="/">Back to calendar</a></header>
+<header><strong class="ledger-brand"><img src="/ledger-icon.png?v=pink-house-mint-1" width="29" height="29" alt="" aria-hidden="true">Ledger</strong><a href="/">Back to calendar</a></header>
 <div class="intro"><h1>AI Financial Analysis</h1>
 <p class="muted">An independent financial outlook, based on all connected source records. Financial reasoning and charts are shown in full; source evidence is expandable.</p></div>
 <section class="control"><button id="run" type="button" disabled>Run AI Analysis</button>
