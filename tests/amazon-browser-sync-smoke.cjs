@@ -49,7 +49,8 @@ assert.ok(!manifest.permissions.includes('cookies'),'No Amazon cookie API or sto
 const vm=require('node:vm');
 (async()=>{
  const fixtureCsv=csv;
- const payment={transactionDate:'2026-11-22',amountCents:2950,orderId:id,kind:'charge',productScope:'order',titles:[]};
+ const payment={transactionDate:new Date().toISOString().slice(0,10),
+  amountCents:2950,orderId:id,kind:'charge',productScope:'order',titles:[]};
  const saved={ledgerOrigin:'https://ledger.example.test',autoEnabled:false};
  const tabs=new Map(),created=[],removed=[],alarmCalls=[],uploads=[];
  let tabCounter=0,listener=null,alarmListener=null,onStartup=null,onInstalled=null,allowAmazon=true,amazonRedirect=false;
@@ -113,6 +114,7 @@ const vm=require('node:vm');
    assert.equal(body.payments[0].orderId,id);
    assert.deepEqual(body.payments[0].titles,['Laundry detergent, 50 oz']);
    assert.equal(body.payments[0].productScope,'order');
+   assert.equal(body.payments[0].detailStatus,'read');
    return {ok:true,json:async()=>({paymentRows:1,applied:1,savedNotes:1,
     possibleMatches:1,confirmedMatches:0,eligibleBankCharges:1,
     pendingEligibleBankCharges:0,pendingMatchedBankCharges:0,
@@ -152,6 +154,8 @@ const vm=require('node:vm');
  assert.equal(saved.lastRunStatus.bankCandidates,1);
  assert.equal(saved.lastRunStatus.pendingEligible,0);
  assert.equal(saved.lastRunStatus.unmatched,0);
+ assert.equal(saved.lastRunStatus.restored,0);
+ assert.equal(saved.lastRunStatus.unmatchedDetails.length,0);
  const completed=await send('LEDGER_AMAZON_STATUS');
  assert.equal(completed.ok,true);
  assert.equal(completed.run.status,'completed');

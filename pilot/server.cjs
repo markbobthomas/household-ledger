@@ -1924,16 +1924,42 @@ async function start(port=Number(env.PORT||8788)){
       const note=String(savedNotes[noteKey(t)]||'').trim();
       return !!note&&!/^(?:Amazon: |Possible Amazon(?:\b|:))/i.test(note);
      }).length,
-     matched=new Set([...(plan?.matchedKeys||[]),...(plan?.possibleKeys||[])]),
+     matched=new Set([...(plan?.matchedKeys||[]),...(plan?.possibleKeys||[]),
+      ...(plan?.restoredKeys||[])]),
      // Unresolved counts mean missing Notes, not already-noted Possible
      // charges that were merely rechecked for stronger evidence.
      unnoted=targets.filter(key=>!String(before.predictions?.transactionNotes?.[key]||'').trim()),
      pendingKeys=unnoted.filter(key=>byKey.get(key)?.pending===true),
-     pendingMatched=pendingKeys.filter(key=>matched.has(key)),
+     // A bank charge is resolved only if the result actually has a Note.
+     resolved=new Set(unnoted.filter(key=>
+      String(plan?.nextPredictions?.transactionNotes?.[key]||'').trim())),
+     pendingMatched=pendingKeys.filter(key=>resolved.has(key)),
      pendingSaved=pendingKeys.filter(key=>
       !String(before.predictions?.transactionNotes?.[key]||'').trim()&&
       !!String(plan?.nextPredictions?.transactionNotes?.[key]||'').trim()),
-     postedMatched=unnoted.filter(key=>byKey.get(key)?.pending!==true&&matched.has(key));
+     postedMatched=unnoted.filter(key=>byKey.get(key)?.pending!==true&&resolved.has(key));
+    // Private per-charge diagnostics are returned only to the authenticated
+    // Ledger owner and their local Chrome extension, never public logs/Plaid.
+    const dayGap=(left,right)=>Math.round((Date.parse(left+'T12:00:00Z')-
+      Date.parse(right+'T12:00:00Z'))/86400000);
+    const open=unnoted.filter(key=>!resolved.has(key));
+    const unmatchedDetails=open.map(key=>{
+     const tx=byKey.get(key),amountCents=Math.round(Number(tx.amount)*100);
+     const possible=payments.filter(row=>row.amountCents===amountCents&&
+      dayGap(tx.date,row.transactionDate)>=-2&&
+      dayGap(tx.date,row.transactionDate)<=10);
+     let reason='unverified';
+     if(!possible.length)reason='payment-not-read';
+     else if(possible.length>1)reason='multiple-payments';
+     else if(!possible[0].titles.length)reason=possible[0].detailStatus==='not-checked'?
+      'order-not-checked':'products-unreadable';
+     else if(Object.values(state.transactions||{}).some(other=>
+      other.id!==tx.id&&evidence.isAmazonBrowser(other)&&
+      Math.round(Number(other.amount)*100)===amountCents&&
+      dayGap(other.date,possible[0].transactionDate)>=-2&&
+      dayGap(other.date,possible[0].transactionDate)<=10))reason='competing-bank-charge';
+     return {date:tx.date,amountCents,pending:tx.pending===true,reason};
+    }).sort((a,b)=>b.date.localeCompare(a.date)||b.amountCents-a.amountCents).slice(0,40);
     const report={paymentRows:payments.length,eligibleBankCharges:unnoted.length,
      checkedBankCharges:targets.length,
      existingNonAmazonNotesProtected:protectedExistingNotes,
@@ -1943,6 +1969,8 @@ async function start(port=Number(env.PORT||8788)){
      pendingUnmatchedBankCharges:pendingKeys.length-pendingMatched.length,
      postedUnmatchedBankCharges:unnoted.length-pendingKeys.length-postedMatched.length,
      unmatchedBankCharges:unnoted.length-pendingMatched.length-postedMatched.length,
+     unmatchedDetails,notesRestored:plan?.report?.restoredNotes||0,
+     paymentsWithoutProducts:payments.filter(p=>!p.titles.length).length,
      possibleMatches:plan?.paymentPossible||0,confirmedMatches:plan?.paymentMatches||0,
      savedNotes:plan?.report?.notesReady||0,applied:plan?.ready||0,
      tinyFishAutomaticDisabled:true};

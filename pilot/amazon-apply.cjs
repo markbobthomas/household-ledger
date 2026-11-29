@@ -50,6 +50,22 @@ function prepare(result,before={},context={}){
   nextNotes[key]=proposal.note;
   addedNotes.add(proposal.transactionId);
  }
+ // Recover a cleared Note from intact, account-and-amount-verified structured
+ // Amazon evidence, but ONLY during an owner-invoked browser sync. This never
+ // changes an existing Note, and earlier uncertain evidence stays Possible.
+ const restoredIds=new Set();
+ if(context.restoreExistingEvidence===true){
+  for(const tx of Object.values(context.transactions||{})){
+   const key=keyFor(tx);
+   if(String(nextNotes[key]||'').trim())continue;
+   const record=before.amazonEvidence?.[tx.id];
+   if(!Evidence.valid(record,tx))continue;
+   const text=Evidence.note(record);
+   if(!/^(?:Amazon: |Possible Amazon(?:: | \())/.test(text)||
+      text.length>160)continue;
+   nextNotes[key]=text;addedNotes.add(tx.id);restoredIds.add(tx.id);
+  }
+ }
  for(const proposal of mayAutoCategorize?result.matches||[]:[]){
   if(proposal.notesOnly||['manual','manual-item','amazon-ai-reviewed-item','amazon-ai-reviewed'].includes(
      provenance[proposal.transactionId]?.source))continue;
@@ -122,7 +138,7 @@ function prepare(result,before={},context={}){
    verifiedBankCharges:result.verifiedBankCharges||0,
    possibleBankCharges:result.possibleBankCharges||0,
    unmatchedBankCharges:result.unmatchedBankCharges||0,
-   notesReady:addedNotes.size,
+   notesReady:addedNotes.size,restoredNotes:restoredIds.size,
    confidentCategories:[...revisedCategories].filter(id=>overrides[id]!=='Uncategorized').length,
    savedNoteCategories:noteCategories.size,
    savedNoteStats:noteAnalysis.stats,
@@ -148,7 +164,7 @@ function prepare(result,before={},context={}){
    })),
    applied:0
   };
- return {next,nextPredictions,hasNotes,categoryChanged:revisedCategories.size>0,
+ return {next,nextPredictions,hasNotes,restoredIds:[...restoredIds],categoryChanged:revisedCategories.size>0,
   ready:new Set([...changedIds,...evidenceChanged]).size,report};
 }
 module.exports={prepare};

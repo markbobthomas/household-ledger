@@ -75,7 +75,8 @@ function eligible(state,options={}){
   if(!options.retry&&scanned[keyFor(t)])return false;
   const saved=String(notes[keyFor(t)]||'').trim();
   const e=adjustments.amazonEvidence?.[t.id];
-  if(e?.match==='exact'&&Evidence.valid(e,t))return false;
+  if(e?.match==='exact'&&Evidence.valid(e,t)&&
+     !(options.restoreMissingEvidence===true&&!saved))return false;
   if(saved.startsWith('Amazon: '))return false;
   return true;
  }).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,200)
@@ -94,7 +95,7 @@ function upgradeablePossible(state,tx){
 function manualCandidates(state){
  const notes=state.ledgerAdjustments?.predictions?.transactionNotes||{},
   byKey=new Map(Object.values(state.transactions||{}).map(t=>[keyFor(t),t]));
- return eligible(state,{retry:true,includePending:true}).filter(t=>{
+ return eligible(state,{retry:true,includePending:true,restoreMissingEvidence:true}).filter(t=>{
   const tx=byKey.get(t.key);
   return tx&&(!String(notes[t.key]||'').trim()||upgradeablePossible(state,tx));
  });
@@ -435,19 +436,19 @@ function preparePayments(state,payments,categories,targets){
     suggestedCategory:null});
   }
  }
- const involved=Object.fromEntries([...matches,...suggestions]
-  .map(m=>[m.transactionId,scoped.find(t=>t.id===m.transactionId)])
-  .filter(([,tx])=>!!tx));
+ const involved=Object.fromEntries(scoped.map(tx=>[tx.id,tx]));
  const proposal=apply.prepare({
   matches,suggestions,bankCharges:scoped.length,
   importedItems:payments.length,orderGroups:new Set(payments.map(p=>p.orderId)).size
- },before,{transactions:involved,categories,automatic:false,replaceOther:false});
+ },before,{transactions:involved,categories,automatic:false,
+  replaceOther:false,restoreExistingEvidence:true});
  return {...proposal,
   matchedKeys:matches.map(m=>keyFor(involved[m.transactionId])),
   possibleKeys:suggestions.map(m=>keyFor(involved[m.transactionId])),
   noteOnlyMatches:matches.length,paymentMatches:matches.length,
   paymentPossible:suggestions.length,paymentRows:payments.length,
-  unpricedOrderCount:0};
+  unpricedOrderCount:0,
+  restoredKeys:(proposal.restoredIds||[]).map(id=>keyFor(involved[id])).filter(Boolean)};
 }
 function prepare(state,orders,categories,targets){
  if(Array.isArray(orders.payments))

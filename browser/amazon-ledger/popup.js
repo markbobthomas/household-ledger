@@ -46,6 +46,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
   detail='Payments read: '+Number(run.paymentsRead||0)+
    '\nOrders checked: '+Number(run.ordersChecked||0)+
    '\nNotes saved: '+Number(run.notes||0)+
+   '\nRecovered from earlier Amazon evidence: '+Number(run.restored||0)+
    '\nPossible matches: '+Number(run.possible||0)+
    (run.bankCandidates===undefined?'':
     '\nBank charges eligible for Notes: '+Number(run.bankCandidates||0)+
@@ -55,10 +56,30 @@ function showRunStatus(run,data,active=false,unavailable=false){
     '\nPending still unmatched: '+Number(run.pendingUnmatched||0)+
     '\nPosted still unmatched: '+Number(run.postedUnmatched||0)+
     '\nExisting personal Notes preserved: '+Number(run.protectedNotes||0))+
-   '\nPayment rows without readable products: '+Number(run.unreadable||0)+
+   '\nUnreadable linked order pages: '+Number(run.unreadable||0)+
+   '\nPayments beyond the 30-order scan limit: '+Number(run.notChecked||0)+
    (run.truncated?'\nOnly 30 linked orders checked; others may be unexamined.':'')+
    '\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
    'A completed scan with 0 Notes saved did not add Notes.';
+  const reasons={
+   'payment-not-read':'Amazon payment not read',
+   'multiple-payments':'More than one matching Amazon payment',
+   'order-not-checked':'Order beyond scan limit',
+   'products-unreadable':'Amazon order products unreadable',
+   'competing-bank-charge':'Multiple bank charges have this amount',
+   'unverified':'Match not verified'
+  };
+  if(Array.isArray(run.unmatchedDetails)&&run.unmatchedDetails.length){
+   detail+='\nUnmatched charges (date · amount · reason):'+
+    run.unmatchedDetails.slice(0,40).map(item=>{
+     const cents=Number(item.amountCents);
+     if(!Number.isSafeInteger(cents)||cents<1)return '';
+     const date=/^\d{4}-\d{2}-\d{2}$/.test(item.date||'')?item.date:'Date unknown';
+     return '\n'+date+' · $'+(cents/100).toFixed(2)+' · '+
+      (reasons[item.reason]||'Unknown reason')+
+      (item.pending?' (pending)':'');
+    }).join('');
+  }
  }else if(run?.status==='needs-action'){
   headline='Action needed'+when(run.finishedAt);
   detail=(run.stage||'Open Amazon Payments and tap Sync now again.')+
@@ -185,7 +206,8 @@ el('run-now').addEventListener('click',async()=>{
    Number(result.possible||0)+' possible matches; '+
    Number(result.pendingEligible||0)+' pending eligible, '+
    Number(result.pendingNotesSaved||0)+' pending Notes saved, '+
-   Number(result.unmatched||0)+' unmatched bank charges. '+
+   Number(result.unmatched||0)+' unmatched bank charges; '+
+   Number(result.restored||0)+' Notes recovered from earlier evidence. '+
    (result.unreadable?'Unreadable order links: '+result.unreadable+'. ':'')+
    (result.truncated?'More than 30 orders were found; only the first 30 were checked.':''));
  }catch(error){message(error.message)}
