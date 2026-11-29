@@ -30,20 +30,30 @@ function ledgerOrigin(value){
    u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)?u.origin:null;
  }catch{return null}
 }
-async function loaded(tabId){
- const tab=await chrome.tabs.get(tabId);
- if(tab.status==='complete')return tab;
+// Subscribe BEFORE checking tab.status: a fast browser page can finish
+// between get() and onUpdated registration, otherwise waiting 30 seconds.
+// Every completion, close and timeout removes the listener exactly once.
+async function loaded(tabId,timeoutMs=30000){
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>{
+  let finished=false,timer=null;
+  const finish=(error,tab)=>{
+   if(finished)return;
+   finished=true;
+   if(timer!==null)clearTimeout(timer);
    chrome.tabs.onUpdated.removeListener(listener);
-   reject(Error('An order or Ledger page did not finish loading.'));
-  },30000);
-  function listener(id,change,t){
-   if(id===tabId&&change.status==='complete'){
-    clearTimeout(timer);chrome.tabs.onUpdated.removeListener(listener);resolve(t);
-   }
+   if(error)reject(error);else resolve(tab);
+  };
+  function listener(id,change,tab){
+   if(id===tabId&&(change.status==='complete'||tab?.status==='complete'))
+    finish(null,tab);
   }
+  timer=setTimeout(()=>finish(Error('An order or Ledger page did not finish loading.')),
+   timeoutMs);
   chrome.tabs.onUpdated.addListener(listener);
+  Promise.resolve().then(()=>chrome.tabs.get(tabId)).then(tab=>{
+   if(!tab)finish(Error('Browser page closed before it finished loading.'));
+   else if(tab.status==='complete')finish(null,tab);
+  }).catch(()=>finish(Error('Browser page unavailable. Check that the tab is still open.')));
  });
 }
 async function scanTab(tabId){
@@ -160,7 +170,9 @@ async function readOrderTitles(orderId){
    url:'https://www.amazon.com/gp/your-account/order-details?orderID='+encodeURIComponent(orderId),
    active:false
   });
-  const ready=await loaded(tab.id);
+  // One slow order must not consume the whole scan budget; unreadable
+  // details remain incomplete evidence and never generate guessed Notes.
+  const ready=await loaded(tab.id,11000);
   if(!amazonPage(ready.url))return [];
   await chrome.scripting.executeScript({target:{tabId:tab.id},files:['payment-scraper.js']});
   const result=await chrome.scripting.executeScript({target:{tabId:tab.id},

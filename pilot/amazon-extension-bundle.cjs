@@ -46,7 +46,8 @@ const OPTIONS=Object.freeze({
    'Ledger Amazon Payments Sync - CHROME / EDGE ON MAC OR WINDOWS',
    '',
    'This is an unpacked Chrome extension, not an Amazon shopping-data ZIP.',
-   'Real signed-in Amazon extraction has not yet passed acceptance testing.',
+   'Signed-in desktop Chrome scanning has been verified by the Ledger owner.',
+   'Notes stay Possible when product identity is uncertain.',
    '',
    '1. Download this ZIP on your computer; extract the amazon-ledger folder.',
    '2. In Chrome open chrome://extensions (in Edge edge://extensions).',
@@ -59,13 +60,15 @@ const OPTIONS=Object.freeze({
    '7. Open Ledger > Amazon purchases, click Copy this Ledger address,',
    '   open the extension, paste it, and click Connect Ledger.',
    '8. Click Sync now ONCE in desktop Chrome/Edge; approve site access.',
-   '   The full payment scan uses temporary inactive browser tabs.',
+   '   Scans prefer the fullest open Amazon Payments tab, or open a',
+   '   temporary inactive tab when needed. Existing tabs are not closed.',
    '9. Check Last sync result and verify Possible Amazon Notes in Ledger',
    '   > Transactions > Activity. A completed run with 0 Notes saved added none.',
    '',
    'Only after a successful signed-in manual run, you may optionally enable',
    'desktop scheduled checks. They work only while that browser is running.',
-   'An update requires loading the new complete extension folder.'
+   'An unpacked extension update is optional while your version works:',
+   'replace the extracted folder and reload Chrome to receive reliability fixes.'
   ].join('\n')+'\n'
  }
 });
