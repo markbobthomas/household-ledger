@@ -11,6 +11,14 @@ const token='a'.repeat(64);
 module.exports=(async()=>{
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/ledger-icon.png'){
+   res.writeHead(200,{'Content-Type':'image/png'});
+   return res.end(fs.readFileSync(path.join(__dirname,'../ledger-icon.png')));
+  }
+  if(url.pathname==='/lite.webmanifest'){
+   res.writeHead(200,{'Content-Type':'application/manifest+json'});
+   return res.end(fs.readFileSync(path.join(__dirname,'../lite.webmanifest')));
+  }
   const json=(code,body)=>{res.writeHead(code,{'Content-Type':'application/json',
    'Cache-Control':'no-store','X-Ledger-Revision':'f'.repeat(64)});res.end(JSON.stringify(body))};
   if(url.pathname==='/categorize'){
@@ -123,6 +131,22 @@ module.exports=(async()=>{
    await page.goto(url);
    await page.getByRole('heading',{name:'Categorize',exact:true}).waitFor();
    assert.equal(await page.title(),'Ledger Lite · Categorize',name+': title uses product name');
+   assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'),
+    '/ledger-icon.png?v=pink-bank-1',name+': iOS Home Screen points to the pink bank');
+   assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),
+    'Ledger Lite',name+': Lite uses its own installed app title');
+   assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),
+    '/lite.webmanifest',name+': Lite has independent manifest');
+   await page.waitForFunction(()=>document.querySelector('.brand-icon')?.complete&&
+    document.querySelector('.brand-icon')?.naturalWidth===180);
+   assert.equal(await page.locator('.brand-icon').evaluate(img=>img.naturalWidth),180,
+    name+': header logo loads without Full Ledger sign-in');
+   const manifest=await (await page.request.get('/lite.webmanifest')).json();
+   assert.equal(manifest.id,'/categorize');
+   assert.equal(manifest.start_url,undefined,
+    name+': install defaults to the Lite shared URL');
+   assert.equal(new URL(page.url()).hash,'#'+token,
+    name+': sharing fragment remains in the installed page URL');
    assert.equal(await page.locator('.brand').innerText(),'Ledger Lite',name+': compact brand uses product name');
    assert.equal(await page.locator('header > *').count(),2,name+': top bar contains only brand and Full link');
    assert.equal(await page.locator('header #count,header #lite-share-link,.mode-switch').count(),0,name+': no count, sharing or segmented switch in top bar');
