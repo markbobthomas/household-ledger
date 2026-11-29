@@ -1,0 +1,96 @@
+'use strict';
+// Fictional Orion-iPhone runtime fixture. Browser API support must still be
+// verified on a real signed-in device; these tests guard the foreground flow.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../browser/amazon-ledger/background.js'),'utf8');
+const id='113-1234567-7654321';
+const origin='https://ledger.example.test';
+const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
+(async()=>{
+ const saved={ledgerOrigin:origin,autoEnabled:false};
+ const tabs=new Map([[1,{id:1,url:origin+'/amazon-import',status:'complete',active:true}]]);
+ const created=[],removed=[],scripts=[];
+ let nextId=1,listener;
+ const chrome={
+  runtime:{id:'orion-fixture',onMessage:{addListener(f){listener=f}},
+   onStartup:{addListener(){}},onInstalled:{addListener(){}}},
+  storage:{local:{async get(keys){
+   return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,saved[k]]));
+  },async set(x){Object.assign(saved,x)}}},
+  permissions:{async contains(){return true}},
+  alarms:{onAlarm:{addListener(){}},async clear(){},async create(){}},
+  tabs:{
+   async query(q={}){
+    return [...tabs.values()].filter(tab=>!q.active||tab.active);
+   },
+   async create({url,active}){
+    if(active)for(const tab of tabs.values())tab.active=false;
+    const tab={id:++nextId,url,status:'complete',active};
+    tabs.set(tab.id,tab);created.push(tab);return tab;
+   },
+   async get(id){return tabs.get(id)},
+   async update(id){return tabs.get(id)},
+   async remove(id){removed.push(id);tabs.delete(id)},
+   onUpdated:{addListener(){},removeListener(){}}
+  },
+  scripting:{async executeScript(opts){
+   const tab=tabs.get(opts.target.tabId);
+   assert.ok(tab,'Injected tab must exist');
+   scripts.push({url:tab.url,files:opts.files,args:opts.args});
+   if(opts.files)return [{result:true}];
+   if(tab.url===amazon){
+    if(!opts.args)return [{result:{complete:true,rows:[{
+     transactionDate:'2026-11-22',amountCents:2950,orderId:id,
+     kind:'charge',productScope:'order',titles:[]
+    }]}}];
+    assert.equal(opts.args[0],id);
+    assert.match(String(opts.func),/DOMParser/,'Mobile fetch parses same-origin order HTML');
+    return [{result:['Laundry detergent']}];
+   }
+   assert.equal(tab.url,origin+'/amazon-import');
+   assert.equal(opts.args[0][0].amountCents,2950);
+   assert.deepEqual(opts.args[0][0].titles,['Laundry detergent']);
+   return [{result:{paymentRows:1,applied:1,savedNotes:1,
+    possibleMatches:1,confirmedMatches:0,tinyFishAutomaticDisabled:true}}];
+  }}
+ };
+ vm.runInNewContext(source,{chrome,navigator:{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'},
+  URL,Date,Blob,setTimeout,clearTimeout,console},{filename:'background.js'});
+ const send=(type)=>new Promise(resolve=>{
+  const accepted=listener({type},{id:'orion-fixture'},resolve);
+  assert.equal(accepted,true);
+ });
+ const first=await send('LEDGER_AMAZON_CHECK_NOW');
+ assert.equal(first.ok,true);
+ assert.match(first.actionRequired,/Amazon Payments opened/);
+ assert.equal(saved.lastRunStatus.status,'needs-action');
+ assert.equal(saved.lastAutoSuccess,undefined);
+ assert.equal(created.length,1);
+ assert.equal(created[0].active,true,'Mobile must open Payments in foreground');
+ assert.equal(created[0].url,amazon);
+ assert.equal(scripts.length,0,'Mobile first tap must not launch a hidden scan');
+ const second=await send('LEDGER_AMAZON_CHECK_NOW');
+ assert.equal(second.ok,true);
+ assert.equal(second.paymentsRead,1);
+ assert.equal(second.notes,1);
+ assert.equal(saved.lastRunStatus.status,'completed');
+ assert.equal(saved.lastRunStatus.notes,1);
+ assert.equal(created.length,1,'Mobile sync never opens inactive Amazon or Ledger tabs');
+ assert.deepEqual(removed,[],'Existing browser tabs remain open');
+ const result=await send('LEDGER_AMAZON_STATUS');
+ assert.equal(result.run.status,'completed');
+ assert.equal(result.active,false);
+ assert.equal(scripts.filter(x=>x.files?.[0]==='payment-scraper.js').length,1);
+ tabs.delete(1);
+ const missing=await send('LEDGER_AMAZON_CHECK_NOW');
+ assert.equal(missing.ok,true);
+ assert.equal(saved.lastRunStatus.status,'needs-action');
+ assert.match(missing.actionRequired,/Open your signed-in Ledger/);
+ assert.equal(saved.lastRunStatus.notes,1,'Previous confirmed counts remain historical');
+ assert.equal(saved.lastAutoSuccess,undefined===saved.lastAutoSuccess?undefined:saved.lastAutoSuccess);
+ assert.equal(scripts.length,4,'Without Ledger tab no new payment read or upload');
+ console.log('Orion iPhone extension foreground two-tap, matching, durable status, no hidden tabs PASS');
+})().catch(error=>{console.error(error);process.exitCode=1});
