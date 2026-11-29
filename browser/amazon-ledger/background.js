@@ -277,6 +277,16 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     throw Error('Sign in to your private Ledger in this browser, then retry.');
   }
   withinTime();
+  if(mobile){
+   // iOS may also suspend an existing background Ledger tab. Bring it to
+   // the foreground before its authenticated import script is injected.
+   await reportStage('Opening Ledger in front to save matched Notes…');
+   await bounded(chrome.tabs.update(ledgerTab.id,{active:true}),7000,
+    'Orion could not bring Ledger to the foreground. No Notes were confirmed.');
+   await bounded(loaded(ledgerTab.id),16000,
+    'Orion did not finish opening Ledger. No Notes were confirmed.');
+  }
+  await reportStage('Saving matched Notes to Ledger…');
   const saved=await importPayments(ledgerTab.id,payments);
   return {paymentsRead:scan.rows.length,ordersChecked:ids.length,
    productsFound:payments.length,unreadable:scan.rows.length-payments.length,
