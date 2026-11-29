@@ -296,21 +296,24 @@ module.exports=(async()=>{
     assert.equal(await page.locator('#amazon-manual-address-label').isVisible(),true);
     assert.match(await page.locator('#amazon-extension-message').innerText(),
      /Long-press the Ledger address below and choose Copy/);
-    assert.equal(await page.locator('#amazon-desktop-setup').getAttribute('open'),null,
-     'Desktop setup stays available but collapsed');
+    assert.equal(await page.locator('#chrome-setup').getAttribute('open'),null,
+     'Chrome guide is available but collapsed');
+    await page.locator('#orion-setup > summary').click();
     assert.equal(await page.locator('#orion-install-help').getAttribute('open'),null,
-     'Troubleshooting is available but collapsed');
+     'Orion troubleshooting is available but collapsed');
     await page.locator('#orion-install-help > summary').click();
-    assert.match(await page.locator('#orion-install-help').innerText(),/Compress/);
-    assert.match(await page.locator('#orion-install-help').innerText(),/On My iPhone/);
-    assert.match(await page.locator('#orion-install-help').innerText(),/still absent|still rejects|still does not appear|still does not show/i);
-    assert.match(await page.locator('#orion-install-help').innerText(),/did not confirm the installation/);
+    const troubleshooting=await page.locator('#orion-install-help').innerText();
+    assert.match(troubleshooting,/extension-only Orion ZIP/);
+    assert.match(troubleshooting,/On My iPhone/);
+    assert.match(troubleshooting,/remains missing/);
+    assert.match(troubleshooting,/installation is unconfirmed/);
     await page.locator('#orion-install-help > summary').click();
-    await page.locator('#amazon-desktop-setup > summary').click();
-    assert.match(await page.locator('#amazon-desktop-setup').innerText(),/Load unpacked/);
-    await page.locator('#amazon-desktop-setup > summary').click();
+    await page.locator('#orion-setup > summary').click();
+    await page.locator('#chrome-setup > summary').click();
+    assert.match(await page.locator('#chrome-setup').innerText(),/Load unpacked/);
+    await page.locator('#chrome-setup > summary').click();
     assert.match(await page.locator('#browser-sync-setup').innerText(),
-     /Do not enable automatic six-hour checks on the phone/);
+     /don't use scheduled checks there/);
     assert.equal(await page.locator('#amazon-cloud').isVisible(),false,
      'Paid legacy agent is collapsed by default');
     await page.locator('#amazon-cloud-legacy > summary').click();
