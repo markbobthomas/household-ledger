@@ -86,6 +86,13 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
  <p class="muted" id="amazon-extension-message" role="status" aria-live="polite"></p>
  <label for="amazon-manual-address" id="amazon-manual-address-label" hidden><strong>Ledger address — long-press to copy manually</strong></label>
  <input type="text" id="amazon-manual-address" aria-label="Ledger website address for manual copying" autocomplete="off" autocapitalize="off" spellcheck="false" readonly hidden>
+ <details id="amazon-sync-verification">
+  <summary><strong>How do I know Amazon Notes are updating?</strong></summary>
+  <p>Open the <strong>Ledger Amazon Payments Sync</strong> extension in Orion and tap <strong>Sync now</strong>. When the run finishes, read the <strong>Payments read</strong> and <strong>Notes saved</strong> numbers. Under the extension's status, <strong>Last check</strong> and <strong>Last result</strong> summarize the latest completed attempt.</p>
+  <p><strong>Payments read</strong> means Amazon data was scanned, not that Ledger changed. <strong>Notes saved: 0</strong> means no new product Notes were saved, even if payments were read. A positive <strong>Notes saved</strong> count means Ledger reported saving Notes. An error means the run was not confirmed.</p>
+  <p><strong>Verify in Ledger:</strong> Open <strong>Transactions → Activity</strong>, find a recent posted Amazon charge, open it and inspect the <strong>Note</strong> field for product names beginning with <strong>Possible Amazon:</strong>. This means a tentative product identity, not proof of the exact shipped items.</p>
+  <p>You can also expand <strong>Details and other import options → Saved Amazon matching quality</strong> below to see the overall saved matching state; those totals are <em>cumulative</em>, not the number of Notes saved in the most recent sync. On Orion for iPhone, use <strong>Sync now</strong> manually; six-hour background checks are not verified.</p>
+ </details>
  <p><strong>iPhone limitation:</strong> Orion's Chrome extension support is still experimental. This extension was developed for desktop Chrome; installation does <strong>not</strong> guarantee its background worker, tabs or scripting functions work on iOS. <strong>Do not enable automatic six-hour checks on the phone.</strong> If an error appears, stop and report the message rather than repeatedly retrying.</p>
  <details id="orion-install-help">
   <summary><strong>Installed the file but Ledger doesn't appear in Orion?</strong></summary>
