@@ -32,7 +32,10 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
     tabs.set(tab.id,tab);created.push(tab);return tab;
    },
    async get(id){return tabs.get(id)},
-   async update(id){return tabs.get(id)},
+   async update(id,updates){
+    if(updates?.active)for(const tab of tabs.values())tab.active=false;
+    Object.assign(tabs.get(id),updates);return tabs.get(id);
+   },
    async remove(id){removed.push(id);tabs.delete(id)},
    onUpdated:{addListener(){},removeListener(){}}
   },
@@ -80,6 +83,7 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
  assert.equal(saved.lastRunStatus.notes,1);
  assert.equal(created.length,1,'Mobile sync never opens inactive Amazon or Ledger tabs');
  assert.deepEqual(removed,[],'Existing browser tabs remain open');
+ assert.equal(tabs.get(1).active,true,'Signed-in Ledger is brought to the foreground to save');
  const result=await send('LEDGER_AMAZON_STATUS');
  assert.equal(result.run.status,'completed');
  assert.equal(result.active,false);
