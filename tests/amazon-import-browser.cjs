@@ -194,7 +194,7 @@ module.exports=(async()=>{
     assert.equal(await page.locator('#browser-sync-setup').count(),1,
      'One browser-extension setup section, with independently expandable guides');
     assert.equal(await page.locator('#browser-sync-setup h2').first().innerText(),
-     'Install Amazon payment sync on desktop');
+     'Install Amazon payment sync');
     for(const name of ['orion','chrome']){
      assert.equal(await page.locator('#'+name+'-setup').getAttribute('open'),null,
       'Browser setup must begin collapsed: '+name);

@@ -107,8 +107,6 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  await desktop.el('run-now').listeners.click();
  assert.equal(desktop.sent.find(x=>x.type==='LEDGER_AMAZON_CHECK_NOW')?.mode,'desktop');
  await spoofed.el('run-now').listeners.click();
- assert.equal(spoofed.sent.some(x=>x.type==='LEDGER_AMAZON_CHECK_NOW'),false,
-  'Mobile browser must not run an unsupported scan');
- assert.match(spoofed.el('message').textContent,/desktop Chrome or Edge/);
+ assert.equal(spoofed.sent.find(x=>x.type==='LEDGER_AMAZON_CHECK_NOW')?.mode,'foreground');
  console.log('Amazon extension popup: completed, failed, interrupted, in-progress, blocked worker and Orion iPhone automatic-off PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});

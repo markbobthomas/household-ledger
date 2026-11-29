@@ -38,8 +38,6 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-11-29 — Desktop-only Amazon scan scope:** Owner directed focus exclusively to desktop Chrome/Edge for now. Version 0.3.4 manual Sync now always selects desktop one-click scan; mobile scanning is blocked in popup, with old iPhone steps retained only as paused reference. Continue validating real Amazon signed-in payment parsing. Installed unpacked extension still requires owner reload/reinstall.
-
 **2026-11-29 — Desktop Chrome v0.3.4 routing fix:** Owner clarified prior `Amazon Payments opened` status came from desktop Chrome, not Orion. Popup incorrectly sent all manual clicks into phone foreground mode. v0.3.4 routes desktop to the existing full one-click payment/order/Notes workflow with auto OFF, preserves Orion foreground behavior, and updates ZIP steps/tests. User must reload/reinstall Chrome's unpacked extension; real Amazon account acceptance remains unverified.
 
 **2026-11-29 — Orion first-tap field observation:** Extension reported `Action needed` immediately after opening Amazon Payments; scan explicitly did not start and no Notes were changed. Source and fictional foreground test confirm this is intentional two-tap behavior when the visible tab is not yet Payments; it is **not** a scan failure or successful sync. Next: owner loads the Transactions list, reopens extension from that tab, taps Sync now, and reports the resulting stage/counts. Real account acceptance remains unverified. No code change.
@@ -105,10 +103,6 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
-
-### 2026-11-29 — Narrow Amazon browser sync to desktop
-
-Owner will run scans in desktop Chrome/Edge only. No further Orion iPhone integration for now. Popup blocks mobile manual scan and always chooses desktop full payment/order/Notes route on computer. UI/docs prioritize desktop; older Orion notes archived or marked paused.
 
 ### 2026-11-29 — Chrome manual sync routing correction
 
