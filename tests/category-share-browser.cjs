@@ -86,7 +86,7 @@ module.exports=(async()=>{
       ...(server.pendingBudgetCategory==='Groceries'?[{
        id:'fixture-pending',lineIndex:null,category:'Groceries',
        editableNote:server.pendingBudgetNote,date:'2026-11-23',
-       merchant:'Fictional pending purchase',source:'pending',cents:1025}]:[]),
+       merchant:'Amazon',source:'pending',cents:1025}]:[]),
       {date:'2026-11-23',merchant:'Fictional planned charge',source:'expected',cents:1200}]},
      {name:'Dining',spentCents:server.budgetCategory==='Dining'?3025:0,
       pendingCents:0,expectedCents:0,usedCents:server.budgetCategory==='Dining'?3025:0,
@@ -98,11 +98,11 @@ module.exports=(async()=>{
       targetCents:2500,items:server.pendingBudgetCategory==='Shopping'?[{
        id:'fixture-pending',lineIndex:null,category:'Shopping',
        editableNote:server.pendingBudgetNote,date:'2026-11-23',
-       merchant:'Fictional pending purchase',source:'pending',cents:1025}]:[]}]});
+       merchant:'Amazon',source:'pending',cents:1025}]:[]}]});
   json(404,{error:'Not found'});
  });
  server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.pendingBudgetCategory='Groceries';
- server.pendingBudgetNote='Possible Amazon: Pending purchase note';server.addSecond=false;server.writeCount=0;
+ server.pendingBudgetNote='Possible Amazon: Pending purchase note with an unusually long item description that should truncate while Amazon remains legible';server.addSecond=false;server.writeCount=0;
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const url='http://127.0.0.1:'+server.address().port+'/categorize#'+token;
  let desktop,iphone;
@@ -112,7 +112,7 @@ module.exports=(async()=>{
    ['iPhone WebKit',webkit,{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]])
   {
    server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.pendingBudgetCategory='Groceries';
-   server.pendingBudgetNote='Possible Amazon: Pending purchase note';server.addSecond=true;server.writeCount=0;
+   server.pendingBudgetNote='Possible Amazon: Pending purchase note with an unusually long item description that should truncate while Amazon remains legible';server.addSecond=true;server.writeCount=0;
    const browser=await driver.launch({headless:true});
    if(name.startsWith('Desktop'))desktop=browser;else iphone=browser;
    const context=await browser.newContext(options),page=await context.newPage();
@@ -236,7 +236,7 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.budget-edit-button').count(),0,
     name+': separate Edit buttons are removed from the budget list');
    const postedRow=page.locator('.budget-entry').filter({hasText:'Fictional purchase'});
-   const pendingRow=page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'});
+   const pendingRow=page.locator('.budget-entry').filter({hasText:'Amazon'});
    const expectedRow=page.locator('.budget-entry').filter({hasText:'Fictional planned charge'});
    const postedTrigger=postedRow.locator('.budget-entry-main');
    const postedHeading=postedRow.locator('.budget-entry-heading');
@@ -249,10 +249,25 @@ module.exports=(async()=>{
     const note=el.querySelector('.budget-entry-note').getBoundingClientRect();
     return Math.abs(merchant.top-note.top)<10&&note.width>20;
    }),true,name+': note preview is inline and visible on a narrow phone');
+   // A long Amazon Note must not squeeze the actual merchant into "A…".
+   // Check geometry, not just the underlying DOM text, on mobile and desktop.
+   assert.equal(await pendingRow.locator('.budget-entry-name').textContent(),'Amazon',
+    name+': correct bank-provided merchant name remains Amazon');
+   const amazonLayout=await pendingRow.locator('.budget-entry-heading').evaluate(el=>{
+    const merchant=el.querySelector('.budget-entry-name');
+    const note=el.querySelector('.budget-entry-note');
+    const m=merchant.getBoundingClientRect(), n=note.getBoundingClientRect();
+    return {merchantWidth:m.width,merchantScroll:merchant.scrollWidth,
+     noteWidth:n.width,sameLine:Math.abs(m.top-n.top)<10};
+   });
+   assert.ok(amazonLayout.merchantScroll<=amazonLayout.merchantWidth+1,
+    name+': Amazon is fully rendered, not clipped to A…');
+   assert.ok(amazonLayout.noteWidth>15&&amazonLayout.sameLine,
+    name+': note is visible next to the full Amazon merchant on a phone');
    assert.equal(await pendingRow.locator('.budget-entry-note').textContent(),
-    '· Pending purchase note',name+': pending preview removes only the redundant Amazon label');
+    '· Pending purchase note with an unusually long item description that should truncate while Amazon remains legible',name+': pending preview removes only the redundant Amazon label');
    assert.equal(await pendingRow.locator('.budget-entry-note').getAttribute('title'),
-    'Pending purchase note',name+': tooltip also omits the redundant label');
+    'Pending purchase note with an unusually long item description that should truncate while Amazon remains legible',name+': tooltip also omits the redundant label');
    assert.equal(await expectedRow.locator('.budget-entry-note').count(),0,
     name+': expected forecast without personal Note has no placeholder');
    assert.equal(await postedTrigger.evaluate(el=>el.tagName),'BUTTON',
@@ -314,13 +329,13 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.budget-item.over .budget-breakdown').evaluate(el=>el.open),
     true,name+': newly selected category stays expanded after saving');
    assert.match(await page.locator('.budget-item.over .budget-entries').textContent(),/Fictional purchase/);
-   await page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'})
+   await page.locator('.budget-entry').filter({hasText:'Amazon'})
     .locator('.budget-entry-date').click();
    assert.equal(await page.locator('.budget-edit-form').count(),1,
     name+': tapping pending row opens exactly one editor');
    assert.equal(await page.locator('.budget-edit-form select').inputValue(),'Groceries',
     name+': pending edit opens its existing category');
-   assert.equal(await page.locator('.budget-edit-form textarea').inputValue(),'Pending purchase note',
+   assert.equal(await page.locator('.budget-edit-form textarea').inputValue(),'Pending purchase note with an unusually long item description that should truncate while Amazon remains legible',
     name+': pending note remains editable');
    await page.locator('.budget-edit-form select').selectOption('Shopping');
    await page.locator('.budget-edit-form textarea').fill('Corrected pending note');
@@ -334,7 +349,7 @@ module.exports=(async()=>{
     name+': pending edit also refreshes the preview');
    assert.equal(await page.locator('.budget-item').filter({hasText:'Shopping'}).locator('.budget-breakdown').evaluate(el=>el.open),true,
     name+': edited pending purchase is visible in its new category');
-   assert.equal(await page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'})
+   assert.equal(await page.locator('.budget-entry').filter({hasText:'Amazon'})
     .locator('.budget-entry-main[aria-expanded="false"]').count(),1,
     name+': the saved pending row returns to the collapsed state');
    assert.equal(await page.locator('.budget-item.over .budget-boom').count(),1,
