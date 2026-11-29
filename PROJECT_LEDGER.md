@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Owner direction: desktop Amazon scans only:** All active Amazon extension scans will be performed in desktop Chrome/Edge. Pause iPhone/Orion integration work for now; existing code and older setup documentation may remain in the repository, but they are not the active validation target. Next step: install/reload Chrome v0.3.4 and verify a signed-in payment scan and saved Notes; current code/CI/Render success does not establish that live Amazon acceptance.
+
 **2026-11-29 — Chrome v0.3.4 RELEASE VERIFIED:** [PR #882](https://github.com/markbobthomas/household-ledger/pull/882) merged at `7da6dc3f70ab7352cac6f2eb07442a9b6b301b55`. Core banking/forecast CI [#46293090098](https://github.com/markbobthomas/household-ledger/actions/runs/46293090098) and desktop Chromium/iPhone WebKit CI [#46293090072](https://github.com/markbobthomas/household-ledger/actions/runs/46293090072) passed on exact head `cd0b4729cb2627568daa11219f1ae1885840bdeb`. Render deployment `dep-dc66jjutlv9c73a2irc0` reports **live** for exact merged SHA at `2026-11-29T18:07:45Z`. No banking data/Plaid/forecast mutation. Owner must replace/reload unpacked Chrome extension, verify popup v0.3.4 and try Sync now. Live signed-in Amazon parsing/Notes remain unverified.
 
 **2026-11-29 — Desktop Chrome v0.3.4 routing fix:** Owner clarified prior `Amazon Payments opened` status came from desktop Chrome, not Orion. Popup incorrectly sent all manual clicks into phone foreground mode. v0.3.4 routes desktop to the existing full one-click payment/order/Notes workflow with auto OFF, preserves Orion foreground behavior, and updates ZIP steps/tests. User must reload/reinstall Chrome's unpacked extension; real Amazon account acceptance remains unverified.
@@ -105,6 +107,10 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Desktop-only workflow preference
+
+Owner directs future Amazon browser scanning and reliability work to desktop Chrome/Edge only; do not pursue mobile Orion integration for now. No code changes to an existing historical Orion implementation are required for this preference. Desktop v0.3.4 release and current unverified live Amazon acceptance are documented above.
 
 ### 2026-11-29 — Chrome one-click fix merged, safety checked, Render live
 
