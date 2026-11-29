@@ -3566,10 +3566,9 @@ a:hover{color:#166e61}
  color:#253d37!important;
 }
 .topbar h1::before{
- content:"";width:31px;height:31px;flex:none;border-radius:11px;
- background:radial-gradient(circle at 72% 27%,#d8f2e8 0 18%,transparent 20%),
-  linear-gradient(145deg,#62b6a0,#28796a);
- box-shadow:0 3px 10px #2b816d22,inset 0 1px #ffffff80;
+ content:"";width:31px;height:31px;flex:none;border-radius:9px;
+ background:#f42584 url("/ledger-icon.png?v=pink-bank-1") center/cover no-repeat;
+ box-shadow:0 3px 10px #d829802b;
 }
 .topbar .top-actions{justify-content:flex-end}
 .topbar .planner-menu>summary{

@@ -992,7 +992,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Private sign-in page is temporarily unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(loginPage);
   }
   if(req.method==='POST'&&requestPath==='/auth/login'){
@@ -1032,7 +1032,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Categorization screen unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   // Full Ledger's signed-in owner can switch to Lite without creating or
@@ -1132,7 +1132,24 @@ async function start(port=Number(env.PORT||8788)){
      'Could not confirm the complete edit. Refresh Budget to check the saved values. Bank transactions were not changed.'})}
    finally{release()}
   }
-  const expected=Buffer.from('pilot:'+env.PILOT_PASSWORD).toString('base64');
+  // Shared Lite and signed-out Home Screen icons need harmless public assets;
+   // no household data, account controls, or private API permissions exposed.
+   const publicBrandTypes={
+    '/ledger-icon.png':'image/png',
+    '/ledger-icon-192.png':'image/png',
+    '/ledger-icon-512.png':'image/png',
+    '/lite.webmanifest':'application/manifest+json'
+   };
+   if(req.method==='GET'&&Object.hasOwn(publicBrandTypes,requestPath)){
+    let bytes;
+    try{bytes=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)))}
+    catch(error){return respond(error.code==='ENOENT'?404:503,{error:'App icon unavailable'})}
+    res.writeHead(200,{'Content-Type':publicBrandTypes[requestPath],
+     'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff',
+     'Referrer-Policy':'no-referrer'});
+    return res.end(bytes);
+   }
+   const expected=Buffer.from('pilot:'+env.PILOT_PASSWORD).toString('base64');
   const supplied=String(req.headers.authorization||'').replace(/^Basic /,'');
   const basic=supplied.length===expected.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
   // Compatibility with previously cached browser HTTP Basic credentials and
@@ -1158,7 +1175,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Categorization sharing unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   if(req.method==='GET'&&requestPath==='/ai-review'){
@@ -1166,7 +1183,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'AI review unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   // Download only the seven allowlisted extension source files and a
