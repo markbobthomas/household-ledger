@@ -400,7 +400,37 @@ function reconcile(state){
    if(t.type==='income')t.earnedIncomeAmount=round(Number(t.amount)||0);
   }
  }
- const issues=output.filter(t=>['ambiguous','unmatched','needs-review'].includes(t.reconciliationStatus)).map(t=>({
+ // Derived visual flags: match refunds to source purchases only with unique
+  // same-account merchant evidence. Never edit bank rows or spending totals.
+  const originalPurchases=output.filter(t=>t.type==='expense'&&!t.pending&&iso(t.date)&&Number(t.amount)>0);
+  const assignedCents=new Map();
+  const postedCredits=output.filter(t=>t.type==='refund'&&!t.pending&&iso(t.date)&&Number(t.amount)>0)
+   .sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
+  for(const credit of postedCredits){
+   const cents=Math.round(Number(credit.amount)*100),merchant=cleanedRefundMerchant(credit.merchant);
+   if(!merchant||!Number.isSafeInteger(cents)||cents<=0)continue;
+   const similar=originalPurchases.filter(t=>t.accountId===credit.accountId&&
+    cleanedRefundMerchant(t.merchant)===merchant&&t.date<=credit.date&&days(t.date,credit.date)<=120);
+   const eligible=similar.filter(t=>Math.round(Number(t.amount)*100)-
+    (assignedCents.get(String(t.id))||0)>=cents);
+   const exact=eligible.filter(t=>days(t.date,credit.date)<=35&&
+    Math.abs(Math.round(Number(t.amount)*100)-cents)<=1);
+   // Never infer a source solely because one of several purchases has funds
+   // remaining. Repeated merchants need an independent unique amount match.
+   const source=exact.length===1?exact[0]:
+    similar.length===1&&eligible.length===1?eligible[0]:null;
+   if(!source)continue;
+   const sourceId=String(source.id),total=(assignedCents.get(sourceId)||0)+cents;
+   assignedCents.set(sourceId,total);
+   source.refundedAmountCents=total;
+   source.refundStatus=total>=Math.round(Number(source.amount)*100)?
+    'refunded':'partially-refunded';
+   credit.refundOfTransactionId=sourceId;
+  }
+  // All confirmed refund credits are distinguishable, even without a certain
+  // source purchase. Pending credits never mark a purchase as paid back.
+  for(const t of output)if(t.type==='refund')t.refundStatus='refund-credit';
+  const issues=output.filter(t=>['ambiguous','unmatched','needs-review'].includes(t.reconciliationStatus)).map(t=>({
   id:t.id,accountId:t.accountId,date:t.date,merchant:t.merchant,amount:t.amount,
   status:t.reconciliationStatus,kind:t.accountingKind,
   reason:t.reconciliationStatus==='ambiguous'?'Several plausible transfer counterparts: confirm manually':

@@ -24,6 +24,9 @@ function snapshot(state){
    require('./category-ai-automation.cjs').confirmed(adjustments,id))});
  const candidates=model.categoryReviewQueue(ledger);
  const source=new Map(rows.map(t=>[String(t.id),t]));
+  const refundById=new Map(model.records(ledger).map(t=>[String(t.id),t]));
+  const refundInfo=id=>({refundStatus:refundById.get(String(id))?.refundStatus||null,
+   refundedAmountCents:refundById.get(String(id))?.refundedAmountCents||0});
  const notes=adjustments.predictions?.transactionNotes||{};
  const evidence=require('./amazon-evidence.cjs');
  // Only annotations for the decision currently shared. Owner notes and
@@ -71,7 +74,7 @@ function snapshot(state){
   !ownerChosenOther.has(String(t.id)))
   .map(t=>{
    const original=source.get(t.id);
-   return withNotes({kind:'transaction',id:t.id,merchant:t.merchant.slice(0,140),
+   return withNotes({kind:'transaction',id:t.id,...refundInfo(t.id),merchant:t.merchant.slice(0,140),
     amount:t.amount,date:t.date,reason:t.reason,category:t.category,
     suggested:adjustments.categoryAiChecks?.[keyFor(state.transactions[original.id])]?.category||t.suggested||null},chargeNotes(original.id),
     notes[keyFor(state.transactions[original.id])]||'');
@@ -89,7 +92,7 @@ function snapshot(state){
   // Keep the original posted bank amount as one transaction.
   if(Number.isSafeInteger(item.lineIndex)){
    const id='amazon-item:'+JSON.stringify([item.id,item.lineIndex]);
-   transactions.push(withNotes({kind:'amazon-item',id,
+   transactions.push(withNotes({kind:'amazon-item',id,...refundInfo(item.id),
     merchant:item.note.startsWith('Amazon: ')?item.note.slice(8):item.merchant,
     amount:item.amountCents/100,date:item.date,
     reason:'Review one Amazon product',category:item.currentCategory,
@@ -101,7 +104,7 @@ function snapshot(state){
   if(known.has(item.id)||item.currentCategory!=='Other'||
      !item.suggestedCategory)continue;
   known.add(item.id);
-  transactions.push(withNotes({kind:'transaction',id:item.id,merchant:item.merchant,
+  transactions.push(withNotes({kind:'transaction',id:item.id,...refundInfo(item.id),merchant:item.merchant,
    amount:item.amountCents/100,date:item.date,
    reason:'Review Amazon product category',category:'Other',
    suggested:item.suggestedCategory},

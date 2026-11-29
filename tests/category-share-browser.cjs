@@ -35,6 +35,7 @@ module.exports=(async()=>{
    return json(200,{revision:'f'.repeat(64),categories:['Groceries','Dining','Shopping'],
     items:[...(server.pending?[{kind:'transaction',id:'fixture-1',
      merchant:'Fictional purchase',date:'2026-11-17',amount:42.25,
+     refundStatus:'partially-refunded',refundedAmountCents:1225,
      category:'Other',reason:'Missing category',
      note:server.note,editableNote:server.note,notes:[
       {label:'Saved note',text:server.note},
@@ -82,7 +83,8 @@ module.exports=(async()=>{
       (server.pendingBudgetCategory==='Groceries'?1025:0)+1200,targetCents:10000,
      items:[...(server.budgetCategory==='Groceries'?[{
       id:'fixture-1',lineIndex:null,category:'Groceries',editableNote:server.budgetNote,
-      date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025}]:[]),
+      date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025,
+       refundStatus:'partially-refunded',refundedAmountCents:1225}]:[]),
       ...(server.pendingBudgetCategory==='Groceries'?[{
        id:'fixture-pending',lineIndex:null,category:'Groceries',
        editableNote:server.pendingBudgetNote,date:'2026-11-23',
@@ -92,7 +94,8 @@ module.exports=(async()=>{
       pendingCents:0,expectedCents:0,usedCents:server.budgetCategory==='Dining'?3025:0,
       targetCents:2000,items:server.budgetCategory==='Dining'?[{
        id:'fixture-1',lineIndex:null,category:'Dining',editableNote:server.budgetNote,
-       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025}]:[]},
+       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025,
+        refundStatus:'partially-refunded',refundedAmountCents:1225}]:[]},
      {name:'Shopping',spentCents:0,pendingCents:server.pendingBudgetCategory==='Shopping'?1025:0,
       expectedCents:0,usedCents:server.pendingBudgetCategory==='Shopping'?1025:0,
       targetCents:2500,items:server.pendingBudgetCategory==='Shopping'?[{
@@ -128,6 +131,8 @@ module.exports=(async()=>{
    assert.equal(await page.getByText('Tap the category that fits best.').count(),0,name+': redundant review introduction removed');
    assert.equal(await page.locator('#lite-share-footer').isVisible(),false,name+': recipient has no owner sharing control');
    assert.equal(await page.getByText('Fictional purchase').count(),1);
+    assert.match(await page.locator('#meta .refund-badge').innerText(),/Partially refunded.*12\.25/,
+     name+': categorization shows partial refunds');
    const skipPosition=()=>page.locator('#skip').evaluate(el=>{
     const rect=el.getBoundingClientRect();
     return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,
@@ -238,7 +243,9 @@ module.exports=(async()=>{
    const postedRow=page.locator('.budget-entry').filter({hasText:'Fictional purchase'});
    const pendingRow=page.locator('.budget-entry').filter({hasText:'Amazon'});
    const expectedRow=page.locator('.budget-entry').filter({hasText:'Fictional planned charge'});
-   const postedTrigger=postedRow.locator('.budget-entry-main');
+   assert.match(await postedRow.locator('.refund-badge').innerText(),/Partially refunded.*12\.25/,
+     name+': shared Budget shows partial refunds');
+    const postedTrigger=postedRow.locator('.budget-entry-main');
    const postedHeading=postedRow.locator('.budget-entry-heading');
    assert.equal(await postedHeading.locator('.budget-entry-name').textContent(),
     'Fictional purchase',name+': merchant remains primary on the first line');
