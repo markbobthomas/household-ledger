@@ -41,19 +41,23 @@ function showRunStatus(run,data,active=false,unavailable=false){
  if(run?.status==='completed'){
   headline='Completed'+when(run.finishedAt||data.lastAutoSuccess);
   detail='Payments read: '+Number(run.paymentsRead||0)+
-   '\\nOrders checked: '+Number(run.ordersChecked||0)+
-   '\\nNotes saved: '+Number(run.notes||0)+
-   '\\nPossible matches: '+Number(run.possible||0)+
-   '\\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
+   '\nOrders checked: '+Number(run.ordersChecked||0)+
+   '\nNotes saved: '+Number(run.notes||0)+
+   '\nPossible matches: '+Number(run.possible||0)+
+   '\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
    'A completed scan with 0 Notes saved did not add Notes.';
+ }else if(run?.status==='needs-action'){
+  headline='Action needed'+when(run.finishedAt);
+  detail=(run.stage||'Open Amazon Payments and tap Sync now again.')+
+   '\nNo Notes have been changed by this attempt.';
  }else if(run?.status==='failed'){
   headline='Failed'+when(run.finishedAt);
   detail=(run.stage||'No completion confirmed')+
-   '\\nNo new Notes were confirmed by this run.';
+   '\nNo new Notes were confirmed by this run.';
  }else if(run?.status==='interrupted'||run?.status==='unconfirmed'){
   headline='Interrupted / not confirmed'+when(run.startedAt);
   detail=(run.stage||'No completed result was recorded.')+
-   '\\nDo not assume Notes were saved. On iPhone a suspended extension worker can stop a scan.';
+   '\nDo not assume Notes were saved. On iPhone a suspended extension worker can stop a scan.';
  }else if(run?.status==='running'){
   const overdue=!active&&run.startedAt&&
    Date.now()-Date.parse(run.startedAt)>9*60*1000;
@@ -65,7 +69,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
    '\nNo saved-Notes result yet. Reopen the extension to see updated progress.');
  }
  if(unavailable&&run?.status==='running')
-  detail+='\\nOrion did not answer the live status check; completion is unverified.';
+  detail+='\nOrion did not answer the live status check; completion is unverified.';
  el('run-status').textContent=headline;
  el('run-details').textContent=detail;
  el('run-now').disabled=!!active;
@@ -87,7 +91,7 @@ async function refresh(){
   'iPhone: background sync is unavailable. Use Sync now.'):
   (data.autoEnabled?'Automatic desktop sync is on (about every six hours while Chrome/Edge runs).':
    'Automatic sync is off.');
- if(data.lastAutoAttempt)text+='\\nLast check started: '+dateText(data.lastAutoAttempt);
+ if(data.lastAutoAttempt)text+='\nLast check started: '+dateText(data.lastAutoAttempt);
  el('auto-details').textContent=text;
  showRunStatus(data.lastRunStatus,data);
  // Display locally persisted status first: Orion may suspend or drop messages.
@@ -100,7 +104,7 @@ async function refresh(){
  }catch(error){
   showRunStatus(data.lastRunStatus,data,false,true);
   if(data.lastRunStatus?.status==='running')
-   el('run-details').textContent+='\\nStatus check unavailable: '+error.message;
+   el('run-details').textContent+='\nStatus check unavailable: '+error.message;
  }
 }
 el('save').addEventListener('click',async()=>{
@@ -153,6 +157,10 @@ el('run-now').addEventListener('click',async()=>{
   const granted=await chrome.permissions.request({origins:[AMAZON_ACCESS]});
   if(!granted)throw Error('Allow Amazon access to check payment transactions.');
   const result=await send('LEDGER_AMAZON_CHECK_NOW');
+  if(result.actionRequired){
+   message(result.actionRequired);
+   return;
+  }
   message('Read '+Number(result.paymentsRead||0)+' payments; '+
    Number(result.notes||0)+' Notes saved; '+
    Number(result.possible||0)+' possible matches. '+
