@@ -53,7 +53,8 @@ function showRunStatus(run,data,active=false,unavailable=false){
     '\nPending matched: '+Number(run.pendingMatched||0)+
     '\nPending Notes newly saved: '+Number(run.pendingNotesSaved||0)+
     '\nPending still unmatched: '+Number(run.pendingUnmatched||0)+
-    '\nPosted still unmatched: '+Number(run.postedUnmatched||0))+
+    '\nPosted still unmatched: '+Number(run.postedUnmatched||0)+
+    '\nExisting personal Notes preserved: '+Number(run.protectedNotes||0))+
    '\nPayment rows without readable products: '+Number(run.unreadable||0)+
    (run.truncated?'\nOnly 30 linked orders checked; others may be unexamined.':'')+
    '\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
