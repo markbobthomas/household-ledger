@@ -128,10 +128,31 @@ module.exports=(async()=>{
    assert.equal(await page.getByText('Tap the category that fits best.').count(),0,name+': redundant review introduction removed');
    assert.equal(await page.locator('#lite-share-footer').isVisible(),false,name+': recipient has no owner sharing control');
    assert.equal(await page.getByText('Fictional purchase').count(),1);
+   const skipPosition=()=>page.locator('#skip').evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,
+     position:getComputedStyle(el.closest('.review-actions')).position,
+     viewportHeight:window.innerHeight};
+   });
+   const firstSkip=await skipPosition();
+   assert.equal(firstSkip.position,'fixed',
+    name+': Skip is anchored to the viewport, not to changing card content');
+   assert.ok(firstSkip.height>=44&&firstSkip.y>=0&&
+    firstSkip.y+firstSkip.height<=firstSkip.viewportHeight,
+    name+': Skip is an accessible visible bottom action');
    // Skip advances without writing a decision. Both Refresh controls restart at
    // the first still-uncategorized purchase, including previously passed items.
    await page.getByRole('button',{name:'Skip for now'}).click();
    await page.getByText('Fictional second purchase').waitFor();
+   const secondSkip=await skipPosition();
+   assert.ok(Math.abs(secondSkip.x-firstSkip.x)<1&&
+    Math.abs(secondSkip.y-firstSkip.y)<1&&
+    Math.abs(secondSkip.width-firstSkip.width)<1,
+    name+': Skip position does not move between purchases with different Notes');
+   await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+   const scrolledSkip=await skipPosition();
+   assert.ok(Math.abs(scrolledSkip.y-firstSkip.y)<1,
+    name+': Skip stays fixed even while the review scrolls');
    await page.getByRole('button',{name:'Skip for now'}).click();
    await page.getByRole('heading',{name:'That’s everything for now'}).waitFor();
    assert.equal(await page.locator('#again').textContent(),'Refresh');
@@ -167,7 +188,11 @@ module.exports=(async()=>{
    assert.equal(server.note,'Reviewed together','Editable note must persist before choosing a category');
    assert.equal(await page.getByText('Possible Amazon: Fictional lunch bag').count(),1);
    assert.equal(await page.getByText('Amazon product details').count(),1);
-   assert.equal(await page.getByText('Possible Amazon item match. Check the item before using it to decide.').count(),1);
+   assert.equal(await page.locator('#possible').count(),0,
+    name+': redundant Possible Amazon warning is removed from the review');
+   assert.equal(await page.getByText('Possible Amazon item match. Check the item before using it to decide.').count(),0);
+   assert.equal(await page.locator('.review-actions #skip').isVisible(),true,
+    name+': the Skip action stays visible after note editing');
    await page.getByRole('button',{name:'Groceries',exact:true}).click();
    await page.getByRole('heading',{name:'All caught up'}).waitFor();
    await page.reload();
@@ -211,6 +236,20 @@ module.exports=(async()=>{
    const pendingRow=page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'});
    const expectedRow=page.locator('.budget-entry').filter({hasText:'Fictional planned charge'});
    const postedTrigger=postedRow.locator('.budget-entry-main');
+   const postedHeading=postedRow.locator('.budget-entry-heading');
+   assert.equal(await postedHeading.locator('.budget-entry-name').textContent(),
+    'Fictional purchase',name+': merchant remains primary on the first line');
+   assert.equal(await postedHeading.locator('.budget-entry-note').textContent(),
+    '· Household reminder',name+': saved note is previewed beside merchant');
+   assert.equal(await postedHeading.evaluate(el=>{
+    const merchant=el.querySelector('.budget-entry-name').getBoundingClientRect();
+    const note=el.querySelector('.budget-entry-note').getBoundingClientRect();
+    return Math.abs(merchant.top-note.top)<10&&note.width>20;
+   }),true,name+': note preview is inline and visible on a narrow phone');
+   assert.equal(await pendingRow.locator('.budget-entry-note').textContent(),
+    '· Pending purchase note',name+': pending personal Note is previewed too');
+   assert.equal(await expectedRow.locator('.budget-entry-note').count(),0,
+    name+': expected forecast without personal Note has no placeholder');
    assert.equal(await postedTrigger.evaluate(el=>el.tagName),'BUTTON',
     name+': the whole posted transaction is a native button');
    assert.equal(await pendingRow.locator('.budget-entry-main').evaluate(el=>el.tagName),'BUTTON',
@@ -251,6 +290,9 @@ module.exports=(async()=>{
    assert.equal(server.budgetCategory,'Dining');
    assert.equal(server.budgetNote,'Corrected purchase note');
    await page.locator('.budget-item.over .budget-meter > div').waitFor();
+   assert.equal(await page.locator('.budget-item.over .budget-entry-note').textContent(),
+    '· Corrected purchase note',
+    name+': editing a note immediately updates the preview after saving');
    const overFill=page.locator('.budget-item.over .budget-meter > div');
    assert.equal(await overFill.evaluate(el=>getComputedStyle(el).backgroundColor),
     'rgb(240, 46, 140)',name+': over-budget bar uses the stronger hot pink');
@@ -282,6 +324,9 @@ module.exports=(async()=>{
    assert.equal(server.pendingBudgetCategory,'Shopping',
     name+': pending category saved without modifying bank amounts');
    assert.equal(server.pendingBudgetNote,'Corrected pending note');
+   assert.equal(await page.locator('.budget-item[data-category="Shopping"] .budget-entry-note').textContent(),
+    '· Corrected pending note',
+    name+': pending edit also refreshes the preview');
    assert.equal(await page.locator('.budget-item').filter({hasText:'Shopping'}).locator('.budget-breakdown').evaluate(el=>el.open),true,
     name+': edited pending purchase is visible in its new category');
    assert.equal(await page.locator('.budget-entry').filter({hasText:'Fictional pending purchase'})

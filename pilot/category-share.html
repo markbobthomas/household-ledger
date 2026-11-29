@@ -9,6 +9,7 @@
 header{padding:24px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{font-size:15px;letter-spacing:.02em;font-weight:750;color:#60685e}
 .review-count{color:#536172;font-size:13px;font-weight:650;white-space:nowrap}
+#review{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 h1{font-size:clamp(25px,7vw,34px);line-height:1.15;letter-spacing:-.04em;margin:12px 0 9px}
 p{line-height:1.5}.muted{color:#656b63;font-size:15px}.context{margin:0 0 22px}
 .card{background:#fff;border:1px solid #e4e8e0;border-radius:20px;padding:21px 19px;margin:16px 0;box-shadow:0 3px 20px #26352708}
@@ -88,7 +89,10 @@ button.budget-entry-main:active{background:#e6eff8}
 button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:1px}
 .budget-entry-right{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;white-space:nowrap}
 .budget-entry-chevron{font-size:14px;color:#526172;line-height:1}
-.budget-entry-name{min-width:0;overflow-wrap:anywhere;font-weight:650}
+.budget-entry-heading{display:flex;align-items:baseline;gap:5px;min-width:0;overflow:hidden;white-space:nowrap}
+.budget-entry-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;font-weight:650}
+.budget-entry-heading.has-note .budget-entry-name{max-width:60%}
+.budget-entry-note{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#536172;font-weight:400}
 .budget-entry-date{color:#526172;font-size:12px;margin-top:4px}
 .budget-entry-amount{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:750}
 /* Minimal top bar: Lite is the current destination, Full is one direct link. */
@@ -107,6 +111,10 @@ button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:
 .budget-edit-actions{display:flex;gap:8px;align-items:center;margin-top:10px}
 .budget-edit-actions button{min-height:35px;padding:6px 13px;font-size:13px}
 .budget-edit-actions .status{margin:0;min-height:0}
+/* Keep Skip and Refresh anchored in the same screen position as notes
+   and category choices vary. The review content has scroll clearance. */
+.review-actions{position:fixed;z-index:10;bottom:0;left:50%;transform:translateX(-50%);width:min(540px,100%);padding:10px 18px calc(12px + env(safe-area-inset-bottom));background:#f3f5f7;border-top:1px solid #dce3e9;box-shadow:0 -6px 18px #15202c0a}
+.review-actions .buttons>button{flex:1 1 0;min-width:0;min-height:48px}
 /* One clear main action, optional Refresh, and a separate quiet Full Ledger exit. */
 .completion-actions{display:grid;gap:12px;margin-top:24px}
 .completion-actions>button{width:100%;min-height:50px}
@@ -143,14 +151,13 @@ button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:
 <div class="note-actions"><button id="save-note" class="secondary" type="button">Save note</button>
 <span id="note-feedback" class="status" role="status" aria-live="polite"></span></div></div>
 <div id="note" class="note hide"></div>
-<p id="possible" class="warning hide">Possible Amazon item match. Check the item before using it to decide.</p>
 <div id="reason" class="muted"></div>
 <p class="subhead">Category</p>
 <div id="quick" class="choices"></div>
 <details id="more"><summary>More categories</summary><div id="extra" class="choices"></div></details>
 </div>
-<div class="buttons"><button id="skip" class="secondary" type="button">Skip for now</button><button id="reload" class="secondary" type="button">Refresh</button></div>
 <p id="feedback" class="status" role="status" aria-live="polite"></p>
+<div class="review-actions"><div class="buttons"><button id="skip" class="secondary" type="button">Skip for now</button><button id="reload" class="secondary" type="button">Refresh</button></div></div>
 </section>
 <section id="empty" class="hide"><h1 id="emptytitle">All caught up</h1><p id="emptymsg" class="muted"></p>
 <div class="completion-actions">
@@ -165,7 +172,7 @@ button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:
 <div class="card"><div class="tiny">BUDGET LEFT THIS MONTH</div><div id="budget-total" class="budget-total"></div>
 <div id="budget-sub" class="budget-sub"></div></div>
 <p class="subhead">Spending by category</p><div id="budget-rows" class="card"></div>
-<p class="muted">Tap a posted purchase to correct its category or note. Expected expenses remain read-only.</p>
+<p class="muted">Tap a purchase to edit its category or note. Expected expenses remain read-only.</p>
 <button id="budget-back" class="secondary" type="button">Back to categorizing</button>
 <a id="open-ledger-after-budget" class="secondary full-ledger-link" href="/">Open full Ledger app</a>
 <p class="full-ledger-note">Full Ledger requires a separate sign-in.</p>
@@ -267,8 +274,6 @@ function render(){
   wrapper.append(small,document.createTextNode(entry.text));
   $('note').append(wrapper);
  }
- $('possible').classList.toggle('hide',!itemNotes.some(n=>
-  /^(?:Possible Amazon)/i.test(n.text||'')));
  const suggested=new Set([item.suggested,item.category].filter(x=>x&&view.categories.includes(x)&&!['Other','Uncategorized'].includes(x)));
  const preferred=['Groceries','Dining','Shopping','Kids & Family','Healthcare','Home & Maintenance'];
  const quick=[...suggested,...preferred].filter((x,i,a)=>view.categories.includes(x)&&a.indexOf(x)===i).slice(0,6);
@@ -393,11 +398,21 @@ async function showBudget(expandedCategories=[]){
      const left=document.createElement('div'),name=document.createElement('div'),
       date=document.createElement('div'),amount=document.createElement('strong');
      name.className='budget-entry-name';name.textContent=tx.merchant;
+     const heading=document.createElement('div');heading.className='budget-entry-heading';
+     heading.append(name);
+     // Notes are already part of this scoped Budget row: preview only.
+     const notePreview=String(tx.editableNote||'').replace(/\s+/g,' ').trim();
+     if(notePreview){
+      heading.classList.add('has-note');
+      const preview=document.createElement('span');preview.className='budget-entry-note';
+      preview.textContent='· '+notePreview;preview.title=notePreview;
+      heading.append(preview);
+     }
      date.className='budget-entry-date';
      date.textContent=tx.date+(tx.source==='expected'?' · Expected':
       tx.source==='pending'?' · Pending':' · Posted');
      amount.className='budget-entry-amount';amount.textContent=signedMoney(tx.cents/100);
-     left.append(name,date);
+     left.append(heading,date);
      const right=document.createElement('span');right.className='budget-entry-right';
      right.append(amount);
      let chevron;
