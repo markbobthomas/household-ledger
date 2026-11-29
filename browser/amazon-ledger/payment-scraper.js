@@ -57,6 +57,34 @@
   return {row:{transactionDate:when,amountCents:values[0],orderId:ids[0],
    kind:'charge',productScope:'order',titles:[]}};
  }
+ // Amazon's visible Transactions list has complete date-bulleted charge
+ // records, but its DOM wrappers/classes can change. Independently parse
+ // only explicit "Charged" blocks, never refunds, order totals or credits.
+ function visibleChargeRows(doc){
+  const raw=String(doc?.body?.innerText||doc?.body?.textContent||'').slice(0,240000);
+  const bullet=/(?:^|[\r\n])\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\s*[·•]\s*/gi;
+  const anchors=[...raw.matchAll(bullet)].slice(0,600);
+  const rows=[],skipped={};let visibleCharges=0,unparsedVisibleCharges=0;
+  for(let i=0;i<anchors.length;i++){
+   const block=raw.slice(anchors[i].index,anchors[i+1]?.index||raw.length).slice(0,1500);
+   if(!/\bCharged\b/i.test(block)||!/\bOrder\s*#/i.test(block)||
+      !/\$\s*[\d,]+\.\d{2}/.test(block))continue;
+   visibleCharges++;
+   if(/\bRefund(?:ed)?\b|\bReversal\b|\bPending\b/i.test(block)||
+      /\+\s*\$/.test(block)){
+    skipped['not-settled-charge']=(skipped['not-settled-charge']||0)+1;
+    unparsedVisibleCharges++;continue;
+   }
+   const parsed=parsePayment(block);
+   if(!parsed.row){
+    const reason=parsed.reason||'unknown';
+    skipped[reason]=(skipped[reason]||0)+1;
+    unparsedVisibleCharges++;continue;
+   }
+   rows.push(parsed.row);
+  }
+  return {rows,skipped,visibleCharges,unparsedVisibleCharges};
+ }
  function scanPayments(doc){
   const elements=Array.from(doc.querySelectorAll(
    '[data-testid*="transaction"],[data-test-id*="transaction"],[class*="transaction"],tr,li,.a-box,[data-order-id]'));
@@ -76,12 +104,27 @@
    }
    if(rows.length>=MAX_ROWS)break;
   }
+  const visible=visibleChargeRows(doc);
+  // Selector-based extraction alone can see only a handful of a full list.
+  // Merge independently verified date-bulleted entries without guessing.
+  for(const row of visible.rows){
+   const key=[row.orderId,row.transactionDate,row.amountCents].join('|');
+   if(seen.has(key))continue;
+   seen.add(key);rows.push(row);
+  }
+  for(const [reason,count] of Object.entries(visible.skipped)){
+   skipped[reason]=(skipped[reason]||0)+count;
+  }
   // No "success" for a signed-in but unreadable page (the prior agent bug).
   // DOM wrappers are sorted by text length during extraction; restore
   // newest-first payment order before choosing up to 30 linked orders.
   rows.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
    a.orderId.localeCompare(b.orderId)||a.amountCents-b.amountCents);
-  return {rows,skipped,pages:1,complete:rows.length>0};
+  return {rows:rows.slice(0,MAX_ROWS),skipped,pages:1,
+   visibleCharges:visible.visibleCharges,
+   unparsedVisibleCharges:visible.unparsedVisibleCharges,
+   complete:rows.length>0&&visible.unparsedVisibleCharges===0&&
+    rows.length<=MAX_ROWS&&visible.visibleCharges<=rows.length};
  }
  function scanOrder(doc,id){
   if(!validId(id))return [];
@@ -106,7 +149,7 @@
   // >40 products means an incomplete list; do not attach it to any payment.
   return titles.length>40?[]:titles;
  }
- const api={parsePayment,scanPayments,scanOrder,date,money};
+ const api={parsePayment,scanPayments,scanOrder,date,money,visibleChargeRows};
  root.LedgerAmazonPayments=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
