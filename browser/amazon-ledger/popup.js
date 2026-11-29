@@ -1,6 +1,7 @@
 'use strict';
 const el=id=>document.getElementById(id);
 const AMAZON_ACCESS='https://www.amazon.com/*';
+const IS_IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
 let current={ledgerOrigin:null,autoEnabled:false};
 function originOf(value){
  const u=new URL(String(value||'').trim());
@@ -17,29 +18,84 @@ const message=text=>{el('message').textContent=text};
 const dateText=iso=>iso?new Date(iso).toLocaleString():'Not yet';
 function busy(state){
  for(const id of ['save','sync','auto-toggle','run-now'])el(id).disabled=state;
+ if(IS_IOS)el('auto-toggle').disabled=true;
 }
 async function send(type,args={}){
  const res=await chrome.runtime.sendMessage({type,...args});
  if(!res?.ok||res.busy)throw Error(res?.busy?'Another Amazon sync is already running.':res?.error||'Amazon sync could not complete.');
  return res;
 }
+function showRunStatus(run,data,active=false,unavailable=false){
+ let headline='No completed Amazon sync recorded.';
+ let detail='Open Amazon and Ledger in this browser, then use Sync now. No Notes update has been verified.';
+ if(!run&&data.lastAutoAttempt){
+  if(data.lastAutoSuccess&&Date.parse(data.lastAutoSuccess)>=Date.parse(data.lastAutoAttempt)
+     &&data.lastAutoResult){
+   run={status:'completed',finishedAt:data.lastAutoSuccess,...data.lastAutoResult};
+  }else{
+   run={status:'unconfirmed',startedAt:data.lastAutoAttempt,
+    stage:'A previous attempt has no recorded completion or saved-Notes result.'};
+  }
+ }
+ const when=iso=>iso?' at '+dateText(iso):'';
+ if(run?.status==='completed'){
+  headline='Completed'+when(run.finishedAt||data.lastAutoSuccess);
+  detail='Payments read: '+Number(run.paymentsRead||0)+
+   '\\nOrders checked: '+Number(run.ordersChecked||0)+
+   '\\nNotes saved: '+Number(run.notes||0)+
+   '\\nPossible matches: '+Number(run.possible||0)+
+   '\\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
+   'A completed scan with 0 Notes saved did not add Notes.';
+ }else if(run?.status==='failed'){
+  headline='Failed'+when(run.finishedAt);
+  detail=(run.stage||'No completion confirmed')+
+   '\\nNo new Notes were confirmed by this run.';
+ }else if(run?.status==='interrupted'||run?.status==='unconfirmed'){
+  headline='Interrupted / not confirmed'+when(run.startedAt);
+  detail=(run.stage||'No completed result was recorded.')+
+   '\\nDo not assume Notes were saved. On iPhone a suspended extension worker can stop a scan.';
+ }else if(run?.status==='running'){
+  headline=(active?'In progress':'In progress — browser status unverified')+
+   when(run.startedAt);
+  detail=(run.stage||'Checking Amazon…')+
+   '\\nNo saved-Notes result yet. Reopen the extension to see updated progress.';
+ }
+ if(unavailable&&run?.status==='running')
+  detail+='\\nOrion did not answer the live status check; completion is unverified.';
+ el('run-status').textContent=headline;
+ el('run-details').textContent=detail;
+ el('run-now').disabled=!!active;
+}
 async function refresh(){
  const data=await chrome.storage.local.get([
-  'ledgerOrigin','autoEnabled','lastAutoAttempt','lastAutoSuccess','lastAutoError','lastAutoResult']);
+  'ledgerOrigin','autoEnabled','lastAutoAttempt','lastAutoSuccess',
+  'lastAutoError','lastAutoResult','lastRunStatus']);
  current={ledgerOrigin:data.ledgerOrigin,autoEnabled:!!data.autoEnabled};
  if(data.ledgerOrigin)el('ledger').value=data.ledgerOrigin;
  el('auto-toggle').textContent=data.autoEnabled?'Turn off automatic sync':'Enable automatic sync';
  el('run-now').hidden=!data.ledgerOrigin;
- let text=data.autoEnabled?'Automatic sync is on. Runs approximately every 6 hours when Chrome/Edge is running.':
-  'Automatic sync is off.';
- if(data.lastAutoAttempt)text+='\nLast check: '+dateText(data.lastAutoAttempt);
- if(data.lastAutoSuccess)text+='\nLast success: '+dateText(data.lastAutoSuccess);
- if(data.lastAutoResult&&data.lastAutoSuccess)text+='\nLast result: '+
-  Number(data.lastAutoResult.paymentsRead||0)+' Amazon payments read; '+
-  Number(data.lastAutoResult.notes||0)+' Notes saved; '+
-  Number(data.lastAutoResult.unreadable||0)+' unreadable product links.';
- if(data.lastAutoError)text+='\nNeeds attention: '+data.lastAutoError;
+ if(IS_IOS){
+  el('auto-toggle').disabled=true;
+  el('auto-toggle').title='Automatic background checks are not supported on iPhone. Use Sync now.';
+ }
+ let text=IS_IOS?'iPhone: background sync is unavailable. Use Sync now.':
+  (data.autoEnabled?'Automatic desktop sync is on (about every six hours while Chrome/Edge runs).':
+   'Automatic sync is off.');
+ if(data.lastAutoAttempt)text+='\\nLast check started: '+dateText(data.lastAutoAttempt);
  el('auto-details').textContent=text;
+ showRunStatus(data.lastRunStatus,data);
+ // Display locally persisted status first: Orion may suspend or drop messages.
+ try{
+  const result=await Promise.race([
+   send('LEDGER_AMAZON_STATUS'),
+   new Promise((_,reject)=>setTimeout(()=>reject(Error('Status request timed out')),2500))
+  ]);
+  showRunStatus(result.run,data,!!result.active);
+ }catch(error){
+  showRunStatus(data.lastRunStatus,data,false,true);
+  if(data.lastRunStatus?.status==='running')
+   el('run-details').textContent+='\\nStatus check unavailable: '+error.message;
+ }
 }
 el('save').addEventListener('click',async()=>{
  busy(true);
@@ -57,6 +113,7 @@ el('save').addEventListener('click',async()=>{
  finally{busy(false)}
 });
 el('auto-toggle').addEventListener('click',async()=>{
+ if(IS_IOS)return message('Automatic background sync is not supported in Orion on iPhone. Use Sync now.');
  busy(true);message('');
  try{
   // Prompt for Amazon access directly from the click gesture: no
