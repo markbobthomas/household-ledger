@@ -74,7 +74,7 @@ module.exports=(async()=>{
   if(url.pathname==='/api/share/budget'&&req.method==='GET')
    return json(200,{month:'2026-11',asOf:'2026-11-24',budgetSet:true,
     spentCents:3025,pendingCents:1025,expectedCents:1200,expectedIncluded:true,
-    usedCents:5250,totalBudgetCents:12000,
+    usedCents:5250,totalBudgetCents:14500,
     categories:['Groceries','Dining','Shopping'],
     rows:[{name:'Groceries',spentCents:server.budgetCategory==='Groceries'?3025:0,
      pendingCents:server.pendingBudgetCategory==='Groceries'?1025:0,expectedCents:1200,
@@ -190,8 +190,8 @@ module.exports=(async()=>{
    const budgetLink=page.locator('#open-ledger-after-budget');
    assert.equal(await budgetLink.getAttribute('href'),'/',name+': Budget retains a Full link');
    assert.equal(await budgetLink.isVisible(),true);
-   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$67.50'));
-   assert.match(await page.locator('#budget-total').textContent(),/\$67\.50/);
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
+   assert.match(await page.locator('#budget-total').textContent(),/\$92\.50/);
    assert.match(await page.locator('#budget-rows').textContent(),/Groceries/);
    const underFill=page.locator('.budget-item:not(.over) .budget-meter > div').first();
    assert.equal(await underFill.evaluate(el=>getComputedStyle(el).backgroundColor),
