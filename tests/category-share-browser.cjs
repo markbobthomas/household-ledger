@@ -320,7 +320,7 @@ module.exports=(async()=>{
     name+': tapping pending row opens exactly one editor');
    assert.equal(await page.locator('.budget-edit-form select').inputValue(),'Groceries',
     name+': pending edit opens its existing category');
-   assert.equal(await page.locator('.budget-edit-form textarea').inputValue(),'Possible Amazon: Pending purchase note',
+   assert.equal(await page.locator('.budget-edit-form textarea').inputValue(),'Pending purchase note',
     name+': pending note remains editable');
    await page.locator('.budget-edit-form select').selectOption('Shopping');
    await page.locator('.budget-edit-form textarea').fill('Corrected pending note');
