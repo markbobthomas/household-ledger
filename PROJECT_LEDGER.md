@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Ledger Lite budget palette update pending release:** Category progress bars use a pastel green when within budget and bright pastel pink when over target. This is a CSS-only presentation change, preserving spending arithmetic, warnings, editing permissions, and bank data. Fictional desktop Chromium/iPhone WebKit color assertions added. PR checks, merge and Render deploy require independent verification.
+
 **2026-11-29 — Desktop Chrome Amazon reliability v0.3.8 VERIFIED LIVE:** [PR #891](https://github.com/markbobthomas/household-ledger/pull/891) merged to main as `2b55e971854d1354ea4628712dc0598af7008828`, exact tested PR head `8736698a73f1359e05ff88bbabe50ea54f9f5627`. Required [banking/forecast CI #46304326945](https://github.com/markbobthomas/household-ledger/actions/runs/46304326945) and [desktop Chromium/iPhone WebKit CI #46304326925](https://github.com/markbobthomas/household-ledger/actions/runs/46304326925) both **passed**. Private Render deploy `dep-dc68bbjrjlhs739ofcs0` independently confirmed **live** at `2026-11-29T20:06:47Z`. Owner confirms the earlier v0.3.7 signed-in Chrome Amazon sync works. v0.3.8 fixes the tab-load observer race and caps per-order page waits at 11 seconds; notes/payment matching, bank facts, categories, safety, and automatic schedule are unchanged. Updated Chrome-first popup/help/installer to reflect verified desktop use and mark Orion/iPhone paused; old code remains. **No immediate action required while installed Chrome v0.3.7 works**; replacing/reloading unpacked Chrome v0.3.8 later is optional for these hardening fixes. No real private bank data in repo, no paid scans or secrets changed.
 
 **2026-11-29 — Chrome Amazon sync accepted by owner; v0.3.8 maintenance hardening:** Owner confirmed the v0.3.7 Chrome Amazon scan now works. Keep the payment-first matching, pending eligibility, manually written Notes, unique real-payment/amount/date checks, refund exclusion, ambiguous-order abstention, 30-order detail limit, bank read-only status and optional desktop auto checks unchanged. Code hardening: subscribe to tab-load events *before* checking completion to avoid a missing event and 30-second false stall; cap each order-detail page load at 11 seconds and leave unreadable order evidence empty/uncertain rather than guess. Added synthetic fast-event/timeout/listener-cleanup checks, updated v0.3.8 installer and desktop-first guidance, marked old iPhone guide paused and corrected outdated 'never signed-in tested' claims. CI/merge/Render pending; already-working v0.3.7 needs no immediate action; v0.3.8 local unpacked reload optional for hardening.
@@ -82,6 +84,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Ledger Lite Budget progress bar colors
+
+Owner requested a soft bright pink over-budget bar and matching pastel green under-budget bar in Lite’s final Budget view. Updated only the Lite meter color CSS variables (under #8bdcab, over #f58cbd), leaving full Ledger, labels, math, API and bank data unchanged. Added fictional Chromium/WebKit visual-computed-style checks for both states, including moving a category into over-budget status. Verification and release status are tracked separately.
 
 ### 2026-11-29 — Verified Chrome extension hardening release
 

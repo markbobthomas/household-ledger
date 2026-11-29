@@ -68,7 +68,7 @@ module.exports=(async()=>{
   if(url.pathname==='/api/share/budget'&&req.method==='GET')
    return json(200,{month:'2026-11',asOf:'2026-11-24',budgetSet:true,
     spentCents:3025,pendingCents:0,expectedCents:1200,expectedIncluded:true,
-    usedCents:4225,totalBudgetCents:10000,
+    usedCents:4225,totalBudgetCents:12000,
     categories:['Groceries','Dining','Shopping'],
     rows:[{name:'Groceries',spentCents:server.budgetCategory==='Groceries'?3025:0,
      pendingCents:0,expectedCents:1200,
@@ -79,7 +79,7 @@ module.exports=(async()=>{
       {date:'2026-11-23',merchant:'Fictional planned charge',source:'expected',cents:1200}]},
      {name:'Dining',spentCents:server.budgetCategory==='Dining'?3025:0,
       pendingCents:0,expectedCents:0,usedCents:server.budgetCategory==='Dining'?3025:0,
-      targetCents:null,items:server.budgetCategory==='Dining'?[{
+      targetCents:2000,items:server.budgetCategory==='Dining'?[{
        id:'fixture-1',lineIndex:null,category:'Dining',editableNote:server.budgetNote,
        date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025}]:[]}]});
   json(404,{error:'Not found'});
@@ -171,9 +171,12 @@ module.exports=(async()=>{
    const budgetLink=page.locator('#open-ledger-after-budget');
    assert.equal(await budgetLink.getAttribute('href'),'/',name+': Budget retains a Full link');
    assert.equal(await budgetLink.isVisible(),true);
-   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$57.75'));
-   assert.match(await page.locator('#budget-total').textContent(),/\$57\.75/);
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$77.75'));
+   assert.match(await page.locator('#budget-total').textContent(),/\$77\.75/);
    assert.match(await page.locator('#budget-rows').textContent(),/Groceries/);
+   const underFill=page.locator('.budget-item:not(.over) .budget-meter > div').first();
+   assert.equal(await underFill.evaluate(el=>getComputedStyle(el).backgroundColor),
+    'rgb(139, 220, 171)',name+': under-budget bar uses the gentle pastel green');
    const breakdown=page.locator('.budget-breakdown');
    assert.equal(await breakdown.count(),1);
    assert.equal(await page.locator('.budget-entry:visible').count(),0,
@@ -200,6 +203,12 @@ module.exports=(async()=>{
    await page.waitForFunction(()=>document.querySelector('#budget-error')?.textContent==='Saved');
    assert.equal(server.budgetCategory,'Dining');
    assert.equal(server.budgetNote,'Corrected purchase note');
+   await page.locator('.budget-item.over .budget-meter > div').waitFor();
+   const overFill=page.locator('.budget-item.over .budget-meter > div');
+   assert.equal(await overFill.evaluate(el=>getComputedStyle(el).backgroundColor),
+    'rgb(245, 140, 189)',name+': over-budget bar uses the bright pastel pink');
+   assert.equal(await page.locator('.budget-item.over .budget-head').textContent().then(x=>x.includes('Dining')),
+    true,name+': an over-budget category—not the whole Budget—gets pink');
    await page.locator('.budget-breakdown').last().locator('summary').click();
    assert.match(await page.locator('.budget-entries').last().textContent(),/Fictional purchase/);
    assert.equal(await page.getByRole('button',{name:'Back to categorizing'}).count(),1);
