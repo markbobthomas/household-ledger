@@ -97,7 +97,7 @@ async function refresh(){
   'iPhone: automatic sync was previously enabled. Turn it off; background checks are not reliable.':
   'iPhone: background sync is unavailable. Use Sync now.'):
   (data.autoEnabled?'Automatic desktop sync is on (about every six hours while Chrome/Edge runs).':
-   'Automatic sync is off.');
+   'Automatic sync is off. Manual Sync now still works on desktop.');
  if(data.lastAutoAttempt)text+='\nLast check started: '+dateText(data.lastAutoAttempt);
  el('auto-details').textContent=text;
  showRunStatus(data.lastRunStatus,data);
@@ -163,7 +163,9 @@ el('run-now').addEventListener('click',async()=>{
   // Request host access in a direct user gesture.
   const granted=await chrome.permissions.request({origins:[AMAZON_ACCESS]});
   if(!granted)throw Error('Allow Amazon access to check payment transactions.');
-  const result=await send('LEDGER_AMAZON_CHECK_NOW');
+  // Desktop: one-click full scan. Orion iPhone: foreground, may require reopening.
+  const result=await send('LEDGER_AMAZON_CHECK_NOW',
+   {mode:IS_IOS?'foreground':'desktop'});
   if(result.actionRequired){
    message(result.actionRequired);
    return;

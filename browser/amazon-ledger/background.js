@@ -8,8 +8,8 @@ const PERIOD_MINUTES=360;
 // A mobile browser can suspend the MV3 worker. Persist the current run, not
 // just a timestamp, so its popup never mistakes an attempt for a completed save.
 const MAX_RUN_MS=8*60*1000;
-// Orion may report a desktop user agent even on iPhone. Manual Sync now must
-// ALWAYS use visible tabs, regardless of the extension worker's user agent.
+// Orion may spoof a desktop UA. Manual mode comes from the popup display,
+// never from the extension service worker's user agent.
 const IS_IOS=typeof navigator!=='undefined'&&/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
 const MOBILE_ORDERS=8;
 function bounded(promise,ms,reason){
@@ -343,7 +343,7 @@ async function checkNow({foreground=true}={}){
   const {ledgerOrigin:origin}=await chrome.storage.local.get('ledgerOrigin');
   const startedAt=new Date().toISOString();
   let run={status:'running',startedAt,stageUpdatedAt:startedAt,
-   stage:foreground?'Starting foreground payment scan…':'Starting desktop scheduled scan…',
+   stage:foreground?'Starting foreground payment scan…':'Starting desktop payment scan…',
    ledgerOrigin:origin||null};
   await chrome.storage.local.set({lastAutoAttempt:startedAt,lastRunStatus:run});
   const reportStage=async stage=>{
@@ -410,7 +410,8 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
    await schedule();return {enabled:false};
   }
   if(message?.type==='LEDGER_AMAZON_AUTO_NOW')return autoRun();
-  if(message?.type==='LEDGER_AMAZON_CHECK_NOW')return checkNow({foreground:true});
+  if(message?.type==='LEDGER_AMAZON_CHECK_NOW')
+   return checkNow({foreground:message.mode!=='desktop'});
   if(message?.type==='LEDGER_AMAZON_STATUS')return runStatus();
   throw Error('Unknown Amazon sync command');
  };

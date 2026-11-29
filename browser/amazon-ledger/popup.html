@@ -21,7 +21,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #256f
 #message{min-height:22px;white-space:pre-wrap}
 a{color:#175dad}
 </style></head><body>
-<h1>Amazon → Ledger</h1><p class="muted">Extension v0.3.3</p>
+<h1>Amazon → Ledger</h1><p class="muted">Extension v0.3.4</p>
 <p class="muted">Match Amazon items to existing bank charges. Never adds purchases.</p>
 <section>
 <h2>Connect once</h2>
@@ -31,7 +31,7 @@ a{color:#175dad}
 </section>
 <section>
 <h2>Amazon payment sync</h2>
-<p><strong>Sync now</strong> uses the visible Amazon Payments tab. If Amazon opens, let it load, then reopen this extension and tap Sync now again. Keep Ledger signed in in another tab. Only unambiguous posted charges can receive Possible product Notes; no prices or categories are guessed.</p>
+<p><strong>Desktop Chrome/Edge:</strong> Sync now scans in one click using your signed-in Amazon and Ledger browser sessions; no visible Amazon tab or second click needed. <strong>Orion iPhone:</strong> Keep Amazon Payments and Ledger open in separate tabs. If Amazon opens, let Transactions load, reopen this extension and tap again. Only supported posted charges can receive Possible product Notes.</p>
 <div class="actions"><button class="primary" id="run-now" type="button" hidden>Sync now</button>
 <button id="auto-toggle" type="button">Enable desktop auto sync</button></div>
 <div id="auto-details">Automatic sync is off.</div>
@@ -48,6 +48,6 @@ a{color:#175dad}
 <button id="sync" type="button">Open manual import preview</button>
 </details>
 <p id="message" role="status" aria-live="polite"></p>
-<p class="muted">Payment-first preview reads the visible transactions list and checks up to 30 linked orders. Order-scoped products remain Possible; multi-item price allocation still requires Amazon's ZIP export. Orion iPhone extension support is experimental. Automatic background checks are disabled. Every manual sync uses visible tabs and checks at most 8 linked orders. If asked to open Amazon Payments, let it load and reopen the extension to retry. Inspect Last sync result; a started scan does not mean Notes were saved.</p>
+<p class="muted">Desktop Chrome/Edge reads up to 30 linked orders; Orion iPhone foreground mode reads up to 8. Product Notes remain Possible; the ZIP export is needed for item-level split-charge prices. Automatic background checks are unavailable on iPhone, not desktop. Inspect Last sync result: starting does not mean Notes were saved.</p>
 <a href="https://github.com/markbobthomas/household-ledger/blob/main/browser/amazon-ledger/README.md" target="_blank" rel="noopener noreferrer">Setup and troubleshooting guide</a>
 <script src="popup.js"></script></body></html>
