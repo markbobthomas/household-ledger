@@ -64,26 +64,36 @@
   const raw=String(doc?.body?.innerText||doc?.body?.textContent||'').slice(0,240000);
   const bullet=/(?:^|[\r\n])\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\s*[·•]\s*/gi;
   const anchors=[...raw.matchAll(bullet)].slice(0,600);
-  const rows=[],skipped={};let visibleCharges=0,unparsedVisibleCharges=0;
+  const rows=[],skipped={},blocked=new Set();
+  let visibleCharges=0,unparsedVisibleCharges=0,ambiguousCharges=0;
   for(let i=0;i<anchors.length;i++){
    const block=raw.slice(anchors[i].index,anchors[i+1]?.index||raw.length).slice(0,1500);
    if(!/\bCharged\b/i.test(block)||!/\bOrder\s*#/i.test(block)||
       !/\$\s*[\d,]+\.\d{2}/.test(block))continue;
    visibleCharges++;
-   if(/\bRefund(?:ed)?\b|\bReversal\b|\bPending\b/i.test(block)||
-      /\+\s*\$/.test(block)){
-    skipped['not-settled-charge']=(skipped['not-settled-charge']||0)+1;
-    unparsedVisibleCharges++;continue;
-   }
-   const parsed=parsePayment(block);
+   const unsettled=/\bRefund(?:ed)?\b|\bReversal\b|\bPending\b/i.test(block)||
+      /\+\s*\$/.test(block);
+   const parsed=unsettled?{reason:'not-settled-charge'}:parsePayment(block);
    if(!parsed.row){
     const reason=parsed.reason||'unknown';
     skipped[reason]=(skipped[reason]||0)+1;
-    unparsedVisibleCharges++;continue;
+    // A completed multi-order payment cannot be attributed to one order.
+    // It is safely excluded and counted as ambiguous, not evidence that
+    // the entire Payments page failed to load.
+    const ambiguous=['not-settled-charge','missing-or-ambiguous-order',
+     'missing-or-ambiguous-amount'].includes(reason);
+    if(ambiguous){
+     ambiguousCharges++;
+     const day=date(anchors[i][0]);
+     if(day)for(const cents of unique((block.match(/\$\s*[\d,]+\.\d{2}\b/g)||[])
+      .map(money)))blocked.add(day+'|'+cents);
+    }else unparsedVisibleCharges++;
+    continue;
    }
    rows.push(parsed.row);
   }
-  return {rows,skipped,visibleCharges,unparsedVisibleCharges};
+  return {rows,skipped,visibleCharges,unparsedVisibleCharges,
+   ambiguousCharges,blocked:[...blocked]};
  }
  function scanPayments(doc){
   const elements=Array.from(doc.querySelectorAll(
@@ -115,16 +125,22 @@
   for(const [reason,count] of Object.entries(visible.skipped)){
    skipped[reason]=(skipped[reason]||0)+count;
   }
+  // A DOM child can expose one order from a multi-order payment. Exclude
+  // that amount/date from all candidates rather than attach a wrong item.
+  const blocked=new Set(visible.blocked);
+  const safeRows=rows.filter(row=>!blocked.has(row.transactionDate+'|'+row.amountCents));
   // No "success" for a signed-in but unreadable page (the prior agent bug).
   // DOM wrappers are sorted by text length during extraction; restore
   // newest-first payment order before choosing up to 30 linked orders.
-  rows.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
+  safeRows.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
    a.orderId.localeCompare(b.orderId)||a.amountCents-b.amountCents);
-  return {rows:rows.slice(0,MAX_ROWS),skipped,pages:1,
+  return {rows:safeRows.slice(0,MAX_ROWS),skipped,pages:1,
    visibleCharges:visible.visibleCharges,
+   ambiguousCharges:visible.ambiguousCharges,
    unparsedVisibleCharges:visible.unparsedVisibleCharges,
-   complete:rows.length>0&&visible.unparsedVisibleCharges===0&&
-    rows.length<=MAX_ROWS&&visible.visibleCharges<=rows.length};
+   complete:safeRows.length>0&&visible.unparsedVisibleCharges===0&&
+    safeRows.length<=MAX_ROWS&&
+    visible.visibleCharges<=safeRows.length+visible.ambiguousCharges};
  }
  function scanOrder(doc,id){
   if(!validId(id))return [];
