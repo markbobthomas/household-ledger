@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-11-29 — Lite Budget merchant label truncation fix, verification pending:** The optional inline Note preview was allowed to shrink the merchant label to "A…" on narrow iPhones; CSS now gives merchant text first claim on row width, and the note truncates first. Bank-provided merchant field stays untouched; full note stays in its editor. New desktop/iPhone WebKit test uses a fictional Amazon charge with an unusually long product note and measures the rendered merchant width to prove "Amazon" remains fully visible. No API, accounting, categories or banking behavior changed. Await CI, merge and private Render verification.
+**2026-11-29 — Lite Budget merchant name priority VERIFIED LIVE:** [PR #903](https://github.com/markbobthomas/household-ledger/pull/903) merged as `5ecdab4351213d15afb74027ba7e83b296a2af51`; exact tested PR head `df3b7eda5340170f566492ba4a85a39a45f8163e` passed [banking/forecast CI #46313047654](https://github.com/markbobthomas/household-ledger/actions/runs/46313047654) and [desktop Chromium/iPhone WebKit CI #46313047586](https://github.com/markbobthomas/household-ledger/actions/runs/46313047586). Private Render deploy `dep-dc69mp3rjlhs739q1gng` independently verified **live** for exact merged SHA at 2026-11-29 21:39:11 UTC. A long Note can no longer squeeze short merchant names like Amazon into A…; only optional note preview ellipsizes. Browser checks measure real rendered text width on desktop/iPhone. No bank data, API, budget arithmetic or permissions changed.
 
 **2026-11-29 — Lite Amazon note prefix cleanup VERIFIED LIVE:** [PR #901](https://github.com/markbobthomas/household-ledger/pull/901) merged as `a395e44a4f913c8650f0e6aa3100ab8d83834626`; exact tested head `45347513876ba3330fe2f0259a6dacf877fe77a7` passed [banking/forecast CI #46312279945](https://github.com/markbobthomas/household-ledger/actions/runs/46312279945) and [desktop Chromium/iPhone WebKit CI #46312279944](https://github.com/markbobthomas/household-ledger/actions/runs/46312279944). Private Render deploy `dep-dc69j30473hc73bhg41g` independently confirmed **live** for exact merge SHA at 2026-11-29 21:31:42 UTC. Lite transaction note details, Budget note previews, and edit fields hide the leading “Possible Amazon:” phrase but preserve item names and underlying canonical evidence; saving other fields does not rewrite an unchanged Note. No backend, banking, Amazon matching, forecasts or permissions changed.
 
@@ -97,7 +97,7 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 
 ### 2026-11-29 — Keep full merchant name beside Lite Budget note
 
-Fix the Budget-row CSS flex priority so short names like Amazon remain completely legible alongside a long saved note on mobile; only the optional note should ellipsize. Add geometry assertions to the existing Chromium/iPhone WebKit browser suite. Bank merchant values, notes and backend remain unchanged. Merge/deployment pending.
+Fix the Budget-row CSS flex priority so short names like Amazon remain completely legible alongside a long saved note on mobile; only the optional note should ellipsize. Geometry assertions passed on desktop Chromium/iPhone WebKit along with bank/forecast CI. Bank merchant values, notes and backend remain unchanged; merged and independently verified live in PR #903.
 
 ### 2026-11-29 — Simplify Amazon note text in Lite
 
