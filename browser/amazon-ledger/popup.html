@@ -6,6 +6,9 @@
 *{box-sizing:border-box}body{width:348px;margin:0;padding:16px}
 h1{font-size:19px;margin:0 0 8px}h2{font-size:15px;margin:0 0 7px}
 p{line-height:1.5;margin:8px 0;color:#3d5060}
+#run-panel{margin-top:12px;padding:12px;background:#f4f7fa;border-color:#bdcbd9}
+#run-status{font-weight:700;white-space:pre-wrap;line-height:1.5}
+#run-details{white-space:pre-wrap;overflow-wrap:anywhere}
 section{background:white;border:1px solid #cbd5df;border-radius:7px;padding:13px;margin-top:12px}
 label{font-weight:700;display:block;margin:10px 0 5px}
 input{width:100%;padding:11px;font:inherit;border:1px solid #8d9eaf;border-radius:5px}
@@ -18,7 +21,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #256f
 #message{min-height:22px;white-space:pre-wrap}
 a{color:#175dad}
 </style></head><body>
-<h1>Amazon → Ledger</h1>
+<h1>Amazon → Ledger</h1><p class="muted">Extension v0.3.1</p>
 <p class="muted">Match Amazon items to existing bank charges. Never adds purchases.</p>
 <section>
 <h2>Connect once</h2>
@@ -28,10 +31,15 @@ a{color:#175dad}
 </section>
 <section>
 <h2>Amazon payment sync</h2>
-<p>Start with <strong>Sync now</strong>. Reads Amazon Your Payments → Transactions and linked order details. Saves Possible product Notes only when a payment uniquely matches a posted Ledger charge. No guessed prices or categories. Optionally enable six-hour checks after testing.</p>
+<p>Start with <strong>Sync now</strong>. Reads Amazon Your Payments → Transactions and linked order details. Saves Possible product Notes only when a payment uniquely matches a posted Ledger charge. No guessed prices or categories. Scheduled checks are available on desktop only after a successful test.</p>
 <div class="actions"><button class="primary" id="run-now" type="button" hidden>Sync now</button>
 <button id="auto-toggle" type="button">Enable automatic sync</button></div>
-<div id="auto-details" role="status" aria-live="polite">Automatic sync is off.</div>
+<div id="auto-details">Automatic sync is off.</div>
+<section id="run-panel" aria-label="Last Amazon sync run">
+<h2>Last sync result</h2>
+<div id="run-status" role="status" aria-live="polite">No completed sync recorded.</div>
+<p id="run-details" class="muted">An attempted check does not mean transaction Notes were saved.</p>
+</section>
 <p class="muted">Uses your existing Amazon and Ledger sign-ins. No passwords are saved in the extension. It may ask you to sign in again if either session expires.</p>
 </section>
 <details>
@@ -40,6 +48,6 @@ a{color:#175dad}
 <button id="sync" type="button">Open manual import preview</button>
 </details>
 <p id="message" role="status" aria-live="polite"></p>
-<p class="muted">Payment-first preview reads the visible transactions list and checks up to 30 linked orders. Order-scoped products remain Possible; multi-item price allocation still requires Amazon's ZIP export. Browser must be open for scheduled checks. Not compatible with iPad/iPhone.</p>
+<p class="muted">Payment-first preview reads the visible transactions list and checks up to 30 linked orders. Order-scoped products remain Possible; multi-item price allocation still requires Amazon's ZIP export. Orion iPhone extension support is experimental. Automatic background checks are disabled on iPhone; use Sync now and inspect Last sync result.</p>
 <a href="https://github.com/markbobthomas/household-ledger/blob/main/browser/amazon-ledger/README.md" target="_blank" rel="noopener noreferrer">Setup and troubleshooting guide</a>
 <script src="popup.js"></script></body></html>

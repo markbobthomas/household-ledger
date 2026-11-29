@@ -207,6 +207,14 @@ module.exports=(async()=>{
     assert.equal(await page.locator('#amazon-sync-verification').getAttribute('open'),null,
      'Amazon sync verification instructions are collapsed until requested');
     await page.locator('#amazon-sync-verification > summary').click();
+    assert.equal(await page.locator('#orion-update-help').getAttribute('open'),null,
+     'Orion update instructions stay collapsed on load');
+    await page.locator('#orion-update-help > summary').click();
+    const update=await page.locator('#orion-update-help').innerText();
+    for(const phrase of ['v0.3.1','does not update automatically','Files',
+     'Orion','Extensions','Install from File','Last sync result'])
+     assert(update.includes(phrase),'Missing Orion update help: '+phrase);
+    await page.locator('#orion-update-help > summary').click();
     const verification=await page.locator('#amazon-sync-verification').innerText();
     for(const phrase of ['Sync now','Payments read','Notes saved: 0',
      'Transactions','Activity','Note','Possible Amazon:',

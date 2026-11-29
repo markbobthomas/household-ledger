@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Ledger Amazon Payments Sync",
-  "version": "0.3.0",
-  "description": "Read Amazon payment transactions and linked orders in your signed-in desktop browser, then match Notes in private Ledger.",
+  "version": "0.3.1",
+  "description": "Read Amazon payment transactions and linked orders in your signed-in browser, then match Notes in private Ledger.",
   "permissions": [
     "activeTab",
     "scripting",
