@@ -1,0 +1,3 @@
+# Orion v0.3.2 previous Current state — preserved verbatim
+
+**2026-11-29 — Orion v0.3.2 MERGED / RENDER LIVE:** [PR #874](https://github.com/markbobthomas/household-ledger/pull/874) merged as `4548750` (head `0b39c96`). Banking/forecast CI #46274182454 and desktop Chromium/iPhone WebKit CI #46274182477 passed. Mobile scans visible Amazon Payments (up to eight orders), focuses a signed-in Ledger tab, and distinguishes Action needed from saved Notes; iPhone alarms remain off. Existing private Render deployment `4548750` is live (14:44:08Z). Owner must reinstall v0.3.2; real Orion/Amazon Notes saving remains unverified. No bank or server settings changed.
