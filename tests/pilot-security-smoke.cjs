@@ -150,6 +150,13 @@ function post(route,body={},cookie='',extra={}){
   assert.equal((await get('/ledger-icon-512.png',false)).status,200);
   assert.equal((await get('/lite.webmanifest',false)).status,200,
     'Lite manifest is readable without Full Ledger sign-in');
+  const litePage=await get('/categorize',false);
+  assert.equal(litePage.status,200,'Shared Lite is available without owner sign-in');
+  assert.match(litePage.headers['content-security-policy'],/manifest-src 'self'/,
+    'Lite CSP permits its same-origin Home Screen manifest');
+  assert.match(litePage.headers['content-security-policy'],/img-src 'self'/,
+    'Lite CSP permits its bank icon for shared users');
+  assert.match(litePage.body,/apple-touch-icon/);
   const liteManifest=JSON.parse((await get('/lite.webmanifest',false)).body);
   assert.equal(liteManifest.id,'/categorize');
   assert.equal(liteManifest.start_url,undefined,
