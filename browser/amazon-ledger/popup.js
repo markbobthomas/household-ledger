@@ -45,6 +45,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
   headline='Completed'+when(run.finishedAt||data.lastAutoSuccess);
   detail='Payments read: '+Number(run.paymentsRead||0)+
    '\nOrders checked: '+Number(run.ordersChecked||0)+
+   (run.visibleCharges?'\nVisible charge entries identified: '+Number(run.visibleCharges):'')+
    '\nNotes saved: '+Number(run.notes||0)+
    '\nRecovered from earlier Amazon evidence: '+Number(run.restored||0)+
    '\nPossible matches: '+Number(run.possible||0)+
