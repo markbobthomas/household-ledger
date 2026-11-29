@@ -142,10 +142,30 @@ function post(route,body={},cookie='',extra={}){
   assert.equal((await get('/pilot/data-source.js',true)).status,200);
   assert.match(ledger.body,/manifest[.]webmanifest/,'Private app exposes install manifest');
   assert.match(ledger.body,/apple-touch-icon/,'iPhone gets an app icon');
+  const houseIcons=[['ledger-icon.png',180],['ledger-icon-192.png',192],['ledger-icon-512.png',512]];
+  for(const [filename,size] of houseIcons){
+   const bytes=fs.readFileSync(path.join(__dirname,'..',filename));
+   assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a','Home Screen file must be PNG');
+   assert.equal(bytes.readUInt32BE(16),size,'House icon must match its declared width');
+   assert.equal(bytes.readUInt32BE(20),size,'House icon must match its declared height');
+   assert.ok(bytes.includes(Buffer.from([139,220,171])),
+    'House dollar symbol uses the exact under-budget green #8BDCAB');
+  }
+  for(const pageFile of ['pilot/ai-review.html','pilot/amazon-import.html','pilot/index.html']){
+   const source=fs.readFileSync(path.join(__dirname,'..',pageFile),'utf8');
+   assert.match(source,/apple-touch-icon[^>]+pink-house-mint-1/,
+    pageFile+' must show the new house Home Screen artwork');
+  }
+  for(const manifestFile of ['manifest.webmanifest','lite.webmanifest']){
+   const iconManifest=JSON.parse(fs.readFileSync(path.join(__dirname,'..',manifestFile),'utf8'));
+   assert.ok(iconManifest.icons.every(icon=>icon.src.includes('pink-house-mint-1')),
+    manifestFile+' must cache-bust all icon sizes');
+  }
+
   assert.equal((await get('/manifest.webmanifest',false)).status,303,
     'Install manifest is never exposed without private authentication');
   assert.equal((await get('/ledger-icon.png',false)).status,200,
-    'Pink bank icon is accessible to unsigned shared Lite users');
+    'House icon is accessible to unsigned shared Lite users');
   assert.equal((await get('/ledger-icon-192.png',false)).status,200);
   assert.equal((await get('/ledger-icon-512.png',false)).status,200);
   assert.equal((await get('/lite.webmanifest',false)).status,200,
@@ -155,7 +175,7 @@ function post(route,body={},cookie='',extra={}){
   assert.match(litePage.headers['content-security-policy'],/manifest-src 'self'/,
     'Lite CSP permits its same-origin Home Screen manifest');
   assert.match(litePage.headers['content-security-policy'],/img-src 'self'/,
-    'Lite CSP permits its bank icon for shared users');
+    'Lite CSP permits its house icon for shared users');
   assert.match(litePage.body,/apple-touch-icon/);
   const liteManifest=JSON.parse((await get('/lite.webmanifest',false)).body);
   assert.equal(liteManifest.id,'/categorize');
