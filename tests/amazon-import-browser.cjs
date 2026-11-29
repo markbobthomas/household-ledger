@@ -211,8 +211,8 @@ module.exports=(async()=>{
      'Orion update instructions stay collapsed on load');
     await page.locator('#orion-update-help > summary').click();
     const update=await page.locator('#orion-update-help').innerText();
-    for(const phrase of ['v0.3.1','does not update automatically','Files',
-     'Orion','Extensions','Install from File','Last sync result'])
+    for(const phrase of ['v0.3.2','does not update automatically','Files',
+     'Orion','Extensions','Install from File','Last sync result','Amazon Payments'])
      assert(update.includes(phrase),'Missing Orion update help: '+phrase);
     await page.locator('#orion-update-help > summary').click();
     const verification=await page.locator('#amazon-sync-verification').innerText();
