@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Chrome v0.3.4 RELEASE VERIFIED:** [PR #882](https://github.com/markbobthomas/household-ledger/pull/882) merged at `7da6dc3f70ab7352cac6f2eb07442a9b6b301b55`. Core banking/forecast CI [#46293090098](https://github.com/markbobthomas/household-ledger/actions/runs/46293090098) and desktop Chromium/iPhone WebKit CI [#46293090072](https://github.com/markbobthomas/household-ledger/actions/runs/46293090072) passed on exact head `cd0b4729cb2627568daa11219f1ae1885840bdeb`. Render deployment `dep-dc66jjutlv9c73a2irc0` reports **live** for exact merged SHA at `2026-11-29T18:07:45Z`. No banking data/Plaid/forecast mutation. Owner must replace/reload unpacked Chrome extension, verify popup v0.3.4 and try Sync now. Live signed-in Amazon parsing/Notes remain unverified.
+
 **2026-11-29 — Desktop Chrome v0.3.4 routing fix:** Owner clarified prior `Amazon Payments opened` status came from desktop Chrome, not Orion. Popup incorrectly sent all manual clicks into phone foreground mode. v0.3.4 routes desktop to the existing full one-click payment/order/Notes workflow with auto OFF, preserves Orion foreground behavior, and updates ZIP steps/tests. User must reload/reinstall Chrome's unpacked extension; real Amazon account acceptance remains unverified.
 
 **2026-11-29 — Orion first-tap field observation:** Extension reported `Action needed` immediately after opening Amazon Payments; scan explicitly did not start and no Notes were changed. Source and fictional foreground test confirm this is intentional two-tap behavior when the visible tab is not yet Payments; it is **not** a scan failure or successful sync. Next: owner loads the Transactions list, reopens extension from that tab, taps Sync now, and reports the resulting stage/counts. Real account acceptance remains unverified. No code change.
@@ -103,6 +105,10 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Chrome one-click fix merged, safety checked, Render live
+
+PR #882 merged code SHA `7da6dc3f`; core CI #46293090098 and Chromium/WebKit CI #46293090072 passed on head `cd0b4729`; existing private Render deploy is live at merge SHA. No new paid browser run or private bank data changed. Extension ZIP must be reinstalled/reloaded on desktop before owner-side acceptance; genuine Amazon charge-to-Note result pending.
 
 ### 2026-11-29 — Chrome manual sync routing correction
 
