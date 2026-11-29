@@ -1913,19 +1913,23 @@ async function start(port=Number(env.PORT||8788)){
      newCloud={...oldCloud,enabled:false,
       lastOutcome:'TinyFish automatic checks OFF; desktop Amazon extension selected'};
     const matched=new Set([...(plan?.matchedKeys||[]),...(plan?.possibleKeys||[])]),
-     pendingKeys=targets.filter(key=>byKey.get(key)?.pending===true),
+     // Unresolved counts mean missing Notes, not already-noted Possible
+     // charges that were merely rechecked for stronger evidence.
+     unnoted=targets.filter(key=>!String(before.predictions?.transactionNotes?.[key]||'').trim()),
+     pendingKeys=unnoted.filter(key=>byKey.get(key)?.pending===true),
      pendingMatched=pendingKeys.filter(key=>matched.has(key)),
      pendingSaved=pendingKeys.filter(key=>
       !String(before.predictions?.transactionNotes?.[key]||'').trim()&&
       !!String(plan?.nextPredictions?.transactionNotes?.[key]||'').trim()),
-     postedMatched=targets.filter(key=>byKey.get(key)?.pending!==true&&matched.has(key));
-    const report={paymentRows:payments.length,eligibleBankCharges:targets.length,
+     postedMatched=unnoted.filter(key=>byKey.get(key)?.pending!==true&&matched.has(key));
+    const report={paymentRows:payments.length,eligibleBankCharges:unnoted.length,
+     checkedBankCharges:targets.length,
      pendingEligibleBankCharges:pendingKeys.length,
      pendingMatchedBankCharges:pendingMatched.length,
      pendingNotesSaved:pendingSaved.length,
      pendingUnmatchedBankCharges:pendingKeys.length-pendingMatched.length,
-     postedUnmatchedBankCharges:targets.length-pendingKeys.length-postedMatched.length,
-     unmatchedBankCharges:targets.length-matched.size,
+     postedUnmatchedBankCharges:unnoted.length-pendingKeys.length-postedMatched.length,
+     unmatchedBankCharges:unnoted.length-pendingMatched.length-postedMatched.length,
      possibleMatches:plan?.paymentPossible||0,confirmedMatches:plan?.paymentMatches||0,
      savedNotes:plan?.report?.notesReady||0,applied:plan?.ready||0,
      tinyFishAutomaticDisabled:true};
