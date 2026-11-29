@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Orion first-tap field observation:** Extension reported `Action needed` immediately after opening Amazon Payments; scan explicitly did not start and no Notes were changed. Source and fictional foreground test confirm this is intentional two-tap behavior when the visible tab is not yet Payments; it is **not** a scan failure or successful sync. Next: owner loads the Transactions list, reopens extension from that tab, taps Sync now, and reports the resulting stage/counts. Real account acceptance remains unverified. No code change.
+
 **2026-11-29 — Orion/Chrome extension setup VERIFIED LIVE:** [PR #879](https://github.com/markbobthomas/household-ledger/pull/879) merged at `057f8cc7f8ef77df4668cf41ec10a8d8fc20d4f8` (exact tested head `4869067953c5ee5acd6ee6e966d4a79ea1d77d7c`). Core banking/forecast CI [#46278320978](https://github.com/markbobthomas/household-ledger/actions/runs/46278320978) and desktop Chromium/iPhone WebKit CI [#46278320913](https://github.com/markbobthomas/household-ledger/actions/runs/46278320913) passed. Ledger → Amazon purchases now has independent expandable Orion iPhone and desktop Chrome/Edge steps with two authenticated ZIP downloads, `/amazon-extension/orion.zip` and `/amazon-extension/chrome.zip`. Both archives contain current source and browser-specific install instructions; ZIP CRC/source parity, auth-gated downloads and no bank mutation tested. Existing private Render deployment `057f8cc` is **live** (`2026-11-29T15:28:48Z`). No extension logic, bank state, Plaid, or service settings changed. Real signed-in Amazon-to-Ledger sync remains unverified, especially on Orion; use ZIP/CSV manual importer as fallback.
 
 **Prior v0.3.3 / reliability audit records:** [Preserved verbatim](docs/archive/PROJECT_LEDGER_2026-11-29_amazon_audit_and_v033_status.md); see [technical risk assessment](docs/AMAZON_EXTENSION_RELIABILITY_AUDIT_2026-11-29.md).
@@ -99,6 +101,10 @@ Earlier current-state snapshots are preserved [verbatim in the dated archive](do
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Orion first-tap status investigated (no code change)
+
+Observed first-run `Action needed: Amazon Payments opened` matches current v0.3.3 `automaticSync(...,{mobile:true})` handoff and its fictional `amazon-orion-foreground-smoke` test. The scan never started, so no Notes could have been saved. Owner's next step is second tap from a loaded, signed-in Transactions tab with a signed-in Ledger tab also open. Real-device acceptance still pending; do not infer success. Documentation-only record.
 
 **2026-11-29 — Browser extension ZIP release:** PR #879 merged; safety, real ZIP integrity and private-download tests, plus desktop Chromium/iPhone WebKit interactions passed. Render live commit `057f8cc` verified. Two user-expandable guides, two small ZIPs, one shared extension codebase; no bank changes. Real Amazon extraction still needs signed-in acceptance.
 
