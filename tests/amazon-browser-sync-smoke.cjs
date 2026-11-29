@@ -53,6 +53,7 @@ const vm=require('node:vm');
  const saved={ledgerOrigin:'https://ledger.example.test',autoEnabled:false};
  const tabs=new Map(),created=[],removed=[],alarmCalls=[],uploads=[];
  let tabCounter=0,listener=null,alarmListener=null,onStartup=null,onInstalled=null,allowAmazon=true,amazonRedirect=false;
+ let pauseNextAmazon=false,releaseAmazonPause=null;
  const fakeChrome={
   runtime:{id:'extension-fixture',onMessage:{addListener(fn){listener=fn}},
    onStartup:{addListener(fn){onStartup=fn}},onInstalled:{addListener(fn){onInstalled=fn}}},
@@ -72,6 +73,10 @@ const vm=require('node:vm');
   tabs:{
    async get(id){return tabs.get(id)},
    async create({url,active}){
+    if(pauseNextAmazon&&url.includes('/cpe/yourpayments/transactions')){
+     pauseNextAmazon=false;
+     await new Promise(resolve=>{releaseAmazonPause=resolve});
+    }
     const tab={id:++tabCounter,url:amazonRedirect&&url.includes('amazon.com')?
       'https://www.amazon.com/ap/signin':url,status:'complete',active};
     tabs.set(tab.id,tab);created.push(tab);return tab;
@@ -137,6 +142,14 @@ const vm=require('node:vm');
  assert.equal(saved.lastAutoResult.applied,1);
  assert.equal(saved.lastAutoResult.possible,1);
  assert.equal(saved.lastAutoError,'');
+ assert.equal(saved.lastRunStatus.status,'completed','A completed run must persist explicit completion');
+ assert.equal(saved.lastRunStatus.paymentsRead,1);
+ assert.equal(saved.lastRunStatus.notes,1,'Saved Notes are visible even after the popup closes');
+ const completed=await send('LEDGER_AMAZON_STATUS');
+ assert.equal(completed.ok,true);
+ assert.equal(completed.run.status,'completed');
+ assert.equal(completed.run.notes,1);
+ assert.equal(completed.active,false);
  assert(!Object.hasOwn(saved,'amazonPassword'),'No Amazon password is persisted');
  assert(!Object.hasOwn(saved,'orderCsv'),'No order CSV is persisted');
  alarmListener({name:'ledger-amazon-every-six-hours'});
@@ -147,6 +160,8 @@ const vm=require('node:vm');
  assert.equal(failed.ok,false,'Amazon sign-in interruption is not a success');
  assert.match(failed.error,/sign-in or verification/);
  assert.match(saved.lastAutoError,/sign-in or verification/);
+ assert.equal(saved.lastRunStatus.status,'failed','A failed scan must not appear completed');
+ assert.match(saved.lastRunStatus.stage,/sign-in or verification/);
  assert.equal(removed.length,7,'Amazon tab closes even on failed sign-in');
  const prior=uploads.length;
  assert.equal((await send('LEDGER_AMAZON_AUTO_DISABLE')).enabled,false);
@@ -156,6 +171,31 @@ const vm=require('node:vm');
  assert.equal(uploads.length,prior,'No import occurs after disabling');
  assert.equal(created.length,7,'No new background tabs after disabling');
  assert.equal(typeof onInstalled,'function');
+ // While a run is in progress, reopening the popup can obtain its persisted
+ // stage; duplicate clicks must not start another charge scan.
+ amazonRedirect=false;pauseNextAmazon=true;
+ const inFlight=send('LEDGER_AMAZON_CHECK_NOW');
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const active=await send('LEDGER_AMAZON_STATUS');
+ assert.equal(active.active,true);
+ assert.equal(active.run.status,'running');
+ assert.match(active.run.stage,/Opening Amazon Payments/);
+ const duplicate=await send('LEDGER_AMAZON_CHECK_NOW');
+ assert.equal(duplicate.busy,true,'Repeated Sync now cannot overlap another run');
+ assert.equal(saved.lastRunStatus.status,'running');
+ assert.equal(typeof releaseAmazonPause,'function');
+ releaseAmazonPause();
+ const final=await inFlight;
+ assert.equal(final.ok,true);
+ assert.equal((await send('LEDGER_AMAZON_STATUS')).run.status,'completed');
+ // A suspended/killed Orion worker may leave a persisted running snapshot.
+ // If no in-memory job exists, mark it interrupted, never successful.
+ saved.lastRunStatus={status:'running',startedAt:'2026-11-28T21:30:00Z',
+  stage:'Checking orders…',ledgerOrigin:'https://ledger.example.test'};
+ const interrupted=await send('LEDGER_AMAZON_STATUS');
+ assert.equal(interrupted.active,false);
+ assert.equal(interrupted.run.status,'interrupted');
+ assert.match(interrupted.run.stage,/No new Notes are confirmed/);
  console.log('Payment-first six-hour Amazon sync: alarm, order details, private save, status, sign-in recovery, disable PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
 
