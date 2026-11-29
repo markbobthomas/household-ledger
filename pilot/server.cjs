@@ -1895,7 +1895,10 @@ async function start(port=Number(env.PORT||8788)){
     }catch(error){return respond(400,{error:String(error.message||error).slice(0,170)})}
     const before=structuredClone(state.ledgerAdjustments||{}),
      oldCloud=structuredClone(state.amazonCloud||{}),
-     targets=cloudAmazon.manualCandidates(state).map(t=>t.key),
+     candidates=cloudAmazon.manualCandidates(state),
+     targets=candidates.map(t=>t.key),
+     byKey=new Map(Object.values(state.transactions||{}).map(t=>[
+      require('./amazon-pairing.cjs').keyFor(t),t])),
      categories=savedCategoryChoices(before.predictions,before.customCategories,
       before.categoryOverrides);
     let plan=null;
@@ -1909,7 +1912,20 @@ async function start(port=Number(env.PORT||8788)){
      oldEnabled=oldCloud.enabled===true,
      newCloud={...oldCloud,enabled:false,
       lastOutcome:'TinyFish automatic checks OFF; desktop Amazon extension selected'};
+    const matched=new Set([...(plan?.matchedKeys||[]),...(plan?.possibleKeys||[])]),
+     pendingKeys=targets.filter(key=>byKey.get(key)?.pending===true),
+     pendingMatched=pendingKeys.filter(key=>matched.has(key)),
+     pendingSaved=pendingKeys.filter(key=>
+      !String(before.predictions?.transactionNotes?.[key]||'').trim()&&
+      !!String(plan?.nextPredictions?.transactionNotes?.[key]||'').trim()),
+     postedMatched=targets.filter(key=>byKey.get(key)?.pending!==true&&matched.has(key));
     const report={paymentRows:payments.length,eligibleBankCharges:targets.length,
+     pendingEligibleBankCharges:pendingKeys.length,
+     pendingMatchedBankCharges:pendingMatched.length,
+     pendingNotesSaved:pendingSaved.length,
+     pendingUnmatchedBankCharges:pendingKeys.length-pendingMatched.length,
+     postedUnmatchedBankCharges:targets.length-pendingKeys.length-postedMatched.length,
+     unmatchedBankCharges:targets.length-matched.size,
      possibleMatches:plan?.paymentPossible||0,confirmedMatches:plan?.paymentMatches||0,
      savedNotes:plan?.report?.notesReady||0,applied:plan?.ready||0,
      tinyFishAutomaticDisabled:true};
