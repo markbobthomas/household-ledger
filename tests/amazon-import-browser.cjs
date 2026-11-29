@@ -192,17 +192,43 @@ module.exports=(async()=>{
     assert.match(await page.locator('#review-count').innerText(),/2 remaining/);
     assert.equal(await page.locator('#results').isHidden(),true,'No diagnostics before import');
     assert.equal(await page.locator('#browser-sync-setup').count(),1,
-     'Orion iPhone setup must replace the desktop-first guide, not duplicate it');
-    assert.equal(await page.locator('#browser-sync-setup h2').innerText(),
-     'Install Amazon sync in Orion (iPhone)');
-    assert.equal(await page.locator('#orion-install-steps > li').count(),7,
-     'Every iPhone installation, pairing and manual-test step is shown');
+     'One browser-extension setup section, with independently expandable guides');
+    assert.equal(await page.locator('#browser-sync-setup h2').first().innerText(),
+     'Install Amazon payment sync');
+    for(const name of ['orion','chrome']){
+     assert.equal(await page.locator('#'+name+'-setup').getAttribute('open'),null,
+      'Browser setup must begin collapsed: '+name);
+     assert.equal(await page.locator('#'+name+'-install-steps > li').count(),7,
+      'All seven browser-specific instructions remain available: '+name);
+     const dl=page.locator('#'+name+'-zip-download');
+     assert.equal(await dl.getAttribute('href'),'/amazon-extension/'+name+'.zip');
+     assert.equal(await dl.getAttribute('download'),
+      'Ledger-Amazon-'+(name==='orion'?'Orion':'Chrome')+'.zip');
+    }
+    await page.locator('#orion-setup > summary').click();
+    assert.notEqual(await page.locator('#orion-setup').getAttribute('open'),null);
+    assert.equal(await page.locator('#chrome-setup').getAttribute('open'),null,
+     'Opening Orion must not automatically open Chrome');
     const orionSteps=await page.locator('#orion-install-steps').innerText();
     for(const phrase of ['Settings','Extensions','Chrome extensions',
-     'Download Ledger ZIP','Files','Downloads','Install from File',
+     'Download Orion extension ZIP','Files','Downloads','Install from File',
      'On My iPhone','Orion','Move','amazon-ledger','manifest.json',
      'verify it appears','Amazon','Your Payments','Connect Ledger','Sync now'])
      assert(orionSteps.includes(phrase),'Missing explicit Orion instruction: '+phrase);
+    await page.locator('#chrome-setup > summary').click();
+    assert.notEqual(await page.locator('#chrome-setup').getAttribute('open'),null);
+    assert.notEqual(await page.locator('#orion-setup').getAttribute('open'),null,
+     'Either guide can remain expanded independently');
+    const chromeSteps=await page.locator('#chrome-install-steps').innerText();
+    for(const phrase of ['Mac or Windows','Download Chrome extension ZIP',
+     'chrome://extensions','edge://extensions','Developer mode','Load unpacked',
+     'manifest.json','pin','Amazon','Transactions','Connect Ledger','Sync now',
+     'Notes saved: 0'])
+     assert(chromeSteps.includes(phrase),'Missing explicit Chrome instruction: '+phrase);
+    await page.locator('#chrome-setup > summary').click();
+    assert.equal(await page.locator('#chrome-setup').getAttribute('open'),null);
+    assert.notEqual(await page.locator('#orion-setup').getAttribute('open'),null,
+     'Closing Chrome must leave Orion guide expanded');
     assert.equal(await page.locator('#amazon-copy-address').isVisible(),true);
     assert.equal(await page.locator('#amazon-sync-verification').getAttribute('open'),null,
      'Amazon sync verification instructions are collapsed until requested');
@@ -221,6 +247,7 @@ module.exports=(async()=>{
      'Saved Amazon matching quality','cumulative','six-hour'])
      assert(verification.includes(phrase),'Missing sync verification instruction: '+phrase);
     await page.locator('#amazon-sync-verification > summary').click();
+    await page.locator('#orion-setup > summary').click();
     // Copy must work with a direct mobile tap and must send only the
     // private website origin, never the /pilot page path or query.
     await page.evaluate(()=>{
