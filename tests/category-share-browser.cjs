@@ -141,7 +141,7 @@ module.exports=(async()=>{
     document.querySelector('.brand-icon')?.naturalWidth===180);
    assert.equal(await page.locator('.brand-icon').evaluate(img=>img.naturalWidth),180,
     name+': header logo loads without Full Ledger sign-in');
-   const manifest=await (await page.request.get('/lite.webmanifest')).json();
+   const manifest=await (await page.request.get(new URL('/lite.webmanifest',page.url()).href)).json();
    assert.equal(manifest.id,'/categorize');
    assert.equal(manifest.start_url,undefined,
     name+': install defaults to the Lite shared URL');
