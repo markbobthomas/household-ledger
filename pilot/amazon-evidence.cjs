@@ -3,9 +3,12 @@
 // The display Note is derived from full titles; the Note is NOT the source record.
 const {classify}=require('./amazon-import.cjs');
 const {keyFor,itemNote}=require('./amazon-pairing.cjs');
-const isAmazon=t=>t&&t.pending!==true&&Number(t.amount)>0&&
+const isAmazonBrowser=t=>t&&Number(t.amount)>0&&
  /(?:^|\W)(?:amazon|amzn|amz)(?:\W|$)/i.test(String(t.merchant||'')+' '+String(t.name||''))&&
  /^\d{4}-\d{2}-\d{2}$/.test(String(t.date||''));
+// Only browser payment matching admits pending bank authorizations;
+// existing posted-only reporting and ZIP/cloud matching are unchanged.
+const isAmazon=t=>t?.pending!==true&&isAmazonBrowser(t);
 const amount=t=>Math.round(Number(t.amount)*100);
 function lines(items){
  if(!Array.isArray(items))return [];
@@ -177,4 +180,4 @@ function review(transactions={},adjustments={},categories=[]){
   stats:{amazonCharges:total,confirmed,possible,unmatched,notes:hasNotes,review:items.length,
    ...quality(transactions,adjustments)}};
 }
-module.exports={isAmazon,amount,lines,fromMatch,valid,category,note,review,quality};
+module.exports={isAmazon,isAmazonBrowser,amount,lines,fromMatch,valid,category,note,review,quality};
