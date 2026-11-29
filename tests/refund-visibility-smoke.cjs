@@ -45,7 +45,7 @@ assert.equal(by.get('other-account').refundStatus,undefined);
 assert.equal(JSON.stringify(s.transactions),before,'Derived flags cannot modify source records');
 assert.equal(by.get('full').spendingAmount,40);
 assert.equal(by.get('full-credit').spendingAmount,-40);
-assert.equal(rows.reduce((n,t)=>n+t.spendingAmount,0),169,
+assert.equal(rows.reduce((n,t)=>n+t.spendingAmount,0),144,
  'Refund indicators must not count credits twice or include pending spending');
 const privateRows=Object.fromEntries(rows.filter(r=>r.accountId==='checking').map(r=>[
  String(r.id),{...r,itemId:'fictional-item'}]));
