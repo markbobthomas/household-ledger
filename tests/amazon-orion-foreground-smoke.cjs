@@ -90,6 +90,8 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
  assert.equal(scripts.filter(x=>x.files?.[0]==='payment-scraper.js').length,1);
  const priorSuccess=saved.lastAutoSuccess;
  tabs.delete(1);
+ // User returns to the already-open Payments tab before trying without Ledger.
+ for(const tab of tabs.values())tab.active=tab.url===amazon;
  const missing=await send('LEDGER_AMAZON_CHECK_NOW');
  assert.equal(missing.ok,true);
  assert.equal(saved.lastRunStatus.status,'needs-action');
