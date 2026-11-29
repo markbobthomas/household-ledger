@@ -225,6 +225,8 @@ module.exports=(async()=>{
      'manifest.json','pin','Amazon','Transactions','Connect Ledger','Sync now',
      'Notes saved: 0'])
      assert(chromeSteps.includes(phrase),'Missing explicit Chrome instruction: '+phrase);
+    assert(chromeSteps.includes('no second click is needed'),
+     'Chrome desktop guide must require only one Sync now click');
     await page.locator('#chrome-setup > summary').click();
     assert.equal(await page.locator('#chrome-setup').getAttribute('open'),null);
     assert.notEqual(await page.locator('#orion-setup').getAttribute('open'),null,
@@ -237,7 +239,7 @@ module.exports=(async()=>{
      'Orion update instructions stay collapsed on load');
     await page.locator('#orion-update-help > summary').click();
     const update=await page.locator('#orion-update-help').innerText();
-    for(const phrase of ['v0.3.3','does not update automatically','Files',
+    for(const phrase of ['v0.3.4','does not update automatically','Files',
      'Orion','Extensions','Install from File','Last sync result','Amazon Payments'])
      assert(update.includes(phrase),'Missing Orion update help: '+phrase);
     await page.locator('#orion-update-help > summary').click();
