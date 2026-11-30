@@ -44,6 +44,10 @@ function showRunStatus(run,data,active=false,unavailable=false){
  if(run?.status==='completed'){
   headline='Completed'+when(run.finishedAt||data.lastAutoSuccess);
   detail='Payments read: '+Number(run.paymentsRead||0)+
+   '\nCredited refund rows read: '+Number(run.refundsRead||0)+
+   '\nRefunds linked to purchases: '+Number(run.refundsMatched||0)+
+   '\nNew refund statuses saved: '+Number(run.refundsSaved||0)+
+   '\nRefunds requiring identification: '+Number(run.refundsUnmatched||0)+
    '\nOrders checked: '+Number(run.ordersChecked||0)+
    (run.visibleCharges?'\nVisible charge entries identified: '+Number(run.visibleCharges):'')+
    (run.ambiguousCharges?'\nAmbiguous multi-order charge entries skipped: '+Number(run.ambiguousCharges):'')+
