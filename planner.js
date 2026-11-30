@@ -2273,23 +2273,13 @@ function historyInsights(rows,view,options={}){
    const bill=confirmedBills.get(String(r.id)),
     posted=categorySpendingCents(r,options.cardSettlementIds,bill),
     provisional=pendingBudgetCents(r,options.cardSettlementIds,bill),
-    lines=r.amazonAllocation?.lines,
-    valid=posted>0&&!r.pending&&Array.isArray(lines)&&lines.length&&
-     lines.every(line=>Number.isSafeInteger(line.cents)&&line.cents>0&&
-      typeof line.category==='string')&&
-     lines.reduce((sum,line)=>sum+line.cents,0)===posted,
     portions=new Map();
-   if(Array.isArray(r.budgetRefundParts))for(const line of r.budgetRefundParts){
+   for(const line of presentation.budgetParts(r,posted,String(bill?.category||r.category||'Other'))){
     const part=portions.get(line.category)||{cents:0,titles:[]};
-    part.cents+=line.cents;part.titles.push(line.title);
+    part.cents+=line.cents;
+    if(line.title)part.titles.push(line.title);
     portions.set(line.category,part);
    }
-   else if(valid)for(const line of lines){
-    const part=portions.get(line.category)||{cents:0,titles:[]};
-    part.cents+=line.cents;part.titles.push(line.title);
-    portions.set(line.category,part);
-   }
-   else portions.set(String(bill?.category||r.category||'Other'),{cents:posted,titles:[]});
    for(const [category,part] of portions){
     const g=groups.get(category)||{name:category,cents:0,count:0,pendingCents:0,pendingCount:0,
      expectedCents:0,expectedCount:0,items:[]};
