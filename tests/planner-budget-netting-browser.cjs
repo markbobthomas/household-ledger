@@ -259,9 +259,15 @@ module.exports=(async()=>{
     name+': Full Budget uses Lite-style heading with amount, not a compressed table');
    assert.equal(await firstCard.locator('.history-budget-card-meta').count(),1,
     name+': Full Budget includes the target and bank/expected breakdown');
-   const compactMeta=await firstCard.locator('.history-budget-card-meta').innerText();
+   const budgetedCard=page.locator('.history-category-item').filter({
+    has:page.locator('[data-history-budget-display]:not([data-budget-monthly=""])')
+   }).first();
+   assert.ok(await budgetedCard.count()>0,name+': fixture includes at least one budgeted category');
+   const compactMeta=await budgetedCard.locator('.history-budget-card-meta').innerText();
    assert.match(compactMeta,/of\s+\$[\d,.]+\s+budget/i,
     name+': Full displays the same inline \"of $100 budget\" line as Lite');
+   assert.match(await firstCard.locator('.history-budget-card-meta').innerText(),/budget not set/i,
+    name+': Unbudgeted categories remain plainly labeled without awkward vertical placeholders');
    assert.equal(await firstCard.locator('.history-category-drill').count(),1,
     name+': the View transactions control is below the progress bar');
    assert.match(await firstCard.locator('.history-category-drill').innerText(),/View \d+ transactions?/,
