@@ -3506,7 +3506,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
   ],availableCategoryRows=categoryRows.filter(item=>!reviewSkipped.has(reviewCategoryKey(item.kind,item.id))),
   shownCategories=sortedReviewRows(availableCategoryRows,item=>item.date,
    item=>item.merchant,item=>item.amount).slice(0,categoryReviewLimit),
-  selectableCategories=shownCategories.filter(item=>!item.creditKind),
+  selectableCategories=shownCategories,
   categoryRow=item=>{
    const label=item.isPlan?'Bill':'Transaction',key=reviewCategoryKey(item.kind,item.id);
    const openAttrs=item.isPlan?
@@ -3514,10 +3514,11 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
     ' data-review-bank-id="'+escapeHTML(item.id)+'" data-review-bank-account="'+escapeHTML(item.accountId||'')+'"';
    return '<div class="category-review-row" data-category-review-form data-review-order-date="'+escapeHTML(item.date||'')+'" data-review-order-amount="'+escapeHTML(item.amount||0)+'" data-category-kind="'+
     escapeHTML(item.kind)+'" data-category-id="'+escapeHTML(item.id)+'">'+
-    (item.creditKind?'<span class="review-category-check" aria-hidden="true"></span>':
     '<label class="review-category-check"><input type="checkbox" data-review-select-row data-review-category-key="'+
-     escapeHTML(key)+'" aria-label="Select '+escapeHTML(label.toLowerCase())+' '+escapeHTML(item.merchant)+'"'+
-     (reviewCategorySelected.has(key)?' checked':'')+'><span class="visually-hidden">Select</span></label>')+
+     escapeHTML(key)+'" data-review-credit-type="'+
+     (item.creditKind?(item.cardCredit?'card':'cash'):'category')+
+     '" aria-label="Select '+escapeHTML(item.creditKind?'credit review':label.toLowerCase())+' '+escapeHTML(item.merchant)+'"'+
+     (reviewCategorySelected.has(key)?' checked':'')+'><span class="visually-hidden">Select</span></label>'+
     '<button type="button" class="category-review-info category-review-open ledger-transaction-row"'+openAttrs+
      ' aria-label="Open '+escapeHTML(label.toLowerCase())+' details for '+escapeHTML(item.merchant)+'">'+
      '<span class="ledger-transaction-date">'+escapeHTML(item.date?dayLabel(item.date):'—')+'</span>'+
@@ -3557,7 +3558,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
     '</div>';
   };
  // A refreshed bank sync or resolved item must not leave a stale bulk choice.
- const activeKeys=new Set(categoryRows.filter(item=>!item.creditKind).map(item=>reviewCategoryKey(item.kind,item.id)));
+ const activeKeys=new Set(categoryRows.map(item=>reviewCategoryKey(item.kind,item.id)));
  for(const key of reviewCategorySelected)if(!activeKeys.has(key))reviewCategorySelected.delete(key);
  const reviewRecommendations=items=>sortedReviewRows(items,
   r=>r.lastDate||r.examples?.[0]?.date||r.nextDate,r=>r.merchant,r=>r.amount),
@@ -3712,7 +3713,10 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
      '<span data-review-bulk-count role="status" aria-live="polite">'+reviewCategorySelected.size+' selected</span>'+
      '<select data-review-bulk-category aria-label="Category for selected items"'+
       (reviewCategorySelected.size?'':' disabled')+'>'+categoryOptions()+'</select>'+
-     '<button type="button" class="btn primary" data-review-bulk-apply disabled>Apply to selected</button>'+
+     '<button type="button" class="btn primary" data-review-bulk-apply disabled>Apply category</button>'+
+     '<select data-review-bulk-credit aria-label="Credit type for selected credits" disabled>'+
+      '<option value="" selected disabled>Choose credit type</option></select>'+
+     '<button type="button" class="btn primary" data-review-bulk-credit-apply disabled>Apply credit type</button>'+
      '<button type="button" class="btn" data-review-bulk-dismiss disabled>Dismiss selected</button>'+
      '<button type="button" class="btn" data-review-bulk-clear'+
       (reviewCategorySelected.size?'':' disabled')+'>Clear</button>'+
@@ -5346,7 +5350,7 @@ document.addEventListener('click',async e=>{
    key=dismissCategory.dataset.reviewDismissCategory||
     dismissCategory.dataset.reviewRestoreCategory,
    selected=dismissCategory.hasAttribute('data-review-bulk-dismiss')?
-    eligible.filter(item=>!item.creditKind&&reviewCategorySelected.has(
+    eligible.filter(item=>reviewCategorySelected.has(
      reviewCategoryKey(item.kind,item.id))):
     eligible.filter(item=>reviewCategoryDecisionKey(item)===key);
   if(!selected.length){
