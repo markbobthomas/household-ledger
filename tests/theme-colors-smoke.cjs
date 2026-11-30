@@ -10,6 +10,28 @@ for(const key of theme.keys){
  assert.ok(choices.some(c=>c.hex===theme.defaults[key]),key+' default must be selectable');
  assert.ok(choices.every(c=>/^[#][a-f0-9]{6}$/.test(c.hex)&&c.name.length>0));
 }
+// Large visible light/dark and tone differences are intentional, not 12 near
+// duplicates. Check pairwise RGB separation and WCAG luminance range.
+const channels=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+const luminance=hex=>channels(hex).map(n=>{
+ const v=n/255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;
+}).reduce((sum,c,i)=>sum+c*[0.2126,0.7152,0.0722][i],0);
+for(const key of theme.keys){
+ const colors=theme.palettes[key].map(choice=>choice.hex),lumas=colors.map(luminance);
+ assert.ok(Math.max(...lumas)-Math.min(...lumas)>0.4,key+' should span pale and deep shades');
+ const minSeparation=Math.min(...colors.flatMap((color,i)=>colors.slice(i+1).map(other=>{
+  const a=channels(color),b=channels(other);
+  return Math.hypot(...a.map((channel,j)=>channel-b[j]));
+ })));
+ assert.ok(minSeparation>18,key+' swatches must be visually varied, not near duplicates');
+}
+// The prior release had several close shades. Existing household selections
+// remain valid, and their exact color is not silently replaced on reload.
+const prior={pink:'#d9a2b5',green:'#557d67',accent:'#ad95bf'};
+assert.ok(theme.keys.every(key=>!theme.palettes[key].some(x=>x.hex===prior[key])));
+assert.equal(theme.valid(prior),true);
+assert.deepEqual(theme.normalize(prior),prior);
+assert.deepEqual(theme.normalize({green:'#335d4e'}),{...theme.defaults,green:'#335d4e'});
 assert.equal(theme.valid(theme.defaults),true);
 assert.deepEqual(theme.normalize(undefined),theme.defaults);
 assert.deepEqual(theme.normalize({green:'#335d4e'}),{...theme.defaults,green:'#335d4e'});
