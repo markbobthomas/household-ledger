@@ -124,10 +124,10 @@ body.ledger-app button:is(.ledger-row-open,.ledger-transaction-row,.category-rev
  cursor:pointer;border-radius:4px;
 }
 body.ledger-app button:is(.ledger-row-open,.ledger-transaction-row,.category-review-open,.calendar-monthly-row,.unified-payment-trigger):hover{
- background:#eaf2fb!important;box-shadow:inset 3px 0 #175dad;
+ background:var(--ledger-transaction-hover)!important;box-shadow:inset 3px 0 var(--ledger-transaction-focus);
 }
 body.ledger-app button:is(.ledger-row-open,.ledger-transaction-row,.category-review-open,.calendar-monthly-row,.unified-payment-trigger):focus-visible{
- background:#eaf2fb!important;
+ background:var(--ledger-transaction-hover)!important;
 }
 body.ledger-app .schedule-card{
  border:1px solid #cdd7df!important;margin-bottom:6px;
