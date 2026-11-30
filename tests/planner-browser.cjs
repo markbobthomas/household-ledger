@@ -541,7 +541,7 @@ module.exports=(async()=>{
      size=el=>el?parseFloat(getComputedStyle(el).fontSize):null,
      box=el=>el?.getBoundingClientRect(),
      name=row?.querySelector('.history-category-name'),
-     count=name?.querySelector('small'),
+     count=row?.querySelector('.history-budget-expand,.history-budget-expand-empty'),
      actual=row?.querySelector('.history-category-actual'),
      input=row?.querySelector('.history-budget-target'),
      cols=root?.querySelector('.history-category-columns'),
@@ -1271,7 +1271,7 @@ module.exports=(async()=>{
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    await assertBudgetSorted();
    assert.match(await page.locator('[data-history-category-row="'+categoryName+'"] [data-history-budget-bar]')
-    .getAttribute('aria-label'),/spent of .* budget/,
+    .getAttribute('aria-label'),/spent(?: \+ expected)? of .* budget/,
     'The saved budget appears in the accessible progress description');
    assert.equal(await page.locator('.history-list-surface').count(),0,
     'Category view shows its tailored chart rather than duplicating line-item history');
@@ -1351,8 +1351,8 @@ module.exports=(async()=>{
    await chooseMonths(page,['2026-10']);
    assert.equal(await budgetCategoryCents(categoryName)-beforeOctober,9125,
     'Current-month Budget combines existing posted spending with future bill estimates');
-   assert.match(await page.locator('[data-history-category-row="'+categoryName+'"] .history-category-name').innerText(),
-    /expected/, 'Budget identifies predicted purchases on their category rows');
+   assert.match(await page.locator('[data-history-category-row="'+categoryName+'"] .history-budget-expand').innerText(),
+    /expected/, 'Budget identifies predicted purchases beside the Lite-style transaction link');
    await chooseMonths(page,['2026-11']);
    assert.equal(await budgetCategoryCents(categoryName)-beforeNovember,12345,
     'Future Budget counts credit card expected charges, not the settlement');
@@ -1422,38 +1422,58 @@ module.exports=(async()=>{
      'Budget categories use the panel width rather than a half-width chart legend at '+width);
     const dimensions=await budgetRow.evaluate(row=>{
      const bounds=el=>el.getBoundingClientRect(),
-      rect=sel=>bounds(row.querySelector(sel)),
-      card=bounds(row),
-      head=rect('.history-budget-card-head'),
-      name=rect('.history-category-drill'),
+      rect=selector=>bounds(row.querySelector(selector)),
+      card=bounds(row),head=rect('.history-budget-card-head'),
+      name=rect('.history-category-name'),label=rect('.history-category-label-cell'),
+      amount=rect('.history-category-actual'),meta=rect('.history-budget-card-meta'),
+      target=rect('.history-budget-target'),
       bar=rect('[data-history-budget-bar]'),
-      actual=rect('.history-category-actual'),
-      meta=rect('.history-budget-card-meta'),
-      target=rect('.history-budget-target');
-     return {cardWidth:card.width,headLeft:head.left,headRight:head.right,
-      headBottom:head.bottom,nameLeft:name.left,nameRight:name.right,
-      actualLeft:actual.left,actualRight:actual.right,
-      barLeft:bar.left,barRight:bar.right,barTop:bar.top,barWidth:bar.width,
-      barHeight:bar.height,metaTop:meta.top,metaBottom:meta.bottom,
-      targetLeft:target.left,targetRight:target.right,
+      toggle=rect('.history-budget-expand'),
+      targetStyle=getComputedStyle(row.querySelector('.history-budget-target')),
+      over=row.querySelector('.history-budget-difference.over');
+     return {cardWidth:card.width,cardHeight:card.height,
+      headLeft:head.left,headRight:head.right,headBottom:head.bottom,
+      nameLeft:name.left,nameRight:name.right,
+      labelLeft:label.left,labelRight:label.right,
+      amountLeft:amount.left,amountRight:amount.right,
+      metaTop:meta.top,metaBottom:meta.bottom,
+      targetTop:target.top,targetBottom:target.bottom,
+      targetHeight:target.height,targetPosition:targetStyle.position,
+      targetMinHeight:targetStyle.minHeight,targetTextAlign:targetStyle.textAlign,
+      barTop:bar.top,barBottom:bar.bottom,barWidth:bar.width,
+      toggleTop:toggle.top,toggleBottom:toggle.bottom,
+      overPosition:over?getComputedStyle(over).position:null,
       viewport:document.documentElement.scrollWidth};
     });
     assert.ok(dimensions.barWidth>=dimensions.cardWidth-40&&
      dimensions.barWidth>=(width<=650?240:500)&&dimensions.viewport<=width+3,
-     'Responsive Full Budget bars are nearly card-wide without page overflow at '+
+     'Full Budget progress spans the usable card width without overflow at '+
       width+'px: '+JSON.stringify(dimensions));
-    assert.ok(dimensions.barHeight>=8&&
-     dimensions.actualLeft>=dimensions.nameLeft-1&&
-     dimensions.actualRight<=dimensions.headRight+2&&
-     dimensions.actualLeft>=dimensions.nameRight-8,
-     'Spending totals occupy the header opposite the readable category name at '+
+    assert.ok(dimensions.nameLeft>=dimensions.headLeft-1&&
+     dimensions.nameRight<=dimensions.amountLeft+2&&
+     dimensions.amountRight<=dimensions.headRight+2&&
+     dimensions.nameLeft<=dimensions.labelRight,
+     'Compact Lite-style category name stays LEFT, amount stays RIGHT at '+
       width+'px: '+JSON.stringify(dimensions));
     assert.ok(dimensions.metaTop>=dimensions.headBottom-2&&
-     dimensions.barTop>=dimensions.metaBottom-2&&
-     dimensions.targetLeft>=dimensions.headLeft-1&&
-     dimensions.targetRight<=dimensions.headRight+2,
-     'Budget targets and breakdown precede a separate full-width progress bar at '+
+     dimensions.targetHeight<=25&&dimensions.targetPosition==='static'&&
+     dimensions.targetTextAlign==='left'&&
+     (dimensions.overPosition===null||dimensions.overPosition==='static'),
+     'Budget amount and overage are inline instead of old absolute centered columns at '+
       width+'px: '+JSON.stringify(dimensions));
+    assert.ok(dimensions.barTop>=dimensions.metaBottom-2&&
+     dimensions.toggleTop>=dimensions.barBottom-2,
+     'Budget target precedes the bar and the View transactions link follows it at '+
+      width+'px: '+JSON.stringify(dimensions));
+    if(width===390){
+     const simpleCard=await page.locator('[data-history-category-row="Groceries"]').evaluate(row=>({
+      height:row.getBoundingClientRect().height,
+      expanded:!row.querySelector('[data-history-budget-details]')?.hidden
+     }));
+     if(!simpleCard.expanded)assert.ok(simpleCard.height<=165,
+      'Collapsed category must be compact, not the oversized centered mobile card: '+
+       JSON.stringify(simpleCard));
+    }
    }
    await page.setViewportSize({width:mobile?390:1280,height:mobile?844:900});
    await chooseAllMonths(page);
