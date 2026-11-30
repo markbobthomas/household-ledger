@@ -19,6 +19,12 @@ assert.deepEqual(P.sortBudgetCategories([
 ],['Housing','Dining']).map(r=>r.name),['Housing','Dining','Zebra']);
 assert.deepEqual(P.budgetTargetsTotal({Food:120,Dining:'',Income:1000,Transfer:500,Other:0}),
  {budgetSet:true,totalBudgetCents:12000});
+assert.deepEqual(P.budgetLedgerTotals({postedCents:3000,pendingCents:900,expectedCents:100},
+ {Food:50}),{postedCents:3000,pendingCents:900,expectedCents:100,
+  usedCents:4000,totalBudgetCents:5000,budgetSet:true,totalBudgetPercent:80});
+assert.equal(P.budgetLedgerTotals({postedCents:-700,pendingCents:200,expectedCents:100},
+ {Food:0}).usedCents,-400,
+ 'A bank-recorded refund reverses spending and pending is still included');
 assert.deepEqual(P.transactionDisplay({id:'x',merchant:'Amazon',
  editableNote:'Possible Amazon: Garden hose',accountLabel:'Visa',source:'pending'}),
  {merchant:'Amazon',note:'Garden hose',source:'Pending',account:'Visa',editable:true});
