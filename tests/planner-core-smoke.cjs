@@ -406,8 +406,8 @@ const pendingUnclassified=C.materialize(onPayday,[
  {...postedUnclassified,pending:true}],{
  recurringForecastMode:'approved-only',futureRecurringRules:payRules
 },T,P,55,{weekendPolicy:'friday'});
-assert(pendingUnclassified.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
- 'An unposted bank credit never counts as already settled');
+assert(!pendingUnclassified.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
+ 'A bank-recorded pending credit replaces the expected deposit date');
 // Distinguish a real paycheck from moving the same dollars between two
 // linked bank accounts. An internal transfer NEVER settles wages or housing.
 const savingsMovement=[
