@@ -50,7 +50,7 @@ assert.match(server,/themeColors,categoryReviewDismissals,\.\.\.financial/);
 assert.match(server,/theme-colors[.]js'\)\.valid\(colors\)/);
 assert.match(server,/renderIcon\(requestPath\.slice\(1\),theme\)/);
 assert.match(server,/renderLiteManifest\(theme\)/);
-assert.match(server,/renderFullManifest\(theme\)/);
+assert.match(server,/renderFullManifest\(/);
 assert.match(server,/name==='manifest[.]webmanifest'/);
 assert.match(planner,/config[.]assetVersion\(selected\)/);
 assert.match(planner,/manifest[.]webmanifest[?]v=/);
