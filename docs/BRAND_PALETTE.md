@@ -1,8 +1,9 @@
 # Household theme colors — Settings
 
-Ledger Settings → Theme colors provides **12 pastel pinks**, **12 soft/dark forest greens**, and **12 future-accent choices**. The default is Blush (#e7afc0), Forest (#406e56) and Lavender (#b3a0cb).
+Ledger Settings → Theme colors provides **12 distinctly varied pinks**, **12 muted greens**, and **12 different reserved accent choices**. Pinks range from porcelain and peach blossom through rosewood, berry and mauve; greens span pale sage, olive, blue spruce and deep cypress; the future accent spans purple, blue, teal, terracotta, honey and pistachio. The default remains Blush (#e7afc0), Forest (#406e56) and Lavender (#b3a0cb).
 
 - The one source of permitted names/hex codes is [`theme-colors.js`](../theme-colors.js). Values are checked against that allowlist when saving and normalized when displaying.
+- **Previously saved colors are retained:** all shades offered in the first release remain on the server's restricted approved list. If a household has one saved, Settings displays it as an extra *Previously saved* swatch alongside the 12 new options. Choosing a new swatch does not silently change untouched saved colors.
 - Full Ledger stores a single `predictions.themeColors` object via the existing encrypted, revision-checked preference save. Demo mode stores only a fictional local preference. The server's existing private `brand-palette.css` response then supplies the saved root variables `--ledger-pink`, `--ledger-green`, `--ledger-accent` to **every page**, including Lite's shared link, without exposing financial information.
 - Pink/green feed the existing Budget bars, buttons, status text and other brand accents through the same CSS variables. `--ledger-accent` is **reserved for future use**; do not use it for an active UI component without a separate design decision.
 - The private server dynamically recolors its pink-house/green-dollar icons for Full/Lite and generates the Lite install manifest from the saved palette; color assets are delivered without long-lived caching. iOS/Android may independently cache an already-installed Home Screen icon until the OS refreshes it.
