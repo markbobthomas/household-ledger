@@ -281,7 +281,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
      options.push({tab,result});
     }catch{}
    }
-   options.sort((a,b)=>b.result.rows.length-a.result.rows.length||
+   options.sort((a,b)=>(b.result.rows.length+(b.result.refunds?.length||0))-
+      (a.result.rows.length+(a.result.refunds?.length||0))||
     Number(b.result.visibleCharges||0)-Number(a.result.visibleCharges||0));
    if(options.length){
     amazonTab=options[0].tab;preScanned=options[0].result;
@@ -312,7 +313,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   if(!eligibleRows.length)throw Error(
    'The visible Amazon Payments list contains no settlements within the last 47 days.');
   const maxOrders=mobile?MOBILE_ORDERS:30,
-   ids=[...new Set(eligibleRows.map(p=>p.orderId))].slice(0,maxOrders),
+   ids=[...new Set(eligibleRows.filter(p=>p.kind==='charge').map(p=>p.orderId))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
   // order details are unreadable we record incomplete, never invent titles.
@@ -364,7 +365,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    productsFound:readable,
    unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
    notChecked:payments.filter(p=>p.detailStatus==='not-checked').length,
-   truncated:ids.length<new Set(eligibleRows.map(p=>p.orderId)).size,
+   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge').map(p=>p.orderId)).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0),
    bankCandidates:Number(saved.eligibleBankCharges||0),
