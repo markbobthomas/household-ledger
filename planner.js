@@ -3537,7 +3537,10 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
      '<label class="minimal-control-label"><span class="visually-hidden">Category</span><select name="category" aria-label="Category for '+
       escapeHTML(item.merchant)+' — saves when selected">'+categoryOptions()+'</select>')+
     '<small data-category-review-status role="status" hidden>Saving…</small></label>'+
-    (item.creditKind?'':('<div class="review-one-tap-choices" aria-label="Choose category in one tap">'+
+    (item.creditKind?'<div class="review-one-tap-choices">'+
+     '<button type="button" class="review-dismiss" data-review-dismiss-category="'+
+      escapeHTML(reviewCategoryDecisionKey(item))+'">Dismiss review</button></div>':
+     ('<div class="review-one-tap-choices" aria-label="Choose category in one tap">'+
      [...new Set([item.suggested,'Groceries','Dining','Shopping','Healthcare']
       .map(c=>model.canonicalCategory(state(),c)).filter(c=>c&&c!=='Uncategorized'&&categoryChoices.includes(c)))]
       .slice(0,3).map(c=>'<button type="button" class="review-category-chip" data-review-quick-category="'+
@@ -3712,7 +3715,21 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
     shownCategories.map(categoryRow).join('')+
     (availableCategoryRows.length>shownCategories.length?'<button type="button" class="btn" data-more-category-review>'+
      'Show more ('+(availableCategoryRows.length-shownCategories.length)+' remaining)</button>':''):
-    '')+'</section></div>'+
+    '')+'</section>'+
+   (dismissedCategories.length?
+    '<details class="ignored-category-reviews"><summary>Dismissed category reviews ('+
+     dismissedCategories.length+')</summary>'+
+     '<p class="audit-footnote">Dismissed reviews do not count as tasks. The bank transaction and category stay unchanged.</p>'+
+     sortedReviewRows(dismissedCategories,item=>item.date,item=>item.merchant,item=>item.amount)
+      .map(item=>'<div class="overdue-ignored-row" data-ignored-category-item="'+
+       escapeHTML(reviewCategoryDecisionKey(item))+'"><span><strong>'+
+       escapeHTML(item.merchant)+'</strong><small>'+
+       escapeHTML(item.date?dayLabel(item.date):'')+' · '+
+       cash(item.amount)+' · '+escapeHTML(item.category||'Unassigned')+
+       '</small></span><button type="button" class="btn" data-review-restore-category="'+
+       escapeHTML(reviewCategoryDecisionKey(item))+'">Undo dismiss</button></div>').join('')+
+    '</details>':'')+
+   '</div>'+
   '</div>';
 }
 
@@ -5311,6 +5328,49 @@ document.addEventListener('click',async e=>{
   select.dispatchEvent(new Event('change',{bubbles:true}));
   return;
  }
+ // A saved dismissal is deliberately different from a temporary Skip for now.
+ const dismissCategory=e.target.closest?.('[data-review-dismiss-category],[data-review-restore-category],[data-review-bulk-dismiss]');
+ if(dismissCategory){
+  if(reviewBulkSaving)return;
+  const restore=dismissCategory.hasAttribute('data-review-restore-category'),
+   all=model.categoryReviewQueue(state()),
+   items=[...all.plans,...all.transactions],
+   stored=state().predictions?.categoryReviewDismissals||{},
+   eligible=items.filter(item=>
+    (stored[reviewCategoryDecisionKey(item)]==='dismissed')===restore),
+   key=dismissCategory.dataset.reviewDismissCategory||
+    dismissCategory.dataset.reviewRestoreCategory,
+   selected=dismissCategory.hasAttribute('data-review-bulk-dismiss')?
+    eligible.filter(item=>!item.creditKind&&reviewCategorySelected.has(
+     reviewCategoryKey(item.kind,item.id))):
+    eligible.filter(item=>reviewCategoryDecisionKey(item)===key);
+  if(!selected.length){
+   reviewNotice='This review changed. Refresh and try again.';
+   renderReviewFilters();return;
+  }
+  if(selected.length>1&&!window.confirm('Dismiss '+selected.length+
+   ' category review tasks? Bank categories and transactions will stay unchanged.'))return;
+  reviewBulkSaving=true;dismissCategory.disabled=true;
+  try{
+   await persistCategoryReviewDismissals(selected,restore);
+   for(const item of selected){
+    reviewCategorySelected.delete(reviewCategoryKey(item.kind,item.id));
+    reviewSkipped.delete(reviewCategoryKey(item.kind,item.id));
+   }
+   reviewNotice=restore?'Review restored.':
+    selected.length+' category review'+(selected.length===1?'':'s')+
+    ' dismissed. Bank categories are unchanged.';
+   if(preparedContext&&preparedReady){
+    const c=preparedContext,next=reviewQueue(c.bundle,c.s);
+    c.reviewData=next;lastReviewQueue=next;
+    updateReviewTabCount(next);renderReviewFilters();
+   }else render();
+  }catch(error){
+   reviewNotice='Could not save dismissal: '+String(error.message||error);
+   renderReviewFilters();
+  }finally{reviewBulkSaving=false}
+  return;
+ }
  const skipCategory=e.target.closest?.('[data-review-skip]');
  if(skipCategory){
   const row=skipCategory.closest('[data-category-review-form]');
@@ -5867,6 +5927,25 @@ async function saveReviewPlanCategory(kind,id,chosen){
   }
  });
 }
+// Persist review-only decisions in encrypted preferences without rewriting
+// bank classifications or the 1,095-day cash projection.
+async function persistCategoryReviewDismissals(items,restore=false){
+ await reviewCatalogSave.catch(()=>{});
+ const prefs=state().predictions,old=JSON.stringify(prefs.categoryReviewDismissals||{});
+ prefs.categoryReviewDismissals={...(prefs.categoryReviewDismissals||{})};
+ for(const item of items){
+  const key=reviewCategoryDecisionKey(item);
+  if(restore)delete prefs.categoryReviewDismissals[key];
+  else prefs.categoryReviewDismissals[key]='dismissed';
+ }
+ try{
+  const saved=await savePlanning();
+  if(live()&&(!saved||saved.saved!==true))throw Error('Dismissal was not saved');
+ }catch(error){
+  prefs.categoryReviewDismissals=JSON.parse(old);
+  throw error;
+ }
+}
 function updateReviewBulkControls(){
  const bar=document.querySelector('.reviews-page [data-review-bulk-toolbar]');
  if(!bar)return;
@@ -5876,13 +5955,15 @@ function updateReviewBulkControls(){
   selectAll=bar.querySelector('[data-review-select-all]'),
   clear=bar.querySelector('[data-review-bulk-clear]'),
   picker=bar.querySelector('[data-review-bulk-category]'),
-  apply=bar.querySelector('[data-review-bulk-apply]');
+  apply=bar.querySelector('[data-review-bulk-apply]'),
+  dismiss=bar.querySelector('[data-review-bulk-dismiss]');
  bar.querySelector('[data-review-bulk-count]').textContent=count+' selected';
  selectAll.textContent=allShown?'Deselect shown':'Select all shown';
  selectAll.disabled=reviewBulkSaving||!boxes.length;
  clear.disabled=reviewBulkSaving||!count;
  picker.disabled=reviewBulkSaving||!count;
  apply.disabled=reviewBulkSaving||!count||!picker.value;
+ if(dismiss)dismiss.disabled=reviewBulkSaving||!count;
  for(const box of boxes)box.disabled=reviewBulkSaving;
 }
 document.addEventListener('change',e=>{
