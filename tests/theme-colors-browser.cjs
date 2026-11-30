@@ -32,7 +32,7 @@ module.exports=(async()=>{
    for(const color of ['pink','green','accent'])
     assert.equal(await page.locator('[data-ledger-theme-color="'+color+'"]').count(),12,color);
    const before=await page.evaluate(()=>window.HouseholdPlannerWorkStats().forecastBuilds);
-   const edits=[['pink','#f0bccb'],['green','#335d4e'],['accent','#8a83bd']];
+   const edits=[['pink','#f49ccc'],['green','#132c22'],['accent','#cc866d']];
    for(const [kind,hex] of edits){
     await page.locator('[data-ledger-theme-color="'+kind+'"][value="'+hex+'"]').check({force:true});
     await page.waitForFunction(({kind,hex})=>
@@ -52,6 +52,37 @@ module.exports=(async()=>{
     assert.equal(await page.evaluate(kind=>getComputedStyle(document.documentElement)
      .getPropertyValue('--ledger-'+kind).trim(),kind),hex);
    }
+   // Emulate values saved from the first palette release, without rewriting
+   // private account information. They must remain selected after this upgrade.
+   const older={pink:'#d9a2b5',green:'#557d67',accent:'#ad95bf'};
+   await page.evaluate(older=>{
+    const key='household-planner-sample-settings-v1';
+    const prefs=JSON.parse(localStorage.getItem(key)||'{}');
+    localStorage.setItem(key,JSON.stringify({...prefs,themeColors:older}));
+   },older);
+   await page.reload({waitUntil:'load'});
+   await page.locator('#planner-main .planner-page').first().waitFor();
+   await openSettings(page);
+   for(const [key,hex] of Object.entries(older)){
+    const group=page.locator('.ledger-theme-group').filter({has:page.locator('[data-ledger-theme-color="'+key+'"]')});
+    assert.equal(await page.locator('[data-ledger-theme-color="'+key+'"]').count(),13,
+     key+' retains a current-color swatch alongside 12 new choices');
+    const existing=group.locator('[data-ledger-theme-color="'+key+'"][value="'+hex+'"]');
+    assert.equal(await existing.isChecked(),true,key+' prior selection is preserved');
+    assert.match(await existing.locator('xpath=..').innerText(),/Previously saved/);
+    assert.equal(await page.evaluate(key=>getComputedStyle(document.documentElement)
+     .getPropertyValue('--ledger-'+key).trim(),key),hex);
+   }
+   // Switching one color must not accidentally reset the two other old choices.
+   await page.locator('[data-ledger-theme-color="pink"][value="#f49ccc"]').check({force:true});
+   await page.waitForFunction(()=>document.querySelector('[data-ledger-theme-status]')
+    ?.textContent.includes('saved'));
+   await page.reload({waitUntil:'load'});
+   await page.locator('#planner-main .planner-page').first().waitFor();
+   await openSettings(page);
+   assert.equal(await page.locator('[data-ledger-theme-color="pink"][value="#f49ccc"]').isChecked(),true);
+   for(const key of ['green','accent'])
+    assert.equal(await page.locator('[data-ledger-theme-color="'+key+'"][value="'+older[key]+'"]').isChecked(),true);
    assert.deepEqual(errors,[],'No browser errors '+(mobile?'iPhone':'desktop'));
    await context.close();
   }

@@ -3724,13 +3724,17 @@ function summaryPage(bundle,s,chosen,derived,fresh){
 }
 function settingsPage(bundle,s,chosen){
  const theme=themeSelection(),palettes=window.HouseholdLedgerTheme?.palettes||{};
+ // Retain an already-saved older color as a visible, selected swatch rather
+ // than silently replacing a household's preference during a palette refresh.
+ const choicesFor=(key,choices)=>choices.some(choice=>choice.hex===theme[key])?choices:
+  [{name:'Previously saved',hex:theme[key]},...choices];
  const themeNames={pink:'Pink',green:'Green',accent:'Future accent'};
  const themeSettings='<section class="panel ledger-theme-settings" aria-label="Theme colors">'+
   '<div class="section-title"><h2>Theme colors</h2></div>'+
-  '<p class="lead">Pick a calm pastel pink and a softer forest green. Changes are saved for your household and update both Full and Lite. The third color is reserved for future features and is not used yet.</p>'+
+  '<p class="lead">Choose from pale blush to richer rose, or from light sage to deep forest green. Changes are saved for your household and update Full and Lite. The third color is reserved for future features and is not used yet.</p>'+
   Object.entries(palettes).map(([key,choices])=>
    '<fieldset class="ledger-theme-group"><legend>'+themeNames[key]+'</legend>'+
-   '<div class="ledger-theme-swatches">'+choices.map(choice=>
+   '<div class="ledger-theme-swatches">'+choicesFor(key,choices).map(choice=>
     '<label class="ledger-theme-choice"><input type="radio" name="ledger-theme-'+key+
      '" data-ledger-theme-color="'+key+'" value="'+choice.hex+'"'+
      (theme[key]===choice.hex?' checked':'')+(themeColorBusy?' disabled':'')+'>'+
