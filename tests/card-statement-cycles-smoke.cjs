@@ -45,29 +45,29 @@ const visa=plan.statements.filter(x=>x.cardId==='visa'),amex=plan.statements.fil
 assert.equal(visa.length,2,'Each configured card has future statement cycles within 90 days');
 assert.equal(visa[0].periodStart,'2026-10-19');
 assert.equal(visa[0].periodEnd,'2026-11-18');
-assert.equal(visa[0].statementBalance,200,
+assert.equal(visa[0].statementBalance,270,
  'Card-only posted charges minus refunds plus known future card expenses');
-assert.equal(visa[0].purchases,155);
+assert.equal(visa[0].purchases,225);
 assert.equal(visa[0].refunds,5);
-assert.equal(visa[0].bankPurchases,150);
-assert.equal(visa[0].actualPeriodNet,150,'Actual spending excludes future estimates');
-assert.equal(visa[0].postedTransactions.length,3,'Every settled charge and refund is auditable');
-assert.equal(visa[0].postedTransactions.reduce((sum,x)=>sum+(x.type==='refund'?-x.amount:x.amount),0),150);
+assert.equal(visa[0].bankPurchases,220);
+assert.equal(visa[0].actualPeriodNet,220,'Bank-recorded spending includes pending but excludes future estimates');
+assert.equal(visa[0].postedTransactions.length,4,'Every bank-recorded charge and refund is auditable');
+assert.equal(visa[0].postedTransactions.reduce((sum,x)=>sum+(x.type==='refund'?-x.amount:x.amount),0),220);
 assert.equal(visa[0].periodComplete,false,'Open statement cycle has not finished');
 assert.equal(visa[0].historicalAverage,null,
  'No average monthly spending is added to a statement estimate');
 assert.deepEqual(visa[0].predictedTransactions.map(x=>x.merchant),['Subscription','Service']);
 const detail=plan.paymentDetails.find(x=>x.cardId==='visa'&&x.withdrawalDate==='2026-12-12');
-assert.equal(detail.calculated,200);
+assert.equal(detail.calculated,270);
 assert.equal(detail.scheduledPaymentDate,'2026-12-12');
-assert.deepEqual(detail.postedTransactions.map(x=>x.id),['visa-grocery','visa-gas','visa-refund']);
+assert.deepEqual(detail.postedTransactions.map(x=>x.id),['visa-grocery','visa-gas','visa-refund','visa-pending']);
 assert.deepEqual(detail.predictedTransactions.map(x=>x.amount),[20,30]);
 assert.equal(detail.calculated,detail.postedTransactions.reduce((v,t)=>v+(t.type==='refund'?-t.amount:t.amount),0)+
  detail.predictedTransactions.reduce((v,t)=>v+(t.type==='refund'?-t.amount:t.amount),0));
 
 assert.equal(amex[0].postedTransactions.length,1,'Expenses are isolated to each card');
 assert.equal(visa[0].estimatedCharges,50);
-assert.equal(visa[0].pendingExcluded,1,'Pending charges are not silently presented as posted');
+assert.equal(visa[0].pendingExcluded,0,'Pending card charges are included as bank-recorded activity');
 assert.equal(visa[0].estimated,true);
 assert.equal(visa[0].confirmed,false);
 assert.equal(visa[0].dueDate,'2026-12-13');
@@ -83,13 +83,13 @@ assert.equal(amex[0].fromAccountId,'savings','Each card has a separate chosen pa
 assert.equal(amex[0].withdrawalDate,'2026-11-22');
 assert.equal(plan.plans.length,3,'Two Visa cycles and one Amex cycle produce distinct transfers');
 assert.deepEqual(plan.plans.map(x=>[x.fromAccountId,x.toAccountId,x.amount]).sort(),
- [['checking','visa',20],['checking','visa',200],['savings','amex',140]].sort());
+ [['checking','visa',20],['checking','visa',270],['savings','amex',140]].sort());
 const projection=Forecast.build(snapshot,forecast,plan.plans,{days:90,records:posted});
 assert.equal(projection.diagnostics.pairedMovements.length,3,'Each autopay is a single two-sided transfer');
 const byId=Object.fromEntries(projection.accounts.map(x=>[x.id,x]));
-assert.equal(byId.checking.closing,3080,'Other forecast checking expenses are included once, separately from credit card bills');
+assert.equal(byId.checking.closing,3010,'Other forecast checking expenses are included once, separately from credit card bills');
 assert.equal(byId.savings.closing,760);
-assert.equal(byId.visa.closing,150,'Card debt includes future purchases and decreases on actual autopay day');
+assert.equal(byId.visa.closing,80,'Card debt includes future purchases and decreases on actual autopay day');
 assert.equal(byId.amex.closing,410);
 assert.equal(JSON.stringify(posted),before,'Bank history never changed');
 assert.equal(JSON.stringify(state.transactions),beforeState,'Source ledger unchanged');
@@ -101,7 +101,7 @@ Model.setCardPaymentRule(noAuto,'visa',{
  autopayEnabled:'no',fromAccountId:'',method:'statement'
 });
 const optional=Payments.build(snapshot,posted,forecast,noAuto.predictions,{days:90});
-assert.equal(optional.statements[0].statementBalance,200);
+assert.equal(optional.statements[0].statementBalance,270);
 assert.equal(optional.statements[0].autopayEnabled,false);
 assert.equal(optional.plans.length,0,'No autopay transfer is fabricated if disabled');
 // User-entered issued statement is authoritative ONLY after cycle close.
@@ -131,13 +131,13 @@ const followingStatement=secondCycle.statements.filter(x=>x.cardId==='visa')[1];
 assert.ok(followingStatement,'The following cycle is available to the Calendar');
 assert.equal(followingStatement.periodStart,'2026-10-19');
 assert.equal(followingStatement.periodEnd,'2026-11-18');
-assert.equal(followingStatement.bankPurchases,35,'Actual spending in this cycle nets out refunds');
+assert.equal(followingStatement.bankPurchases,235,'Bank-recorded spending includes pending and nets refunds');
 assert.equal(followingStatement.estimatedCharges,30,'Future approved card charges belong in the same cycle');
-assert.equal(followingStatement.statementBalance,65,
- 'Next statement estimate combines real posted 40 minus refund 5 plus scheduled 30');
-assert.equal(followingStatement.observedCount,2);
+assert.equal(followingStatement.statementBalance,265,
+ 'Next statement estimate combines bank-recorded 40 plus pending 200 minus refund 5 plus scheduled 30');
+assert.equal(followingStatement.observedCount,3);
 assert.equal(followingStatement.scheduledCount,1);
-assert.equal(followingStatement.pendingExcluded,1);
+assert.equal(followingStatement.pendingExcluded,0);
 assert.equal(followingStatement.confirmed,false,
  'Only the already-issued prior statement may be labeled confirmed');
 assert.equal(secondCycle.statements[0].statementBalance,700,
