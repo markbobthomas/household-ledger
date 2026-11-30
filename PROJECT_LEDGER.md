@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Amazon credited refund badges MERGED (public/private deploy statuses separate):** [PR #929](https://github.com/markbobthomas/household-ledger/pull/929) merged as `9ce0acb3ab5f5b27b2f388ce1c5617cb9937a92b` after exact checked head `376217350afa39cc4bf5cf603002cefb534739cc`. [81-script core banking/forecast CI #46358708575](https://github.com/markbobthomas/household-ledger/actions/runs/46358708575) and [desktop Chromium/iPhone WebKit CI #46358708514](https://github.com/markbobthomas/household-ledger/actions/runs/46358708514) passed. Reconciled concurrent PR #930 purchase-month Budget refunds; preserved its code. Extension **v0.3.9** now reads Amazon *Refunded* credit rows; strictly identified original purchases display **Amazon says refunded** across Ledger/Lite with no fake bank transaction or premature spending netting. Existing unpacked extension MUST be replaced/reloaded and Sync now rerun; real refund attachment is not verified until actual Amazon/browser and Ledger bank history are inspected. [GitHub Pages publish #46359010556](https://github.com/markbobthomas/household-ledger/actions/runs/46359010556) passed for exact merged PR #929 release SHA; private Render live commit remains unverified and is not inferred from GitHub Pages. **Next:** verify release/Render SHA and check authenticated real Amazon scan's matched/unmatched refund diagnostics.
+
 **2026-11-29 — Amazon credited returns (validation pending):** Earlier refund-descriptor PR #925 could not change a purchase badge unless a bank refund was separately present and uniquely matched; the desktop Amazon extension v0.3.8 explicitly discarded positive “Refunded” rows. This change adds strict credited-refund parsing, authenticated idempotent order-to-bank-purchase evidence matching, distinct “Amazon says refunded” badges across full Ledger/Lite, pending-to-posted preference migration and source-transaction preservation. Only credible unique order associations are marked; initiated returns, ambiguous orders, and unknown bank credits are not treated as bank settlements. **No change to spending, budget, statements or cash balances without the actual bank credit.** Requires installing/reloading extension v0.3.9 and re-running a signed-in Payments scan; previous installs do not auto-update. **Next:** pass mandatory core and browser CI, merge PR, verify public Pages and private Render separately, and check real Amazon transaction coverage. Screenshots alone cannot authenticate/import a particular order without a matching bank charge.
 
 **2026-11-29 — Purchase-month refund Budget correction MERGED, CI verified:** [PR #930](https://github.com/markbobthomas/household-ledger/pull/930) merged as `89f440d3b66b9425f33a6f8fa79acf280e3a06fd`. Exact tested PR head `00b75b2b4cb752373a5e36cb4f97ae5768d08f29` passed [banking/forecast CI #46358052340](https://github.com/markbobthomas/household-ledger/actions/runs/46358052340) and [desktop Chromium/iPhone WebKit #46358052347](https://github.com/markbobthomas/household-ledger/actions/runs/46358052347). Full Budget, Lite and Spending recap attribute verified refunds to original purchase month/category; bank-recorded dates, Activity, card statements and forecasts are unchanged. Private Render live SHA is **unverified**: the app /healthz was inaccessible externally and the Render workspace has not been confirmed. **Next:** independently verify Render deploy, then confirm the owner's observed budget after refresh without exposing real transaction details in the public repository.
@@ -127,37 +129,7 @@ One canonical `brand-palette.css` controls the brightened saturated pink and ori
 
 The approved glossy pink house replaces the earlier pink bank as Full and Lite's shared branding. The green dollar mark matches the Budget under-target bar (#8BDCAB). Cache-bust PNG icon and manifest URLs for Home Screen installs, add same artwork to auxiliary owner pages, and preserve separate Lite identity and sharing boundaries. No banking or spending logic changes; release status is tracked in Current state.
 
-### 2026-11-29 — Pink bank logo for Full and Lite Home Screen installs
-
-One emoji-style pink bank logo replaces the old title marker and browser icon. Lite shares icon artwork but has separate iOS app title/manifest and must retain link-specific access after installation. Public access is constrained to static logo bytes/manifest, never private bank data or account actions. Test mobile/desktop before merge.
-
-### 2026-11-29 — Show purchase refunds throughout Ledger and Lite
-
-A uniquely matched posted credit marks the original posted transaction **Refunded** or **Partially refunded** (credited amount); the credit remains a separate **Refund credit**. Display in Activity, full Budget detail, Lite review and Lite Budget. Repeated ambiguous merchants and pending credits do not mark a purchase as refunded. Fictional core and desktop/iPhone tests passed; PR #905 merged and Render release verified live. Bank records and spending math unchanged.
-
-### 2026-11-29 — Keep full merchant name beside Lite Budget note
-
-Fix the Budget-row CSS flex priority so short names like Amazon remain completely legible alongside a long saved note on mobile; only the optional note should ellipsize. Geometry assertions passed on desktop Chromium/iPhone WebKit along with bank/forecast CI. Bank merchant values, notes and backend remain unchanged; merged and independently verified live in PR #903.
-
-### 2026-11-29 — Simplify Amazon note text in Lite
-
-Display product names without the redundant “Possible Amazon:” prefix across Lite transaction note clues and Budget previews/editors, while retaining the actual product detail and canonical source Note for matching/reconciliation. Do not rewrite unchanged Notes on a category-only edit. No change to permissions, bank facts, Amazon sync confidence or forecast calculations. Desktop Chromium/iPhone WebKit and banking/forecast tests passed; merged and verified live in PR #901.
-
-### 2026-11-29 — Lite notes in Budget rows and stable Skip placement
-
-Display available saved purchase Notes on the same line as the Budget merchant, muted and ellipsized while keeping amount and mobile layout readable; no new shared data or bank writes. Remove one overly cautious Amazon warning line, retaining actual product evidence for categorization. Keep the Skip for now and Refresh controls anchored at the same viewport positions with safe-area handling and scroll clearance, even as detail heights vary. Desktop Chromium/iPhone WebKit and bank/forecast safety suites passed; merged and verified live via PR #899.
-
-### 2026-11-29 — Lite budget row-tap editing and emoji placement
-
-Move over-budget 💥 to the left of category dollars. Remove small per-transaction Edit buttons; instead, make each visible posted/pending purchase a single full-width, minimum-48-pixel tappable and keyboard-accessible row with an understated chevron, expanding the existing category and personal Note editor in place. A second tap closes it, Cancel collapses it, and switching rows closes the previous one; never auto-open the iOS category selector. Expected future purchases remain view-only; bank amounts, accounting, security and API are unchanged. Desktop Chromium and iPhone WebKit plus banking/forecast CI passed; merged and verified live in PR #897. No further action required.
-
-### 2026-11-29 — Lite over-budget clarity and pending purchase editing
-
-Requested stronger pink warning and a 💥 beside over-budget dollars. Enable the existing simple category/Note editor on pending as well as posted Budget purchases, reusing authoritative preference overrides and Plaid's linked pending-to-posted identity migration; do not edit bank facts or expose forecast management through the shared link. Keep expected future expense lines clearly labeled and not editable. Maintain expanded category groups after a save so the spouse can continue without reopening sections. PR #895 merged and verified live; both required CI suites passed. Browser fixtures reconciled to category budget totals.
-
-### 2026-11-29 — Ledger Lite Budget progress bar colors
-
-Owner requested a soft bright pink over-budget bar and matching pastel green under-budget bar in Lite’s final Budget view. Updated only the Lite meter color CSS variables (under #8bdcab, over #f58cbd), leaving full Ledger, labels, math, API and bank data unchanged. Added fictional Chromium/WebKit visual-computed-style checks for both states, including moving a category into over-budget status. Merged and deployed via PR #893; required banking/forecast and Chromium/WebKit tests passed. The public web fetch could not independently access `/healthz`; Render confirms the exact merged SHA live.
+**Older 2026-11-29 Lite/visual/refund releases:** [Archived verbatim](docs/archive/PROJECT_LEDGER_2026-11-29_older_lite_ui_refund_release_notes.md), including all original dated entries.
 
 **Earlier November 29 desktop Chrome/Amazon release notes:** [Archived verbatim](docs/archive/PROJECT_LEDGER_2026-11-29_recent_desktop_amazon_tail.md), with the original four release entries preserved intact.
 
