@@ -7152,7 +7152,7 @@ a:hover{color:var(--ledger-green-ink)}
 }
 .history-page [data-history-category-insights] .history-category-name{
  display:flex;flex-direction:column;min-width:0;
- font-size:16px;font-weight:750;line-height:1.3;color:var(--ledger-green-ink);
+ font-size:18px;font-weight:750;line-height:1.3;color:var(--ledger-green-ink);
 }
 .history-page [data-history-category-insights] .history-category-name small{
  font-size:12px!important;font-weight:500;color:#62766b;
@@ -7182,7 +7182,7 @@ a:hover{color:var(--ledger-green-ink)}
  transform:none!important;text-align:left!important;
 }
 .history-page [data-history-category-insights] .history-budget-card-meta .history-budget-target{
- font-size:13px!important;font-weight:720!important;color:var(--ledger-green-ink)
+ font-size:16px!important;font-weight:720!important;color:var(--ledger-green-ink)
 }
 .history-page [data-history-category-insights] .history-budget-card-meta .history-budget-difference{
  margin-left:5px;line-height:1.35!important;font-size:12px!important;text-align:left!important
