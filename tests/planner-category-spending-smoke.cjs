@@ -93,7 +93,9 @@ const vm=require('node:vm'),fs=require('node:fs');
 const code=fs.readFileSync(require.resolve('../planner.js'),'utf8');
 const reporting=code.slice(code.indexOf('const reportMeasures='),code.indexOf('function statementHeading('));
 const Accounting=require('../accounting.js');
-const ctx=vm.createContext({window:{HouseholdPlannerHistory:history,HouseholdAccounting:Accounting}});
+const Presentation=require('../ledger-presentation.js');
+const ctx=vm.createContext({window:{HouseholdPlannerHistory:history,HouseholdAccounting:Accounting},
+ presentation:Presentation});
 vm.runInContext(reporting,ctx);
 const rows=[{id:'purchase',type:'expense',amount:100},{id:'refund',type:'refund',amount:20},
  {id:'pending',type:'expense',amount:30,pending:true},
