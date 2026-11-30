@@ -140,6 +140,10 @@ function post(route,body={},cookie='',extra={}){
   assert.equal((await get('/api/ledger?source=browser',false)).status,401,'Query parameters do not bypass authentication');
   const link=await get('/bank-connect',true);assert.equal(link.status,200);assert.match(link.body,/Connect new accounts/,'Plaid authorization available on same website');
   assert.equal((await get('/pilot/data-source.js',true)).status,200);
+  assert.equal((await get('/modern.css',true)).status,404,
+   'Retired stylesheet is not served from private Ledger');
+  assert.doesNotMatch(ledger.body,/modern[.]css/,
+   'Current Full app never loads the retired stylesheet');
   assert.match(ledger.body,/manifest[.]webmanifest/,'Private app exposes install manifest');
   assert.match(ledger.body,/apple-touch-icon/,'iPhone gets an app icon');
   const houseIcons=[['ledger-icon.png',180],['ledger-icon-192.png',192],['ledger-icon-512.png',512]];
