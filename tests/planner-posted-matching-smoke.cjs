@@ -31,6 +31,8 @@ assert.ok(!covered.events.some(e=>e.date==='2026-10-24'),
  'Explicit bank transaction ID prevents double counting even if Plaid renamed the merchant and bill amount changed');
 assert.ok(covered.events.some(e=>e.date==='2026-11-24'),
  'Only the matching future occurrence is suppressed; later utility bills remain');
+assert.ok(covered.matchedBillLinks.some(m=>m.bankId===posted.id&&m.ruleId===utility.id),
+ 'The authoritative posted matcher exposes the exact confirmed bill ownership');
 const verified=Core.materialize(snapshot,[posted],unique.predictions,T,null,70);
 assert.equal(verified.postedMatchReview.length,0);
 assert.ok(!verified.ledger.some(e=>e.ruleId===utility.id&&e.date==='2026-10-24'));
@@ -178,6 +180,9 @@ assert.equal(pendingProvisional.ledger.some(e=>
  'A pending withdrawal already reserved by the bank must not be deducted at the moved forecast date');
 assert.equal(pendingProvisional.pendingPaymentMatches.length,1,
  'Pending matching is reported provisionally, without claiming a posted bank transaction');
+assert.ok(pendingProvisional.budgetBillMatches.some(m=>
+ m.bankId==='pending-provisional'&&m.ruleId===lateRule.id&&m.status==='pending'),
+ 'An authorized pending recurring bill is exposed as provisional Budget coverage');
 assert.equal(pendingProvisional.pendingPaymentMatches[0].status,'pending');
 assert.ok(pendingProvisional.ledger.some(e=>e.ruleId===lateRule.id&&
  e.date==='2026-11-13'),
@@ -296,6 +301,13 @@ const renamedExternalACH=Core.materialize(liveSnap,
  {futureRecurringRules:[lateRule]},T,null,70,policy);
 assert.equal(renamedExternalACH.overduePayments.length,0,
  'A bank-classified external cash-out ACH remains eligible when uniquely evidenced');
+assert.ok(renamedExternalACH.budgetBillMatches.some(m=>
+ m.bankId==='plaid-renamed'&&m.ruleId===lateRule.id),
+ 'Any uniquely evidenced external recurring bill, regardless of bank label, enters Budget ownership');
+assert.equal(renamedTwins.budgetBillMatches.some(m=>m.bankId==='plaid-renamed'),false,
+ 'Ambiguous equal-amount bills never become confidently categorized transfers');
+assert.equal(renamedDifferentAccount.budgetBillMatches.some(m=>m.bankId==='plaid-renamed'),false,
+ 'The wrong account cannot claim the scheduled expense');
 assert.equal(renamedPaid.projection.diagnostics.balanceMismatches.length,0,
  'Renamed debit matching preserves daily checking arithmetic');
 const wrongAccount=Core.materialize(liveSnap,[post('wrong-account',

@@ -601,10 +601,18 @@ function forecastCashBills(bundle,s,accountId=''){
 // Summary reports recurring or explicitly scheduled expenses on ALL accounts.
 // It excludes cash-to-card settlements, internal transfers, and unplanned shopping.
 // Never infer a bill from its category or merchant text alone.
-function postedScheduledBills(posted,s,settlements,{includePending=false}={}){
+function postedScheduledBills(posted,s,settlements,{includePending=false,matches=[]}={}){
  const accounts=activeAccounts(s),byId=new Map(accounts.map(a=>[String(a.id),a])),
   rules=state().predictions?.futureRecurringRules||[],
-  T=window.HouseholdPlannerTransactions;
+  T=window.HouseholdPlannerTransactions,
+  canonical=new Map();
+ for(const match of matches||[]){
+  const id=String(match.bankId||''),rule=rules.find(r=>String(r.id)===String(match.ruleId));
+  if(!id||!rule||rule.kind==='movement'||!(rule.type==='expense'||
+     rule.type==='transfer'&&rule.cashDirection==='out'))continue;
+  if(!canonical.has(id))canonical.set(id,new Set());
+  canonical.get(id).add(String(rule.id));
+ }
  return posted.flatMap(row=>{
   const account=byId.get(T.accountRef(row.accountId||row.account,accounts)),
    amount=Number(row.amount);
@@ -619,12 +627,18 @@ function postedScheduledBills(posted,s,settlements,{includePending=false}={}){
      !Number.isFinite(amount)||amount<=0)return [];
   // Only a uniquely matched saved expense schedule confirms historic bills;
   // other posted expenses, including card purchases, remain in Spending.
-  const matches=T.historicalScheduleMatches(row,accounts,rules)
+  const matching=T.historicalScheduleMatches(row,accounts,rules)
    .filter(rule=>rule.kind!=='movement'&&
-    (rule.type==='expense'||rule.type==='transfer'&&rule.cashDirection==='out'));
-  if(matches.length!==1)return [];
-  const rule=matches[0];
-  return [{row,amount,rule,category:
+    (rule.type==='expense'||rule.type==='transfer'&&rule.cashDirection==='out')),
+   verified=canonical.get(String(row.id)),
+   verifiedRules=verified?.size===1?rules.filter(r=>verified.has(String(r.id))&&
+    String(r.originalAccountId||r.accountId||r.fromAccountId)===String(account.id)):[];
+  if(verified?.size>1||verifiedRules.length>1||
+     verifiedRules.length&&matching.length&&
+     matching.some(r=>String(r.id)!==String(verifiedRules[0].id)))return [];
+  const rule=verifiedRules[0]|| (matching.length===1?matching[0]:null);
+  if(!rule)return [];
+  return [{row,amount,rule,verified:Boolean(verifiedRules.length),category:
    model.canonicalCategory(state(),rule.category||row.category)||'Other'}];
  });
 }
@@ -639,9 +653,13 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
    .map(a=>[String(a.id),a])),
   eventCategories=new Map((bundle.projection.events||[])
    .filter(e=>!e.transferGroupId).map(e=>[String(e.id),e.category])),
-  postedBills=postedScheduledBills(posted,s,settlements,{includePending:true}),seen=new Set();
+  postedBills=postedScheduledBills(posted,s,settlements,{
+    includePending:true,matches:bundle?.budgetBillMatches}),seen=new Set(),
+  linkedForecastIds=new Set((bundle?.budgetBillMatches||[])
+   .map(m=>String(m.eventId||'')));
  const forecast=futureRows(bundle,s).flatMap(row=>{
   if(row.kind!=='event'||!['expense','refund'].includes(row.type)||
+   linkedForecastIds.has(String(row.id))||
    !months.has(row.date.slice(0,7))||
    (accountId!=='all'&&String(row.accountId)!==String(accountId))||
    seen.has(row.key))return [];
@@ -657,18 +675,24 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
    additions.get(String(row.id))?.category;
   let name=model.canonicalCategory(state(),sourceCategory)||'Other';
   if(['Income','Transfer'].includes(name))name='Other';
-  return [{id:row.id,name,cents:window.HouseholdAccounting.forecastSpendingCents(row),
+  return [{id:row.id,type:row.type,kind:row.kind,name,
+   cents:window.HouseholdAccounting.forecastSpendingCents(row),
    date:row.date,merchant:row.merchant,key:row.key}];
  });
+ const byBank=new Map(postedBills.map(b=>[String(b.row.id),b]));
+ const countedBankIds=new Set(posted.filter(r=>{
+  const bill=byBank.get(String(r.id));
+  return categorySpendingCents(r,settlements,bill)>0||
+   pendingBudgetCents(r,settlements,bill)>0;
+ }).map(r=>String(r.id)));
  const gaps=T.budgetObligationGaps({
-  asOf:s.asOf,months,accountId,accounts:activeAccounts(s),bankRows:posted,
-  countedBankIds:new Set(posted.filter(r=>
-   categorySpendingCents(r,settlements)>0||pendingBudgetCents(r,settlements)>0)
-   .map(r=>String(r.id))),
-  projected:forecast,predictions:state().predictions||{}
+  asOf:s.asOf,months,accountId,accounts:activeAccounts(s),
+  bankRows:posted,countedBankIds,projected:forecast,
+  predictions:state().predictions||{},billMatches:bundle?.budgetBillMatches||[]
  });
  return forecast.concat(gaps.map(g=>({
-  ...g,name:model.canonicalCategory(state(),g.name)||'Other'
+  ...g,name:['Income','Transfer'].includes(g.name)?'Other':
+   model.canonicalCategory(state(),g.name)||'Other'
  })));
 }
 function cadenceOption(cadence){
@@ -1427,14 +1451,14 @@ function cardStatementPeriod(accountId,when){
 }
 // One accounting contract for Budget, Activity, Merchants, Purchase Sizes
 // and Summary. Classification remains read-only; no new forecast computation.
-const reportMeasures=(row,settlements)=>window.HouseholdAccounting.reportingMeasures(row,settlements);
-const categorySpendingCents=(row,settlements)=>reportMeasures(row,settlements).postedSpendingCents;
-const pendingBudgetCents=(row,settlements)=>reportMeasures(row,settlements).provisionalPendingSpendingCents;
+const reportMeasures=(row,settlements,bill)=>window.HouseholdAccounting.reportingMeasures(row,settlements,bill);
+const categorySpendingCents=(row,settlements,bill)=>reportMeasures(row,settlements,bill).postedSpendingCents;
+const pendingBudgetCents=(row,settlements,bill)=>reportMeasures(row,settlements,bill).provisionalPendingSpendingCents;
 const purchaseReportCents=(row,settlements)=>reportMeasures(row,settlements).purchaseCents;
 const cardActivityCents=row=>window.HouseholdAccounting.cardActivityCents(row);
-function budgetAggregation(rows,predictions,budgets,months,settlements){
- const postedCents=rows.reduce((n,r)=>n+categorySpendingCents(r,settlements),0),
-  pendingCents=rows.reduce((n,r)=>n+pendingBudgetCents(r,settlements),0),
+function budgetAggregation(rows,predictions,budgets,months,settlements,confirmedBills){
+ const postedCents=rows.reduce((n,r)=>n+categorySpendingCents(r,settlements,confirmedBills?.get(String(r.id))),0),
+  pendingCents=rows.reduce((n,r)=>n+pendingBudgetCents(r,settlements,confirmedBills?.get(String(r.id))),0),
   expectedCents=predictions.reduce((n,r)=>n+r.cents,0),
   targets=Object.entries(budgets).filter(([name,value])=>
    !['Income','Transfer'].includes(name)&&value!==null&&value!==''&&
@@ -2157,8 +2181,9 @@ function historyMerchantKey(row){return historyMerchantName(row).toLocaleLowerCa
 // matching are untouched. Exclude pending, paired transfers and card payments.
 function historyInsights(rows,view,options={}){
  const spendCents=view==='categories'?
-  r=>categorySpendingCents(r,options.cardSettlementIds)+
-   pendingBudgetCents(r,options.cardSettlementIds):r=>purchaseReportCents(r,options.cardSettlementIds),
+  r=>categorySpendingCents(r,options.cardSettlementIds,options.confirmedBills?.get(String(r.id)))+
+   pendingBudgetCents(r,options.cardSettlementIds,options.confirmedBills?.get(String(r.id))):
+   r=>purchaseReportCents(r,options.cardSettlementIds),
   // Budget is NET spending: refunds are signed credits in the month of
   // posting, including months where the purchase was in an earlier period.
   purchases=rows.filter(r=>view==='categories'?spendCents(r)!==0:spendCents(r)>0),
@@ -2220,13 +2245,15 @@ function historyInsights(rows,view,options={}){
    options.budgets:{},periodMonths=Math.max(1,Number(options.months)||1),
    allAccounts=options.allAccounts!==false,
    predictions=options.predictedExpenses||[],
-   totals=budgetAggregation(rows,predictions,budgets,periodMonths,options.cardSettlementIds),
+   confirmedBills=options.confirmedBills||new Map(),
+   totals=budgetAggregation(rows,predictions,budgets,periodMonths,options.cardSettlementIds,confirmedBills),
    {postedCents,pendingCents,expectedCents,usedCents,totalBudgetCents,totalBudgetPercent}=totals,
    pendingCount=purchases.filter(r=>pendingBudgetCents(r,options.cardSettlementIds)!==0).length;
   const groups=new Map();
   for(const r of purchases){
-   const posted=categorySpendingCents(r,options.cardSettlementIds),
-    provisional=pendingBudgetCents(r,options.cardSettlementIds),
+   const bill=confirmedBills.get(String(r.id)),
+    posted=categorySpendingCents(r,options.cardSettlementIds,bill),
+    provisional=pendingBudgetCents(r,options.cardSettlementIds,bill),
     lines=r.amazonAllocation?.lines,
     valid=posted>0&&Array.isArray(lines)&&lines.length&&
      lines.every(line=>Number.isSafeInteger(line.cents)&&line.cents>0&&
@@ -2238,7 +2265,7 @@ function historyInsights(rows,view,options={}){
     part.cents+=line.cents;part.titles.push(line.title);
     portions.set(line.category,part);
    }
-   else portions.set(String(r.category||'Other'),{cents:posted,titles:[]});
+   else portions.set(String(bill?.category||r.category||'Other'),{cents:posted,titles:[]});
    for(const [category,part] of portions){
     const g=groups.get(category)||{name:category,cents:0,count:0,pendingCents:0,pendingCount:0,
      expectedCents:0,expectedCount:0,items:[]};
@@ -2533,12 +2560,16 @@ function financialRecapPage(bundle,s){
   settlements=window.HouseholdPlannerHistory.budgetCardSettlementIds(posted),
   current=posted.filter(r=>selectedMonths.has(r.date.slice(0,7))&&
    (historyAccount==='all'||window.HouseholdPlannerHistory.accountOf(r,activeAccounts(s))===historyAccount)),
-  spendingCents=current.reduce((total,r)=>total+categorySpendingCents(r,settlements),0),
+  confirmedBills=new Map(postedScheduledBills(posted,s,settlements,{
+    includePending:true,matches:bundle?.budgetBillMatches})
+   .map(b=>[String(b.row.id),b])),
+  spendingCents=current.reduce((total,r)=>total+
+   categorySpendingCents(r,settlements,confirmedBills.get(String(r.id))),0),
   incomeCents=current.reduce((total,r)=>total+reportMeasures(r,settlements).postedIncomeCents,0),
   budgets=state().predictions?.categoryMonthlyBudgets||{},
   totals=budgetAggregation(current,
    forecastBudgetExpenses(bundle,s,posted,settlements,selectedMonths,historyAccount),
-   budgets,selectedMonths.size,settlements),
+   budgets,selectedMonths.size,settlements,confirmedBills),
   {budgetSet,totalBudgetCents:periodBudgetCents,expectedCents:budgetExpectedCents}=totals,
   hasProjection=Boolean(bundle?.projection),
   rules=new Map((state().predictions?.futureRecurringRules||[])
@@ -2560,7 +2591,7 @@ function financialRecapPage(bundle,s){
    row.kind==='event'&&row.type==='expense'&&
    (historyAccount==='all'||String(row.accountId)===historyAccount)&&
    (rules.has(String(row.recurringRuleId))||scheduledOneOffIds.has(String(row.id)))):[],
-  postedBills=postedScheduledBills(current,s,settlements),
+  postedBills=postedScheduledBills(current,s,settlements,{matches:bundle?.budgetBillMatches}),
   // A posted bill may arrive early. Suppress only a future occurrence of the
   // SAME confirmed rule inside its configured matching window; never drop an
   // independent twice-monthly payment or merge different payees by amount.
@@ -2585,7 +2616,8 @@ function financialRecapPage(bundle,s){
  const billCategories=[...groupBills].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),
   spendCategories=new Map();
  for(const row of current){
-  const cents=categorySpendingCents(row,settlements);
+  const bill=confirmedBills.get(String(row.id)),
+   cents=categorySpendingCents(row,settlements,bill);
   if(!cents)continue;
   const lines=row.amazonAllocation?.lines,
    valid=cents>0&&Array.isArray(lines)&&lines.length&&
@@ -2595,7 +2627,7 @@ function financialRecapPage(bundle,s){
    spendCategories.set(category,(spendCategories.get(category)||0)+line.cents);
   }
   else{
-   const category=model.canonicalCategory(state(),row.category)||'Other';
+   const category=model.canonicalCategory(state(),bill?.category||row.category)||'Other';
    spendCategories.set(category,(spendCategories.get(category)||0)+cents);
   }
  }
@@ -2781,6 +2813,13 @@ function historyPage(bundle,s){
  // Use complete posted, cross-account history to recognize a bank-coded card
  // payment even when the Budget is filtered to one account or calendar month.
  const budgetCardSettlements=historyDataCache.settlements||(historyDataCache.settlements=window.HouseholdPlannerHistory.budgetCardSettlementIds(records));
+ // A uniquely confirmed bill can be bank-coded as an external transfer.
+ // Reuse these identities for pending and posted Budget outflows only.
+ const budgetConfirmedBills=displayView==='categories'?
+  (historyDataCache.confirmedBills||(historyDataCache.confirmedBills=new Map(
+   postedScheduledBills(records,s,budgetCardSettlements,{
+    includePending:true,matches:bundle?.budgetBillMatches})
+    .map(b=>[String(b.row.id),b])))):null;
  const filtered=records.filter(t=>{
   if(!historySelectedMonths.has(t.date.slice(0,7)))return false;
   if(displayView==='list'&&historyPurchaseDrill&&
@@ -2861,6 +2900,7 @@ function historyPage(bundle,s){
    forecastBudgetExpenses(bundle,s,records,budgetCardSettlements,historySelectedMonths,historyAccount):[],
   insight=displayView!=='list'?historyInsights(filtered,displayView,{
    predictedExpenses:expectedExpenses,
+   confirmedBills:budgetConfirmedBills,
    budgets:state().predictions?.categoryMonthlyBudgets||{},
    categoryOrder:state().predictions?.categoryDisplayOrder||[],
    cardSettlementIds:budgetCardSettlements,

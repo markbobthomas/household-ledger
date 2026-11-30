@@ -1181,12 +1181,13 @@ function postedCoverage(generated,rules,records,accounts,asOf){
      byId.get(m.ruleId)?.merchant||'Predicted payment')}))});
  }
  pairs.sort((a,b)=>a.score-b.score||a.tie.localeCompare(b.tie));
- const usedItems=new Set(),usedPosted=new Set();
+ const usedItems=new Set(),usedPosted=new Set(),assigned=[];
  // Two independent named debits can cover two equally plausible recurring
  // estimates, while one debit against two bills remains a Review conflict.
  const resolvedBanks=new Set();
  for(const pair of completePostedAssignments(pairs,new Set([...unresolved].map(String)))){
   usedItems.add(pair.index);usedPosted.add(pair.p);unresolved.delete(pair.p);
+  assigned.push(pair);
   resolvedBanks.add(String(posted[pair.p].id));
  }
  // The earlier ambiguity notice is no longer actionable after a complete
@@ -1195,7 +1196,7 @@ function postedCoverage(generated,rules,records,accounts,asOf){
   if(resolvedBanks.has(String(review[i].bankId)))review.splice(i,1);
  for(const pair of pairs){
   if(unresolved.has(pair.p)||usedItems.has(pair.index)||usedPosted.has(pair.p))continue;
-  usedItems.add(pair.index);usedPosted.add(pair.p);
+  usedItems.add(pair.index);usedPosted.add(pair.p);assigned.push(pair);
  }
  const n=(generated.events||[]).length;
  return {
@@ -1203,6 +1204,10 @@ function postedCoverage(generated,rules,records,accounts,asOf){
   plans:(generated.plans||[]).filter((_,i)=>!usedItems.has(n+i)),
   // These posted facts already settled other obligations; never reuse them.
   matchedBankIds:[...usedPosted].map(p=>String(posted[p].id)),
+  matchedBillLinks:assigned.filter(pair=>items[pair.index]?.kind==='event')
+   .map(pair=>({bankId:String(posted[pair.p].id),
+    ruleId:String(items[pair.index].id),eventId:String(items[pair.index].item.id),
+    status:'posted'})),
   review
  };
 }
@@ -1329,7 +1334,8 @@ function transactionTitle(name,key,note=''){
 // This never edits bank facts, clears a cash forecast or equates a generic
 // external transfer with a verified paid bill.
 function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
- accounts=[],bankRows=[],countedBankIds=new Set(),projected=[],predictions={}}={}){
+ accounts=[],bankRows=[],countedBankIds=new Set(),projected=[],predictions={},
+ billMatches=[]}={}){
  if(!validDate(asOf)||!months.has(asOf.slice(0,7)))return [];
  const month=asOf.slice(0,7),first=month+'-01',rules=predictions.futureRecurringRules||[],
   accountKinds=new Map(accounts.map(a=>[String(a.id),String(a.accountType||a.type||'').toLowerCase()])),
@@ -1345,14 +1351,14 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
  for(const r of rules){
   if(!r||r.kind==='movement'||!(r.type==='expense'||
      r.type==='transfer'&&r.cashDirection==='out'&&!r.toAccountId))continue;
-  const aid=String(r.originalAccountId||r.accountId||'');
+  const aid=String(r.accountId||r.originalAccountId||'');
   if(!allowedAccount(aid))continue;
   // A schedule may have its editable next date moved forward even though
   // its original, independently evidenced cycle includes a due date here.
   // Reuse the forecast's guarded historical anchor, not a guessed backfill.
   const origin=reconciliationAnchor(r,bankRows,accounts,asOf);
   const dated=validDate(origin)&&origin<r.anchorDate?{...r,anchorDate:origin}:r;
-  for(const due of recurrenceDates(dated,shift(first,-1),asOf)){
+  for(const due of recurrenceDates(dated,shift(first,-1),shift(asOf,1))){
    const id='user|'+r.id+'|'+due,edit=edits[keyEvent(id,aid)];
    if(edit?.skipped)continue;
    const date=validDate(edit?.date)?edit.date:due;
@@ -1387,14 +1393,34 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
  const allowedRows=(bankRows||[]).filter(r=>r&&
   r.date?.slice(0,7)===month&&Number(r.amount)>0&&
   countedBankIds.has(String(r.id))&&!r.pairedTransactionId&&
-  !['card_payment','internal_transfer'].includes(r.accountingKind));
- const norm=merchantKey,byRow=new Map(),byObligation=new Map();
+  r.accountingKind!=='card_payment');
+ const norm=merchantKey,byRow=new Map(),byObligation=new Map(),
+  // The canonical projection owns verified renamed ACH / transfer matches.
+  // A bank debit may have no text resembling its saved bill name.
+  verified=new Map();
+ for(const m of billMatches||[]){
+  if(!m||!m.bankId||(!m.eventId&&!m.ruleId))continue;
+  const bankId=String(m.bankId);
+  if(!verified.has(bankId))verified.set(bankId,[]);
+  verified.get(bankId).push({eventId:String(m.eventId||''),
+   ruleId:String(m.ruleId||'')});
+ }
  for(const r of allowedRows){
   const aid=accountRef(r.accountId||r.account,accounts),
    matches=historicalScheduleMatches(r,accounts,rules),
    uniqueRule=matches.length===1?String(matches[0].id):null;
   const choices=remaining.filter(o=>{
    if(o.accountId!==String(aid))return false;
+   const canonical=verified.get(String(r.id));
+   // An ambiguous canonical ownership cannot be replaced by a guess.
+   if(canonical?.length>1)return false;
+   if(canonical?.length===1){
+    const match=canonical[0];
+    return match.eventId===o.id||Boolean(o.rule&&
+     match.ruleId===String(o.rule.id)&&
+     postedWithinMatchWindow(o.rule,r,o.date,o.amount,
+      (o.rule.exampleIds||[]).some(id=>String(id)===String(r.id))));
+   }
    const delta=Math.abs(daysBetween(r.date,o.date));
    if(o.rule&&uniqueRule===String(o.rule.id))
     return postedWithinMatchWindow(o.rule,r,o.date,o.amount,

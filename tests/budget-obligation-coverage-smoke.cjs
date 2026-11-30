@@ -35,10 +35,10 @@ const data={futureRecurringRules:[mortgage,energy,daycare,video,external,savings
    fromAccountId:'checking',toAccountId:'card',amount:900,category:'Shopping'}
  ],futureTransactionEdits:{}};
 function check({bankRows=[posted,pending,card],counted=['electric-posted','video-card'],
- projected=[],predictions=data,monthSelection=months,accountId='all'}={}){
+ projected=[],predictions=data,monthSelection=months,accountId='all',billMatches=[]}={}){
  const before=JSON.stringify({bankRows,predictions});
  const result=T.budgetObligationGaps({asOf,months:monthSelection,accountId,accounts,bankRows,
-  countedBankIds:new Set(counted),projected,predictions});
+  countedBankIds:new Set(counted),projected,predictions,billMatches});
  assert.equal(JSON.stringify({bankRows,predictions}),before,
   'Budget reconciliation never mutates bank entries or saved forecasts');
  return result;
@@ -100,6 +100,18 @@ const competing={...data,futureRecurringRules:[
 assert.equal(check({predictions:competing,
  bankRows:[manual],counted:['mortgage-pending']}).filter(x=>x.name==='Housing').length,2,
  'One generic matching charge cannot settle two ambiguous obligations');
+// A provider may call a real pending bill an "external transfer". Only a
+// canonical one-to-one bill ownership may replace the expected expense.
+const canon=check({bankRows:[posted,pending,card],
+ counted:['electric-posted','mortgage-pending','video-card'],
+ billMatches:[{bankId:'mortgage-pending',eventId:'user|Mortgage|2026-11-28',
+   ruleId:'Mortgage',status:'pending'}]});
+assert.ok(!canon.some(x=>x.name==='Housing'),
+ 'The canonical pending bill match uses the counted bank debit, not a duplicate estimate');
+const current=rule('Due today','2026-10-29',44,'Utilities');
+const today=check({predictions:{futureRecurringRules:[current]},
+ bankRows:[],counted:[]});
+assert.equal(today.length,1,'Today-due expected bills remain counted when no bank debit exists');
 const oneoffPaid={...data,futureRecurringRules:[],
  futureTransactionAdds:[data.futureTransactionAdds[0]]};
 assert.equal(check({predictions:oneoffPaid,bankRows:[{
