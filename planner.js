@@ -797,7 +797,6 @@ function editorFor(row,s,records,opts={}){
    historyLinkField()+
   '</div>';
  return '<form class="future-edit-form" data-future-edit-form="'+escapeHTML(row.key)+'">'+keys+
-  scope+
   '<div class="future-fields">'+fields+'</div>'+
   '<p class="audit-footnote">Forecast only · Bank records unchanged.'+
    (isMovement?' Both linked accounts update.':'')+'</p>'+
@@ -806,11 +805,11 @@ function editorFor(row,s,records,opts={}){
    (row.addedId?'<button class="btn" type="button" data-remove-added="'+escapeHTML(row.addedId)+'">Remove</button>':
     '<button class="btn" type="button" data-skip-future="'+escapeHTML(row.key)+'">Skip this occurrence</button>')+
    '<button class="btn" type="button" data-restore-future="'+escapeHTML(row.key)+'">Reset this occurrence</button>'+
-   (currentSeries?'<button class="btn" type="button" data-reset-series="'+escapeHTML(row.seriesKey)+'">Reset all future changes</button>':'')+
+   '</div>'+recurringDisclosure(scope+'<div class="future-form-actions">'+(currentSeries?'<button class="btn" type="button" data-reset-series="'+escapeHTML(row.seriesKey)+'">Reset all future changes</button>':'')+
    ((row.seriesKey||selectedRule)&&!(row.seriesKey||'').startsWith('autopay|')?
     '<button class="btn" type="button" data-remove-recurring="'+escapeHTML(row.key)+'">'+
      (row.type==='income'&&!row.recurringRuleId?'Remove inferred series':'Not recurring')+'</button>':'')+
-   '</div></form>';
+   '</div>')+'</form>';
 }
 
 /*
@@ -818,6 +817,9 @@ function editorFor(row,s,records,opts={}){
  * and saved predictions. Never copy a projected transaction into a second
  * editable state: every route resolves the canonical ledger identity.
  */
+function recurringDisclosure(body){
+ return '<details class="ledger-context-disclosure" data-transaction-recurring><summary>Recurring settings</summary>'+body+'</details>';
+}
 function detailShell(title,subtitle,body,status){
  return '<div class="transaction-overlay" data-transaction-overlay>'+
   '<button type="button" class="transaction-overlay-backdrop" data-close-transaction-detail aria-label="Close details"></button>'+
@@ -1063,8 +1065,8 @@ function detailHtml(bundle,s){
   return detailShell(row.merchant||'Bank transaction',
    'Bank history · '+cash(row.amount)+' · '+escapeHTML(dayLabel(row.date)),
    summary+creditTypeEditor+categoryEditor+amazonInfo+transactionNoteForm(bankNoteKey(transactionDetail.account,row.id))+
-    linkedActions+(linkedPlans.length?'':recurringDraft?repeatingReviewForm(s):
-     '<p class="transaction-detail-help">This bank transaction is read-only and cannot create a repeating plan.</p>'),
+    recurringDisclosure(linkedActions+(linkedPlans.length?'':recurringDraft?repeatingReviewForm(s):
+     '<p class="transaction-detail-help">This bank transaction is read-only and cannot create a repeating plan.</p>')),
    'ACTUAL · BANK-RECORDED');
  }
  if(transactionDetail.kind==='history-choice'){
