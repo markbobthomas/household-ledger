@@ -497,7 +497,7 @@ function categorizedOutflowCents(t){
 // as an unpaired generic transfer. It is spending for Budget reporting only,
 // without changing the original bank record or treating all transfers as bills.
 function confirmedBillTransferCents(row,settlements,confirmedBill){
- if(!confirmedBill?.rule||!row||row.pairedTransactionId||
+ if(!confirmedBill?.verified||!confirmedBill?.rule||!row||row.pairedTransactionId||
     settlements?.has(String(row.id))||row.accountingKind!=='internal_transfer'||
     row.type!=='transfer'||row.cashDirection!=='out'||
     row.accountType==='credit'||row.accountType==='loan')return 0;
