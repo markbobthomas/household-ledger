@@ -35,10 +35,10 @@ const data={futureRecurringRules:[mortgage,energy,daycare,video,external,savings
    fromAccountId:'checking',toAccountId:'card',amount:900,category:'Shopping'}
  ],futureTransactionEdits:{}};
 function check({bankRows=[posted,pending,card],counted=['electric-posted','video-card'],
- projected=[],predictions=data,monthSelection=months,accountId='all'}={}){
+ projected=[],predictions=data,monthSelection=months,accountId='all',billMatches=[]}={}){
  const before=JSON.stringify({bankRows,predictions});
  const result=T.budgetObligationGaps({asOf,months:monthSelection,accountId,accounts,bankRows,
-  countedBankIds:new Set(counted),projected,predictions});
+  countedBankIds:new Set(counted),projected,predictions,billMatches});
  assert.equal(JSON.stringify({bankRows,predictions}),before,
   'Budget reconciliation never mutates bank entries or saved forecasts');
  return result;
