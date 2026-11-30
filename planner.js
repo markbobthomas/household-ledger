@@ -657,7 +657,7 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
    additions.get(String(row.id))?.category;
   let name=model.canonicalCategory(state(),sourceCategory)||'Other';
   if(['Income','Transfer'].includes(name))name='Other';
-  return [{name,cents:window.HouseholdAccounting.forecastSpendingCents(row),
+  return [{id:row.id,name,cents:window.HouseholdAccounting.forecastSpendingCents(row),
    date:row.date,merchant:row.merchant,key:row.key}];
  });
  const gaps=T.budgetObligationGaps({
@@ -665,7 +665,7 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
   countedBankIds:new Set(posted.filter(r=>
    categorySpendingCents(r,settlements)>0||pendingBudgetCents(r,settlements)>0)
    .map(r=>String(r.id))),
-  projected:bundle.projection.events||[],predictions:state().predictions||{}
+  projected:forecast,predictions:state().predictions||{}
  });
  return forecast.concat(gaps.map(g=>({
   ...g,name:model.canonicalCategory(state(),g.name)||'Other'
