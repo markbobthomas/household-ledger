@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Universal due-month Budget coverage (verification pending):** Full Ledger and Lite now use one reporting-only coverage helper for confirmed recurring and saved one-off expenses. A past-due schedule remains expected in the selected current-month Budget until an actually displayed forecast or one uniquely matched, already counted bank charge replaces it. An unclassified/ambiguous bank transfer does not erase Budget usage; confirmed manual categorization can settle a unique same-account, date-and-amount match. Linked account/card payments, skipped or rescheduled expenses, non-current months and other accounts remain excluded. Uses guarded original cadence when the editable next date has advanced. Bank facts, checking forecast, privacy scope, and provider connections are unchanged. Fictional reconciliation + desktop Chromium/iPhone WebKit regressions added; PR, CI, merge and Render deployment pending.
+
 **2026-11-29 — One-source neon pink and green VERIFIED LIVE:** [PR #913](https://github.com/markbobthomas/household-ledger/pull/913) merged as `ae504c3e7bc4fe6fab2a420d96e3ba8038e794e7`; checked head `c12962eb99547734d95a5c7f44f7b877293b165e` passed [core banking/forecast CI #46336710468](https://github.com/markbobthomas/household-ledger/actions/runs/46336710468) and [desktop Chromium/iPhone WebKit #46336710462](https://github.com/markbobthomas/household-ledger/actions/runs/46336710462). Private Render deploy `dep-dc6dbg29lscs738c8u90` independently confirmed **live** for exact SHA at 2026-11-30 01:48:28 UTC. All Full/Lite screens reference only editable `brand-palette.css` (neon pink `#FF0A9F`, mint green `#8BDCAB`), with darker colors derived for readable text. Fixes former Full Budget blue/red overrides; house PNGs and Lite manifest are generated from the CSS palette at runtime. Blue navigation, red risk/error state, bank data, forecasts and Lite share access remain unchanged.
 
 **2026-11-29 — Pink house + Budget-green dollar icon VERIFIED LIVE:** [PR #910](https://github.com/markbobthomas/household-ledger/pull/910) merged as `680ce3b6978cd1ffd75947ae7c7c43e0e0953870`; tested head `f6d382f3d985a56e5e7c51dac11c756fe5ad1b5b` passed mandatory core banking/forecast CI [#46317946143](https://github.com/markbobthomas/household-ledger/actions/runs/46317946143) and desktop Chromium/iPhone WebKit CI [#46317946078](https://github.com/markbobthomas/household-ledger/actions/runs/46317946078). Private Render deploy `dep-dc6af5dbedkc73fijqrg` independently confirmed **live** for the exact merge commit at 2026-11-29 22:31:41 UTC. Shared full/Lite glossy pink house logo and Home Screen/favicon PNGs at 180/192/512 pixels feature mint dollar `#8BDCAB`, with versioned URLs and the same art on login, analysis, Amazon import and bank connections. Lite shared links and private bank/forecast/accounting permissions are unchanged. Physical iPhone shortcut refresh has not been separately observed.
@@ -102,6 +104,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — General Budget obligation completeness
+
+When a known payment passes its due date, retain its monthly Budget amount under Expected until a displayed forecast or verified counted bank charge takes over. Apply to all saved expense schedules and one-offs, not a mortgage-only merchant name; never treat a generic transfer as proven paid. Keep one economic expense per occurrence, preserve pending uncertainty, and use the same calculation in Full and Lite. No bank-source or checking-balance changes.
 
 ### 2026-11-29 — Shared editable pink and green, brighter neon pink
 

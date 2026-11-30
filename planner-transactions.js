@@ -1322,9 +1322,105 @@ function transactionTitle(name,key,note=''){
    '" title="'+esc(note)+'">'+esc(note)+'</span>':'')+'</span>';
 }
 
+// The monthly Budget cannot use only future events to determine whether a
+// confirmed bill has consumed its target. Once its due date passes, retain a
+// reporting-only expected amount until a DISTINCT, counted bank charge or the
+// canonical remaining forecast represents that particular occurrence.
+// This never edits bank facts, clears a cash forecast or equates a generic
+// external transfer with a verified paid bill.
+function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
+ accounts=[],bankRows=[],countedBankIds=new Set(),projected=[],predictions={}}={}){
+ if(!validDate(asOf)||!months.has(asOf.slice(0,7)))return [];
+ const month=asOf.slice(0,7),first=month+'-01',rules=predictions.futureRecurringRules||[],
+  accountKinds=new Map(accounts.map(a=>[String(a.id),String(a.accountType||a.type||'').toLowerCase()])),
+  edits=predictions.futureTransactionEdits||{},obligations=[];
+ const allowedAccount=id=>accountKinds.has(String(id))&&accountKinds.get(String(id))!=='loan'&&
+  (accountId==='all'||String(id)===String(accountId));
+ const add=(item)=>{
+  if(!allowedAccount(item.accountId)||!validDate(item.date)||
+   item.date.slice(0,7)!==month||item.date>asOf||
+   !Number.isSafeInteger(item.cents)||item.cents<=0)return;
+  obligations.push(item);
+ };
+ for(const r of rules){
+  if(!r||r.kind==='movement'||!(r.type==='expense'||
+     r.type==='transfer'&&r.cashDirection==='out'&&!r.toAccountId))continue;
+  const aid=String(r.originalAccountId||r.accountId||'');
+  if(!allowedAccount(aid))continue;
+  // A schedule may have its editable next date moved forward even though
+  // its original, independently evidenced cycle includes a due date here.
+  // Reuse the forecast's guarded historical anchor, not a guessed backfill.
+  const origin=reconciliationAnchor(r,bankRows,accounts,asOf);
+  const dated=validDate(origin)&&origin<r.anchorDate?{...r,anchorDate:origin}:r;
+  for(const due of recurrenceDates(dated,shift(first,-1),asOf)){
+   const id='user|'+r.id+'|'+due,edit=edits[keyEvent(id,aid)];
+   if(edit?.skipped)continue;
+   const date=validDate(edit?.date)?edit.date:due;
+   const amount=Number(edit?.amount??scheduleAmount(r,due).amount);
+   add({id,rule:r,accountId:aid,date,amount,
+    cents:Math.round(amount*100),category:r.category||'Other',
+    merchant:edit?.merchant||r.scheduleLabel||r.merchant||'Scheduled expense'});
+  }
+ }
+ for(const e of predictions.futureTransactionAdds||[]){
+  if(!e||e.type!=='expense')continue;
+  const aid=String(e.accountId||''),edit=edits[keyEvent(e.id,aid)];
+  if(edit?.skipped)continue;
+  const amount=Number(edit?.amount??e.amount);
+  add({id:String(e.id),rule:null,accountId:aid,
+   date:validDate(edit?.date)?edit.date:e.date,amount,cents:Math.round(amount*100),
+   category:edit?.category||e.category||'Other',
+   merchant:edit?.merchant||e.merchant||'Scheduled expense'});
+ }
+ if(!obligations.length)return [];
+ // A still-predicted expense already appears in Budget, including rolled
+ // overdue obligations. Durable IDs prevent a different weekly/biweekly
+ // occurrence from satisfying this one.
+ const predictedIds=new Set((projected||[]).filter(e=>e&&!e.transferGroupId&&
+   (e.type==='expense'||e.kind==='expense'||e.kind==='card_purchase'))
+  .map(e=>String(e.id)));
+ const remaining=obligations.filter(o=>!predictedIds.has(o.id));
+ if(!remaining.length)return [];
+ // Only transactions ALREADY counted by the shared accounting layer can
+ // replace a predicted Budget amount. A generic Plaid transfer cannot make
+ // both the actual and expected Budget expense disappear.
+ const allowedRows=(bankRows||[]).filter(r=>r&&
+  r.date?.slice(0,7)===month&&Number(r.amount)>0&&
+  countedBankIds.has(String(r.id))&&!r.pairedTransactionId&&
+  !['card_payment','internal_transfer'].includes(r.accountingKind));
+ const norm=merchantKey,byRow=new Map(),byObligation=new Map();
+ for(const r of allowedRows){
+  const aid=accountRef(r.accountId||r.account,accounts),
+   matches=historicalScheduleMatches(r,accounts,rules),
+   uniqueRule=matches.length===1?String(matches[0].id):null;
+  const choices=remaining.filter(o=>{
+   if(o.accountId!==String(aid))return false;
+   const delta=Math.abs(daysBetween(r.date,o.date));
+   if(o.rule&&uniqueRule===String(o.rule.id))
+    return postedWithinMatchWindow(o.rule,r,o.date,o.amount,
+     (o.rule.exampleIds||[]).some(id=>String(id)===String(r.id)));
+   if(!o.rule&&norm(r.merchant||r.name)===norm(o.merchant))
+    return delta<=7&&Math.abs(Number(r.amount)-o.amount)<=Math.max(1,o.amount*.05);
+   // A deliberate category correction can identify a renamed ACH debit,
+   // but ONLY with exact amount, same account, near date and unique match.
+   return r.method==='manual'&&r.category===o.category&&
+    Math.abs(Math.round(Number(r.amount)*100)-o.cents)<=1&&delta<=3;
+  });
+  byRow.set(String(r.id),choices.map(o=>o.id));
+  for(const o of choices)byObligation.set(o.id,(byObligation.get(o.id)||0)+1);
+ }
+ const settled=new Set();
+ for(const [id,choices] of byRow)
+  if(choices.length===1&&byObligation.get(choices[0])===1)settled.add(choices[0]);
+ return remaining.filter(o=>!settled.has(o.id)).map(o=>({
+  name:o.category,cents:o.cents,date:o.date,merchant:o.merchant,
+  key:'budget-reserve|'+encodeURIComponent(o.id),obligationId:o.id
+ }));
+}
+
 const api={transactionTitle,ensure,keyEvent,keyMovement,normalFields,transferFields,saveEdit,skip,restore,add,removeAdded,oneOffKey,assertDistinctOneOffs,assertDistinctSchedules,assertUniqueForecastTransactions,assertNoNewForecastDuplicates,
  seriesEvent,seriesPlan,applySeries,saveSeriesEdit,resetSeries,
- frequencies,defaultScheduleCategories,scheduleCategories,reconciliationAnchor,matchWindow,postedWithinMatchWindow,savedMatchBounds,scheduleCategory,setScheduleCategory,addScheduleCategory,findExamples,bankDirection,sameDirection,historicalScheduleMatches,recurrenceDates,manualSeriesKey,defineRecurring,removeRecurring,generatedRecurring,scheduleAmount,setScheduleEstimate,removeScheduleEstimate,matchesRecurring,postedCoverage,completePostedAssignments,linkPostedToSchedule,
+ frequencies,defaultScheduleCategories,scheduleCategories,reconciliationAnchor,matchWindow,postedWithinMatchWindow,savedMatchBounds,scheduleCategory,setScheduleCategory,addScheduleCategory,findExamples,bankDirection,sameDirection,historicalScheduleMatches,recurrenceDates,manualSeriesKey,defineRecurring,removeRecurring,generatedRecurring,scheduleAmount,setScheduleEstimate,removeScheduleEstimate,budgetObligationGaps,matchesRecurring,postedCoverage,completePostedAssignments,linkPostedToSchedule,
  recurrenceKey,isNotRecurring,historyAutoPredictionEnabled,setHistoryAutoPrediction,stopRecurrence,excludeHistorySuggestions,restoreRecurrence,
  // Shared primitives only; scheduling, recommendation and payment policies stay
  // separate. Preserve unknown/ambiguous account references unchanged.
