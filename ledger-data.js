@@ -807,6 +807,7 @@ function remapTransactionMetadata(adjustments,accountId,previous,id){
  move(adjustments.categoryOverrides,previous,id);
  move(adjustments.amazonAllocations,previous,id);
  move(adjustments.amazonEvidence,previous,id);
+ move(adjustments.amazonRefunds,previous,id);
  move(adjustments.categoryProvenance,previous,id);
  move(adjustments.reviews?.categoryConfirmed,previous,id);
  move(adjustments.reviews?.transactionKinds,previous,id);
