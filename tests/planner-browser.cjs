@@ -404,6 +404,10 @@ module.exports=(async()=>{
    assert.equal(sharedColors.green,'#8bdcab','Full Ledger reads the sole mint-green token');
    assert.equal(sharedColors.under,'rgb(139, 220, 171)','Full Budget uses green rather than blue');
    assert.equal(sharedColors.over,'rgb(255, 10, 159)','Full Budget uses neon pink rather than red');
+   const pinkTextColor=await page.evaluate(()=>{
+    const el=document.createElement('span');el.style.color='var(--ledger-pink-ink)';
+    document.body.append(el);const color=getComputedStyle(el).color;el.remove();return color;
+   });
    assert.match(sharedColors.icon,/ledger-icon[.]png/,'Full header contains the new house icon');
    assert.deepEqual(await page.locator('.planner-nav-primary .tab-link').allTextContents(),
     ['Home','Spending','Bills','Transactions']);
@@ -1174,7 +1178,7 @@ module.exports=(async()=>{
      assert.match(await remaining.innerText(),/^Over by \$/,
       'Overspending is labeled as an overage, not a negative amount left');
      assert.equal(await remaining.evaluate(el=>getComputedStyle(el).color),
-      'rgb(180, 35, 50)','Overall over-budget amount uses the consistent red risk treatment');
+      pinkTextColor,'Overall over-budget amount uses the accessible brand-pink ink');
     }else{
      assert.match(await remaining.innerText(),/^\$/,
       'Available budget is displayed as an ordinary dollar amount');
@@ -1292,16 +1296,16 @@ module.exports=(async()=>{
     assert.ok(overageBounds.left>=-1&&overageBounds.right<=overageBounds.budgetRight+1&&
      overageBounds.screen<=overageBounds.viewport+3,
      'The overage fits under the target with no horizontal spill: '+JSON.stringify(overageBounds));
-    assert.equal(overageBounds.color,'rgb(180, 35, 50)',
-     'The overage dollar figure uses legible red risk emphasis');
+    assert.equal(overageBounds.color,pinkTextColor,
+     'Overage uses the accessible derived neon-pink ink');
     const overageColor=await budgetRow.locator('.history-category-actual').evaluate(el=>({
      over:el.classList.contains('over'),color:getComputedStyle(el).color
     }));
     assert.equal(overageColor.over,true,'Over-budget spent amount receives its own overage state');
-    assert.equal(overageColor.color,'rgb(180, 35, 50)',
-     'The over-budget dollar amount uses red risk emphasis');
+    assert.equal(overageColor.color,pinkTextColor,
+     'Over-budget dollar amount uses neon-pink derived ink');
     assert.equal(await budgetRow.locator('.history-budget-fill').evaluate(el=>getComputedStyle(el).backgroundColor),
-      'rgb(180, 35, 50)','Over-budget progress fill is red');
+      'rgb(255, 10, 159)','Over-budget progress fill uses the shared neon pink');
      assert.equal(Number.parseFloat(await budgetRow.locator('.history-budget-fill').evaluate(el=>el.style.width)),100,
      'The over-budget fill caps at its full track width');
     await checkOverall(3);
