@@ -99,7 +99,11 @@ assert.equal(missed.projection.accounts.find(a=>a.id==='checking').series
  'The previously missed debit reduces projected cash balance exactly once');
 const stillPending=Core.materialize(liveSnap,[{...post('pending-housing',
  'Fictional Housing ACH',1275,'2026-10-18'),pending:true}],latePrefs,T,null,70,policy);
-assert.equal(stillPending.overduePayments.length,1,'A pending withdrawal cannot clear the alert');
+assert.equal(stillPending.overduePayments.length,0,'Bank-observed pending withdrawal clears the expected alert');
+assert.ok(stillPending.projection.events.some(e=>e.bankObservedPending&&e.amount===1275&&e.date===reviewDate),
+ 'Without an available-balance hold, the observed pending amount reserves cash today once');
+assert.ok(!stillPending.ledger.some(e=>e.ruleId===lateRule.id&&e.date===reviewDate),
+ 'The original expected bill is replaced, not displayed alongside the actual bank debit');
 const paidLate=Core.materialize(liveSnap,[post('actual-late',
  'Fictional Housing ACH',1275,'2026-10-19')],latePrefs,T,null,70,policy);
 assert.equal(paidLate.overduePayments.length,0,
@@ -140,8 +144,8 @@ assert.equal(postedNearMoved.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='20
 const movedPending=Core.materialize(liveSnap,[{...post('pending-moved',
  'Fictional Housing ACH',1200,'2026-10-19'),pending:true}],
  moveDate('2026-11-04'),T,null,70,policy);
-assert.ok(movedPending.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-11-04'),
- 'Pending bank records do not settle moved predictions');
+assert.ok(!movedPending.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-11-04'),
+ 'A bank-observed pending payment immediately replaces the moved expected occurrence');
 const movedOtherAccount=Core.materialize(liveSnap,[post('wrong-account-moved',
  'Fictional Housing ACH',1200,'2026-10-19','other')],
  moveDate('2026-11-04'),T,null,70,policy);

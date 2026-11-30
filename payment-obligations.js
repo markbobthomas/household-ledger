@@ -107,7 +107,7 @@ function inferPayment(card,accounts,records,asOf){
  .sort((a,b)=>b.last.date.localeCompare(a.last.date));
  const net=(from,to)=>{
   let total=0,count=0;
-  for(const t of records)if(!t.pending&&same(t,card)&&t.date>=from&&t.date<=to&&
+  for(const t of records)if(same(t,card)&&t.date>=from&&t.date<=to&&
    cardActivity(t)){
     total+=(t.type==='refund'?-1:1)*Number(t.amount||0);count++;
   }
@@ -447,7 +447,7 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
    if(close>asOf)continue;
    const start=n===0?anchorStart:
     shift(closeFor(plus(lastClose,n-1).slice(0,7),rule.closingDay),1);
-   const entries=records.filter(t=>matchesAccount(t,card)&&!t.pending&&
+   const entries=records.filter(t=>matchesAccount(t,card)&&
     t.date>=start&&t.date<=close&&cardActivity(t));
    const purchases=round(entries.filter(t=>t.type==='expense').reduce((sum,t)=>sum+Number(t.amount),0));
    const refunds=round(entries.filter(t=>t.type==='refund').reduce((sum,t)=>sum+Number(t.amount),0));
@@ -469,7 +469,7 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
    const cycleStart=n===0?anchorStart:
     shift(closeFor(plus(lastClose,n-1).slice(0,7),rule.closingDay),1);
    const matchesCard=t=>matchesAccount(t,card);
-   const cycleRows=records.filter(t=>matchesCard(t)&&!t.pending&&
+   const cycleRows=records.filter(t=>matchesCard(t)&&
     t.date>=cycleStart&&t.date<=cycleClose&&t.date<=asOf&&
     cardActivity(t));
    const purchases=round(cycleRows.filter(t=>t.type==='expense')
@@ -655,7 +655,7 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
     dueDate:actualDue,scheduledPaymentDate:due,withdrawalDate:expectedWithdrawal(due),closingDate:cycleClose,amount,
     statementBalance:statementAmount,bankPurchases,purchases,refunds,
     actualPeriodNet,periodComplete,statementReconciliation,postedTransactions,predictedTransactions,
-    estimatedCharges:futureCharges,pendingExcluded:pendingRows.length,
+    estimatedCharges:futureCharges,pendingExcluded:0,
     method,confidence,confirmed:confirmedFirst,estimated:!confirmedFirst,
     historicalAverage:null,fullBalanceEstimate:fullAmount,
     ...(estimatedOverpayment?{requestedPaymentAmount:requestedAmount,

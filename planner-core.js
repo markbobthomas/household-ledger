@@ -424,10 +424,13 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   if(outstanding>0&&Number(a.current)-Number(a.available)+.01>=outstanding)
    pendingCoveredAccounts.add(String(a.id));
  }
- const pendingPaymentMatches=[];
+ // Recognize the bank transaction as soon as it exists. Balance-availability
+ // evidence decides only whether a separate cash reserve is still needed.
+ const pendingPaymentMatches=[],pendingDebitAdjustments=[],
+  pendingDueEntries=ownerEntries.filter(e=>isDebit(e)&&
+   postingDates(e).some(d=>d>=add(asOf,-90)&&d<=add(asOf,7)));
  for(const t of pendingRows){
   const account=String(tools.accountRef(t.accountId||t.account,accounts));
-  if(!pendingCoveredAccounts.has(account))continue;
   // Do not provisionally clear anything if a corresponding posted bank row
   // exists concurrently; posted matching is authoritative.
   if(bankRows.some(b=>tools.bankDirection(b)==='expense'&&
@@ -436,7 +439,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   const candidates=tools.historicalScheduleMatches?.(t,accounts,rules)||[],
    linked=candidates.filter(r=>(r.exampleIds||[]).some(id=>String(id)===String(t.id))),
    eligible=linked.length?linked:candidates;
-  const matches=dueEntries.filter(e=>{
+  const matches=pendingDueEntries.filter(e=>{
    if(paid.has(e.id)||String(e.accountId)!==account||
     !closeAmount(t.amount,edits[eventKey(tools,e)]?.amount??e.amount))return false;
    const rule=ruleMap.get(String(e.ruleId));
@@ -458,9 +461,12 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    Math.abs(diff(other.date,t.date))<=3);
   if(competitors)continue;
   paid.add(e.id);usedBank.add(String(t.id));
+  const reservedInAvailable=pendingCoveredAccounts.has(account);
   pendingPaymentMatches.push({id:e.id,ruleId:String(e.ruleId),
    accountId:account,bankId:String(t.id),status:'pending',
-   reservedInAvailable:true});
+   reservedInAvailable});
+  if(!reservedInAvailable)pendingDebitAdjustments.push({bankId:String(t.id),
+   accountId:account,amount:Number(t.amount),merchant:String(t.merchant||e.merchant)});
  }
  // The as-of bank snapshot is an observation DURING today, not proof that
  // every payment scheduled later today has posted. Preserve a still-unpaid
@@ -490,8 +496,8 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    merchant:e.merchant,amount:Number(edit?.amount??e.amount),
    expectedDate:due,proposedDate:nextPosting,dueDate:nextPosting});
  }
- // One-off withdrawals also require actual bank evidence. A pending item
- // never settles the amount and one bank payment cannot cover two promises.
+ // A bank-observed one-off withdrawal may settle an expected one-off as well;
+ // preserve distinct IDs and do not reuse its bank record for another bill.
  const oneOffs=extras.filter(e=>e.type==='expense'&&valid(e.date)&&
   cashIds.has(String(e.accountId))&&!rules.some(r=>r.sourceAddedId===e.id))
   .map(e=>({e,edit:edits[eventKey(tools,e)]||{}}))
@@ -752,11 +758,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  const knownBankById=new Map(rows.filter(t=>t?.id).map(t=>[String(t.id),t]));
  const reconciliableRows=rows.filter(t=>t&&t.id&&!priorBankMatches.has(String(t.id))&&
   valid(t.date)&&t.date<=asOf&&t.date>=add(asOf,-90)&&Number(t.amount)>0&&
-  // An unposted credit is settlement evidence only when its available-cash
-  // impact is independently verified by bank-reported balance arithmetic.
-  (!t.pending||bankCashDirection(t)==='out'||
-   pendingCreditsAvailable.has(String(
-    tools.accountRef(t.accountId||t.account,accounts))))&&
+  // Pending and posted are equally real bank activity for matching.
+  // Bank available/current evidence governs only whether the observed cash
+  // should be added to the opening forecast; it does not create a second bill.
   bankCashDirection(t)&&
   cashIds.has(String(tools.accountRef(t.accountId||t.account,accounts))));
  const pairs=[];
@@ -900,8 +904,15 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    index=list.findIndex(x=>String(x.id)===id);
   if(index<0)continue;
   if(!pending||held||credited)list.splice(index,1);
-  else list[index]={...list[index],amount:actualAmount,
+  else if(pair.item.kind==='movement')list[index]={...list[index],date:asOf,
+   amount:actualAmount,bankObservedPending:true,
    _bankPendingId:bankId,_pendingEstimated:true};
+  else if(bankCashDirection(pair.bank)==='out'){
+   list.splice(index,1);
+   pendingDebitAdjustments.push({bankId,accountId:pair.item.account,
+    amount:actualAmount,merchant:String(pair.bank.merchant||planned.merchant)});
+  }else list[index]={...list[index],date:asOf,amount:actualAmount,
+   bankObservedPending:true,_bankPendingId:bankId,_pendingEstimated:true};
   // A pending ACH isn't a posted card payment. Keep that distinction in
   // the statement summary even if its cash has been reserved by the bank.
   if(pair.item.cardId){
@@ -929,10 +940,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     if(pending&&!held)detail.amount=actualAmount;
    }
   }
-  // A pending hold is not a posted settlement. Keep its overdue Review
-  // reminder until Plaid confirms a posted debit; only a settled bank record
-  // can clear that obligation's outstanding posting alert.
-  if(!pending)for(let i=overduePayments.length-1;i>=0;i--)
+  // A matched bank-observed payment clears the expected overdue alert
+  // immediately, regardless of bank settlement status.
+  for(let i=overduePayments.length-1;i>=0;i--)
    if(String(overduePayments[i].id)===id)overduePayments.splice(i,1);
   // A uniquely matched pending debit already has one correct cash reserve.
   // This is routine bank settlement, not an actionable forecast exception:
@@ -950,6 +960,13 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    merchant:p.merchant,amount:Number(p.amount),expectedDate:p._overdueFrom,
    proposedDate:p.date,dueDate:p.date});
  }
+ // If bank AVAILABLE does not yet include the observed pending debit,
+ // reserve the precise bank amount today. It is bank activity, not a second
+ // expected bill, and Budget filters this cash-only forecast adjustment.
+ for(const row of pendingDebitAdjustments)
+  finalEvents.push({id:'observed-pending|'+row.bankId,kind:'event',
+   accountId:row.accountId,date:asOf,amount:row.amount,type:'expense',
+   merchant:row.merchant,source:'bank-observed',bankObservedPending:true});
  const bySignature=new Map();
  const ledger=[];
  for(const e of finalEvents){
@@ -1086,6 +1103,7 @@ function project(snapshot,ledger,days=90){
    transferGroupId:group,predictionKey:group?null:'event|'+encodeURIComponent(String(entry.id))+'|'+encodeURIComponent(String(aid)),
    seriesKey:entry._seriesKey||entry.seriesKey||null,baseDate:entry._seriesDate||entry.baseDate||entry.date,
    amountEstimate:entry.amountEstimate||null,
+   bankObservedPending:Boolean(entry.bankObservedPending),
    cadence:entry.cadence||null,recurringRuleId:entry.ruleId||entry.recurringRuleId||null,
    fromAccountId:entry.fromAccountId||null,toAccountId:entry.toAccountId||null};
   if(!scheduled.has(x.date))scheduled.set(x.date,[]);scheduled.get(x.date).push(x);
