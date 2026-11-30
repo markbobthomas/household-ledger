@@ -10,7 +10,7 @@
 <title>Ledger Lite · Categorize</title>
 <link rel="stylesheet" href="/brand-palette.css?v=theme-choices-v1">
 <style>
-:root{--lite-budget-under:var(--ledger-green);--lite-budget-over:var(--ledger-pink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#20241f;background:#fafaf8}
+:root{--lite-budget-under:var(--ledger-budget-under);--lite-budget-over:var(--ledger-budget-over);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#20241f;background:#fafaf8}
 *{box-sizing:border-box}body{margin:0}main{max-width:540px;margin:0 auto;padding:env(safe-area-inset-top) 18px calc(28px + env(safe-area-inset-bottom))}
 header{padding:24px 0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{font-size:15px;letter-spacing:.02em;font-weight:750;color:#60685e}
@@ -91,9 +91,9 @@ button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-vi
 .budget-entry{padding:5px 0;border-top:1px solid #e6ecf1;font-size:13px}
 .budget-entry-main{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;min-height:48px;width:100%;padding:8px 6px;border:0;border-radius:6px;background:transparent;color:inherit;text-align:left;font:inherit}
 button.budget-entry-main{cursor:pointer}
-button.budget-entry-main:hover,button.budget-entry-main[aria-expanded="true"]{background:#f0f5fa}
-button.budget-entry-main:active{background:#e6eff8}
-button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:1px}
+button.budget-entry-main:hover,button.budget-entry-main[aria-expanded="true"]{background:var(--ledger-transaction-hover)}
+button.budget-entry-main:active{background:var(--ledger-transaction-active)}
+button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transaction-focus);outline-offset:1px}
 .budget-entry-right{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;white-space:nowrap}
 .budget-entry-chevron{font-size:14px;color:#526172;line-height:1}
 .budget-entry-heading{display:flex;align-items:baseline;gap:5px;min-width:0;overflow:hidden;white-space:nowrap}
@@ -188,9 +188,10 @@ button.budget-entry-main:focus-visible{outline:3px solid #256fc7;outline-offset:
 <p id="budget-error" class="status" role="status"></p></section>
 <section id="error" class="hide"><h1>Link unavailable</h1><p id="errormsg" class="muted">Ask for a new private link.</p></section>
 <p class="lite-share-footer" id="lite-share-footer" hidden><a id="lite-share-link" class="lite-share-link" href="/categorize/manage">Manage sharing</a></p>
-</main><script>
+</main><script src="/ledger-presentation.js?v=shared-budget-20261130"></script><script>
 'use strict';
 const $=id=>document.getElementById(id);
+const presentation=window.HouseholdLedgerPresentation;
 const manage=location.pathname==='/categorize/manage',token=location.hash.slice(1);
 let view={items:[],categories:[]},revision='',index=0,busy=false,link='',budgetData=null;
 const text=(id,s)=>$(id).textContent=String(s??'');
@@ -200,7 +201,7 @@ function signedMoney(v){return Number(v)<0?'−'+money(v):money(v)}
 // An Amazon product description already appears under a clearly named source;
 // keep the stored evidence/uncertainty marker intact, but omit its redundant
 // leading words from the transaction display.
-function displayedNote(value){return String(value||'').replace(/^Possible Amazon:\s*/i,'')}
+function displayedNote(value){return presentation.notePreview(value)}
  function appendRefundBadge(target,tx){
   const status=tx?.refundStatus;
   const label=status==='refunded'?'Refunded':
@@ -404,7 +405,7 @@ async function showBudget(expandedCategories=[]){
     (item.usedCents>item.targetCents?' · Over '+money((item.usedCents-item.targetCents)/100):'');
    const meter=document.createElement('div');meter.className='budget-meter';
    const fill=document.createElement('div');fill.style.width=
-    (item.targetCents>0?Math.max(0,Math.min(100,100*item.usedCents/item.targetCents)):item.usedCents>0?100:0)+'%';
+    presentation.budgetFillPercent(item.usedCents,item.targetCents)+'%';
    meter.append(fill);block.append(head,detail,meter);
    if(item.items&&item.items.length){
     const expansion=document.createElement('details');expansion.className='budget-breakdown';
@@ -414,6 +415,7 @@ async function showBudget(expandedCategories=[]){
     const entries=document.createElement('div');entries.className='budget-entries';
     for(const tx of item.items){
      const row=document.createElement('div');row.className='budget-entry';
+     const display=presentation.transactionDisplay(tx);
      const editable=(tx.source==='posted'||tx.source==='pending')&&Boolean(tx.id);
      // One full-row, keyboard-operable control without a separate Edit button.
      const main=document.createElement(editable?'button':'div');
@@ -424,11 +426,11 @@ async function showBudget(expandedCategories=[]){
      }
      const left=document.createElement('div'),name=document.createElement('div'),
       date=document.createElement('div'),amount=document.createElement('strong');
-     name.className='budget-entry-name';name.textContent=tx.merchant;
+     name.className='budget-entry-name';name.textContent=display.merchant;
      const heading=document.createElement('div');heading.className='budget-entry-heading';
      heading.append(name);
      // Notes are already part of this scoped Budget row: preview only.
-     const notePreview=displayedNote(tx.editableNote).replace(/\s+/g,' ').trim();
+     const notePreview=display.note;
      if(notePreview){
       heading.classList.add('has-note');
       const preview=document.createElement('span');preview.className='budget-entry-note';
@@ -436,8 +438,7 @@ async function showBudget(expandedCategories=[]){
       heading.append(preview);
      }
      date.className='budget-entry-date';
-     date.textContent=tx.date+(tx.source==='expected'?' · Expected':
-      tx.source==='pending'?' · Pending':' · Posted');
+     date.textContent=tx.date+' · '+display.source;
       appendRefundBadge(date,tx);
      amount.className='budget-entry-amount';amount.textContent=signedMoney(tx.cents/100);
      left.append(heading,date);
@@ -506,7 +507,7 @@ async function showBudget(expandedCategories=[]){
        };
        actions.append(save,cancel,feedback);
        const account=document.createElement('p');account.className='muted';
-       account.textContent='Account / card: '+(tx.accountLabel||'Account unavailable');
+       account.textContent='Account / card: '+display.account;
        account.dataset.budgetAccount='';
        form.append(account,categoryLabel,select,noteLabel,note,actions);
        // A native select can immediately open its picker when focused on iOS.
