@@ -5423,6 +5423,43 @@ document.addEventListener('click',async e=>{
   }
   return;
  }
+ // Bulk credit decisions are separate from spending categories. Apply only
+ // to selected credit rows, leaving any selected category rows untouched.
+ const applyReviewCredits=e.target.closest?.('[data-review-bulk-credit-apply]');
+ if(applyReviewCredits){
+  if(reviewBulkSaving)return;
+  const chosen=document.querySelector('.reviews-page [data-review-bulk-credit]')?.value||'',
+   source=model.categoryReviewQueue(state()),
+   selected=[...source.plans,...source.transactions].filter(item=>
+    item.creditKind&&reviewCategorySelected.has(reviewCategoryKey(item.kind,item.id)));
+  if(!selected.length||!chosen)return;
+  const allAllow=selected.every(item=>
+   (item.cardCredit?['refund','card_payment','transfer']:
+    ['income','refund','transfer']).includes(chosen));
+  if(!allAllow){
+   reviewNotice='This credit type is not valid for every selected account.';
+   renderReviewFilters();return;
+  }
+  if(selected.length>1&&!window.confirm('Classify '+selected.length+
+   ' selected bank credits as '+(chosen==='card_payment'?'card payments':chosen)+
+   '? This changes their reporting classification, not the bank records.'))return;
+  reviewBulkSaving=true;updateReviewBulkControls();
+  let saved=0;const failed=[];
+  for(const item of selected){
+   try{
+    await saveIncomingCreditKind(item.id,chosen);
+    reviewCategorySelected.delete(reviewCategoryKey(item.kind,item.id));
+    saved++;
+   }catch(error){failed.push(String(item.merchant||'Credit')+': '+
+    String(error.message||error));}
+  }
+  reviewBulkSaving=false;
+  reviewNotice=(saved?saved+' credit'+(saved===1?'':'s')+
+   ' classified as '+(chosen==='card_payment'?'card payment':chosen)+'. ':'')+
+   (failed.length?failed.length+' could not be saved. '+
+    failed.slice(0,2).join(' · '):'');
+  render();return;
+ }
  const applyReviewCategory=e.target.closest?.('[data-review-bulk-apply]');
  if(applyReviewCategory){
   if(reviewBulkSaving)return;
@@ -5961,19 +5998,43 @@ function updateReviewBulkControls(){
  const bar=document.querySelector('.reviews-page [data-review-bulk-toolbar]');
  if(!bar)return;
  const boxes=[...document.querySelectorAll('.reviews-page [data-review-select-row]')],
-  count=reviewCategorySelected.size,
+  checked=boxes.filter(box=>box.checked),
+  count=checked.length,
+  categories=checked.filter(box=>box.dataset.reviewCreditType==='category').length,
+  cards=checked.filter(box=>box.dataset.reviewCreditType==='card').length,
+  cash=checked.filter(box=>box.dataset.reviewCreditType==='cash').length,
+  credits=cards+cash,
   allShown=boxes.length>0&&boxes.every(box=>box.checked),
   selectAll=bar.querySelector('[data-review-select-all]'),
   clear=bar.querySelector('[data-review-bulk-clear]'),
   picker=bar.querySelector('[data-review-bulk-category]'),
   apply=bar.querySelector('[data-review-bulk-apply]'),
-  dismiss=bar.querySelector('[data-review-bulk-dismiss]');
+  creditPicker=bar.querySelector('[data-review-bulk-credit]'),
+  creditApply=bar.querySelector('[data-review-bulk-credit-apply]'),
+  dismiss=bar.querySelector('[data-review-bulk-dismiss]'),
+  choices=cards&&cash?
+   [['refund','Refund'],['transfer','Other credit / transfer']]:
+   cards?[['refund','Refund'],['card_payment','Card payment'],['transfer','Other credit']]:
+   cash?[['income','Income'],['refund','Refund'],['transfer','Transfer']]:[];
+ const previous=creditPicker.value,
+  allowed=choices.map(([value])=>value);
+ // Keep a previous selection only if the mix of credit-card and bank-account
+ // rows still allows it. Never silently reuse Income on a card credit.
+ const choiceSignature=allowed.join('|');
+ if(creditPicker.dataset.choiceSignature!==choiceSignature){
+  creditPicker.dataset.choiceSignature=choiceSignature;
+  creditPicker.innerHTML='<option value="" disabled>Choose credit type</option>'+
+   choices.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');
+  creditPicker.value=allowed.includes(previous)?previous:'';
+ }
  bar.querySelector('[data-review-bulk-count]').textContent=count+' selected';
  selectAll.textContent=allShown?'Deselect shown':'Select all shown';
  selectAll.disabled=reviewBulkSaving||!boxes.length;
  clear.disabled=reviewBulkSaving||!count;
- picker.disabled=reviewBulkSaving||!count;
- apply.disabled=reviewBulkSaving||!count||!picker.value;
+ picker.disabled=reviewBulkSaving||!categories;
+ apply.disabled=reviewBulkSaving||!categories||!picker.value;
+ creditPicker.disabled=reviewBulkSaving||!credits;
+ creditApply.disabled=reviewBulkSaving||!credits||!creditPicker.value;
  if(dismiss)dismiss.disabled=reviewBulkSaving||!count;
  for(const box of boxes)box.disabled=reviewBulkSaving;
 }
@@ -5985,7 +6046,8 @@ document.addEventListener('change',e=>{
   else reviewCategorySelected.delete(key);
   updateReviewBulkControls();return;
  }
- if(e.target.matches?.('[data-review-bulk-category]'))updateReviewBulkControls();
+ if(e.target.matches?.('[data-review-bulk-category],[data-review-bulk-credit]'))
+  updateReviewBulkControls();
 });
 // Credit identity and spending category are separate owner decisions.
 document.addEventListener('change',async e=>{
