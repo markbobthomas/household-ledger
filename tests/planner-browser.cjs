@@ -2134,6 +2134,9 @@ module.exports=(async()=>{
      before-1,'Dismiss one category review and reduce the top unresolved count by one');
     assert.equal(await page.locator('[data-ignored-category-item]').count(),archivedBefore+1,
      'Dismissed category review is archived but not counted');
+    assert.match(await page.locator('[data-review-count-dismissed-categories]').innerText(),
+     new RegExp('Dismissed categories '+(archivedBefore+1)+' \\(not counted\\)'),
+     'Dismissal is separately explained in the task-count breakdown');
     const archived=page.locator('.ignored-category-reviews');
     await archived.locator('summary').click();
     await archived.locator('[data-review-restore-category]').first().click();
