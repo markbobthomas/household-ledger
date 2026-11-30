@@ -96,4 +96,41 @@ assert.equal(amazonRows.get('amazon-another-card').refundStatus,undefined,
 assert.equal(amazonRows.get('amazon-other-card-credit').refundOfTransactionId,undefined);
 assert.equal(JSON.stringify(amazonState.transactions),amazonOriginal,
  'Amazon alias reconciliation must not rewrite bank source rows');
+
+// Fictional purchase and refund deliberately carry different manual categories.
+// Budget must net them in the purchase's category and month, not the credit's.
+const categoryFixture=M.migrate({});
+M.applyPlaidSync(categoryFixture,{itemId:'budget-refund-fixture',accounts:[
+ {account_id:'fictional-card',type:'credit',subtype:'credit card',name:'Fictional Card'}
+],added:[
+ tx('fictional-original','Fictional Stream Service',58,'2026-10-29',{accountId:'fictional-card'}),
+ tx('fictional-credit','FICTIONAL STREAM SERVICE',58,'2026-11-05',{accountId:'fictional-card',refund:true}),
+ tx('fictional-other-spending','Fictional Bookstore',23,'2026-11-06',{accountId:'fictional-card'})
+],modified:[],removed:[],nextCursor:'budget-refund-fixture'});
+let matched=M.records(categoryFixture);
+const original=matched.find(t=>t.source.providerTransactionId==='fictional-original');
+const refund=matched.find(t=>t.source.providerTransactionId==='fictional-credit');
+const other=matched.find(t=>t.source.providerTransactionId==='fictional-other-spending');
+assert.equal(refund.refundOfTransactionId,original.id);
+const overrideRows=matched.map(t=>t.id===refund.id?{...t,category:'Person B'}:
+ t.id===original.id?{...t,category:'Other'}:
+ t.id===other.id?{...t,category:'Person B'}:t);
+const november= require('../accounting.js').budgetAttributedRows(overrideRows,
+ overrideRows.filter(t=>t.date.startsWith('2026-11')));
+assert.equal(november.some(t=>t.id===refund.id),false,
+ 'Cross-month credit must not reduce unrelated current-month spending');
+assert.equal(november.reduce((sum,t)=>sum+t.spendingAmount,0),23);
+const prior=require('../accounting.js').budgetAttributedRows(overrideRows,
+ overrideRows.filter(t=>t.date.startsWith('2026-10')));
+assert.equal(prior.length,2);
+assert.equal(prior.find(t=>t.id===refund.id).category,'Other');
+assert.equal(prior.find(t=>t.id===refund.id).refundBankDate,'2026-11-05');
+assert.equal(prior.reduce((sum,t)=>sum+t.spendingAmount,0),0,
+ 'Original budget month must net the unique refund exactly once');
+assert.equal(prior.find(t=>t.id===refund.id).date,'2026-10-29');
+const sameMonth=require('../accounting.js').budgetAttributedRows(overrideRows,
+ overrideRows.filter(t=>t.id!==other.id));
+assert.equal(sameMonth.filter(t=>t.id===refund.id).length,1);
+assert.equal(sameMonth.reduce((sum,t)=>sum+t.spendingAmount,0),0);
+
 console.log('PASS refund status: full/partial, ambiguous, pending, cross-account, net budget, Lite');
