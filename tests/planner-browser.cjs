@@ -386,6 +386,25 @@ module.exports=(async()=>{
    assert.equal(newTheme.active,'rgb(39, 55, 71)',
     'Current destination is visibly selected on graphite');
    assert.notEqual(newTheme.mark,'none','Ledger retains a visible brand mark');
+   const sharedColors=await page.evaluate(()=>{
+    const css=getComputedStyle(document.documentElement);
+    const container=document.createElement('div');container.className='history-page';
+    const under=document.createElement('div');under.className='history-budget-fill';
+    const over=document.createElement('div');over.className='history-budget-track over';
+    const fill=document.createElement('span');fill.className='history-budget-fill';
+    over.append(fill);container.append(under,over);document.body.append(container);
+    const result={pink:css.getPropertyValue('--ledger-pink').trim(),
+     green:css.getPropertyValue('--ledger-green').trim(),
+     under:getComputedStyle(under).backgroundColor,
+     over:getComputedStyle(fill).backgroundColor,
+     icon:getComputedStyle(document.querySelector('.topbar h1'),'::before').backgroundImage};
+    container.remove();return result;
+   });
+   assert.equal(sharedColors.pink,'#ff0a9f','Full Ledger reads the sole neon-pink token');
+   assert.equal(sharedColors.green,'#8bdcab','Full Ledger reads the sole mint-green token');
+   assert.equal(sharedColors.under,'rgb(139, 220, 171)','Full Budget uses green rather than blue');
+   assert.equal(sharedColors.over,'rgb(255, 10, 159)','Full Budget uses neon pink rather than red');
+   assert.match(sharedColors.icon,/ledger-icon[.]png/,'Full header contains the new house icon');
    assert.deepEqual(await page.locator('.planner-nav-primary .tab-link').allTextContents(),
     ['Home','Spending','Bills','Transactions']);
    assert.deepEqual(await page.locator('.planner-nav-primary .tab-link').evaluateAll(
