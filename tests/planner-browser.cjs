@@ -2001,6 +2001,28 @@ module.exports=(async()=>{
      assert.equal(await archive.locator('details').count(),0);
     }
    }
+   const countAudit=page.locator('[data-review-count-breakdown]');
+   assert.equal(await countAudit.count(),1,
+    'Review explicitly exposes what contributes to the unresolved badge');
+   const countParts=await countAudit.evaluate(node=>{
+    const parse=key=>Number(node.querySelector('[data-review-count-'+key+']')
+     .textContent.match(/\d+/)?.[0]||0);
+    return {categories:parse('categories'),earlier:parse('earlier'),
+     suggestions:parse('suggestions'),payments:parse('payments'),
+     ignored:parse('ignored')};
+   });
+   const unresolvedFromHeader=Number((await page.locator('.review-queue-controls>strong').innerText())
+    .match(/\d+/)?.[0]||0);
+   assert.equal(countParts.categories+countParts.earlier+countParts.suggestions+
+    countParts.payments,unresolvedFromHeader,
+    'The visible component counts equal the unresolved task count exactly');
+   assert.equal(Number(await page.locator('.topbar [data-review-tab-count]').innerText().catch(()=>0)),
+    unresolvedFromHeader,'The top badge matches the explained unresolved count');
+   assert.equal(countParts.ignored,await page.locator(
+    '.ignored-legacy-estimates [data-legacy-estimate],'+
+    '.ignored-repeating [data-recommended-repeat],'+
+    '.overdue-ignored [data-ignored-overdue-item]').count(),
+    'Every archived ignored/excluded item is visible but not counted');
    const reviewTitleSize=await page.locator('.reviews-page .review-intro h2')
     .evaluate(el=>getComputedStyle(el).fontSize);
    assert.equal(reviewTitleSize,mobile?'18px':'20px',
