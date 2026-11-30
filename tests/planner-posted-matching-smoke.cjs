@@ -487,8 +487,8 @@ assert.equal(paidRecovery.overduePayments.length,0,
 const pendingRecovery=Core.materialize(liveSnap,[...historicalEvidence,
  {...post('pending-recovery','Fictional Monthly Provider',1200,'2026-10-27'),pending:true}],
  {futureRecurringRules:[recoveredRule]},T,null,75,policy);
-assert.equal(pendingRecovery.overduePayments.length,1,
- 'A pending bank record cannot clear missing cash');
+assert.equal(pendingRecovery.overduePayments.length,0,
+ 'The bank-recorded pending charge fulfills its confirmed recovered obligation');
 const noProof={...recoveredRule,exampleIds:[]};
 assert.equal(T.reconciliationAnchor(noProof,[],accounts,reviewDate),'2026-11-26',
  'A brand-new forward-only schedule is never backdated without bank evidence');
@@ -541,8 +541,10 @@ assert.equal(paidToday.projection.accounts.find(x=>x.id==='checking').series[0].
 const pendingToday=Core.materialize(todaySnap,[{
  ...post('pending-today','Example Housing ACH',1827.31,today),pending:true
 }],todayPrefs,T,null,45,policy);
-assert.equal(pendingToday.ledger.some(x=>x.ruleId===todayRule.id&&x.date===today),true,
- 'Pending debit without an available-balance reserve must remain forecast for today');
+assert.equal(pendingToday.ledger.some(x=>x.ruleId===todayRule.id&&x.date===today),false,
+ 'Same-day pending debit replaces expected mortgage even without an available-balance hold');
+assert.ok(pendingToday.ledger.some(x=>x.bankObservedPending&&x.date===today&&x.amount===1827.31),
+ 'A pending debit not reflected in available cash must reserve the bank amount exactly once');
 const shiftedWeekend={futureRecurringRules:[{...todayRule,id:'weekend-housing',
  anchorDate:'2026-11-28'}]};
 const shifted=Core.materialize(todaySnap,[],shiftedWeekend,T,null,45,policy);
