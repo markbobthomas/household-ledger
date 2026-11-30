@@ -81,7 +81,8 @@ function build(state,prepared){
    if(!part.cents)continue; // Pending is added once in the source-aware path below.
    const category=group(part.category),
     source=row.pending?'pending':'posted',
-    title=part.lineIndex!==null?String(part.title||merchant).slice(0,140):merchant;
+    title=part.lineIndex!==null?
+     Presentation.budgetMerchantLabel(merchant,part.title).slice(0,140):merchant;
    category.spentCents+=part.cents;
    category.items.push({date:row.refundBankDate||row.date,merchant:title,
     cents:part.cents,source,...refundInfo,...editableIdentity(row,source),
