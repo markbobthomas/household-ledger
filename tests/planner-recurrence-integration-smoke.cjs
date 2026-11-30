@@ -6,8 +6,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const files=[
  'ledger-presentation.js','demo-data.js','bank-feed.js','accounting.js','categorization.js',
  'ledger-data.js','payment-obligations.js',
- 'planner-transactions.js','planner-history.js','planner-core.js',
- 'ledger-presentation.js','planner.js'
+ 'planner-transactions.js','planner-history.js','planner-core.js','planner.js'
 ];
 const FixedDate=class extends Date{
  constructor(...args){super(...(args.length?args:['2026-10-20T12:00:00Z']))}
