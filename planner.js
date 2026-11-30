@@ -2337,9 +2337,8 @@ function historyInsights(rows,view,options={}){
   // Only explicitly saved monthly targets form the budget denominator.
   const budgetUsedCents=presentation.budgetUsedCents;
   const budgetField=g=>{
-   const raw=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN,
-    set=Number.isFinite(raw)&&raw>=0,
-    value=set?Math.round(raw*100)/100:null;
+   const targetCents=presentation.budgetTargetCents(budgets,g.name),
+    set=targetCents!==null,value=set?targetCents/100:null;
    // Budget rows are for comparing spent + expected against the selected
    // calendar months, not editing. The cap remains monthly; the overage is
    // measured against that cap multiplied by the selected month count.
@@ -2360,9 +2359,8 @@ function historyInsights(rows,view,options={}){
   const managerBudgetField=category=>{
    // Income and transfers remain manageable categories but are never budgets.
    if(['Income','Transfer'].includes(category))return '';
-   const raw=Object.hasOwn(budgets,category)?Number(budgets[category]):NaN,
-    set=Number.isFinite(raw)&&raw>=0,
-    value=set?(Math.round(raw*100)/100).toFixed(2):'';
+   const targetCents=presentation.budgetTargetCents(budgets,category),
+    set=targetCents!==null,value=set?(targetCents/100).toFixed(2):'';
    return '<label class="history-manager-budget"><span class="visually-hidden">Monthly budget for '+
     escapeHTML(category)+'</span><span aria-hidden="true">$</span>'+
     '<input type="number" inputmode="decimal" min="0" max="999999999" step="0.01" '+
@@ -2374,10 +2372,9 @@ function historyInsights(rows,view,options={}){
   // Visual comparison only; use the same monthly target and selected period as
   // the saved budget target. Bank transactions and forecasts are untouched.
   const budgetBar=g=>{
-   const raw=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN,
-    set=Number.isFinite(raw)&&raw>=0,
-    monthly=set?Math.round(raw*100)/100:0,
-    spent=budgetUsedCents(g)/100,totalBudget=monthly*periodMonths,
+   const targetCents=presentation.budgetTargetCents(budgets,g.name,periodMonths),
+    set=targetCents!==null,
+    spent=budgetUsedCents(g)/100,totalBudget=set?targetCents/100:0,
     over=budgetOver(g),
     percent=presentation.budgetFillPercent(budgetUsedCents(g),
      presentation.budgetTargetCents(budgets,g.name,periodMonths)),
@@ -2402,7 +2399,7 @@ function historyInsights(rows,view,options={}){
    return '<div class="history-budget-details" data-history-budget-details="'+
     escapeHTML(g.name)+'" hidden>'+items.map(item=>{
     const actual=item.source!=='expected'&&Boolean(item.id)&&Boolean(item.accountId),
-     status=item.source==='expected'?'Expected':item.source==='pending'?'Pending':'Posted',
+     status=presentation.sourceLabel(item.source),
      note=String(item.note||'').slice(0,1000),
      noteKey=actual?bankNoteKey(item.accountId,item.id):'',
      account=item.accountName&&historyAccount==='all'?' · '+escapeHTML(item.accountName):'',
