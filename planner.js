@@ -2397,15 +2397,17 @@ function historyInsights(rows,view,options={}){
     escapeHTML(g.name)+'" hidden>'+items.map(item=>{
     const actual=item.source!=='expected'&&Boolean(item.id)&&Boolean(item.accountId),
      status=item.source==='expected'?'Expected':item.source==='pending'?'Pending':'Posted',
-     note=String(item.note||'').slice(0,160),
+     note=String(item.note||'').slice(0,1000),
+     noteKey=actual?bankNoteKey(item.accountId,item.id):'',
      account=item.accountName&&historyAccount==='all'?' · '+escapeHTML(item.accountName):'',
      title=item.originalMerchant&&item.originalMerchant!==item.merchant?
       ' title="'+escapeHTML(item.originalMerchant)+'"':'',
      label='<span class="history-budget-detail-name">'+
        '<span class="history-budget-detail-heading"><strong'+title+'>'+
         escapeHTML(item.merchant)+'</strong>'+
-        (note?'<span class="history-budget-detail-note" data-budget-note-preview title="'+
-         escapeHTML(note)+'">· '+escapeHTML(note)+'</span>':'')+'</span>'+
+        (actual?'<span class="history-budget-detail-note" data-budget-note-preview data-budget-note-key="'+
+         escapeHTML(noteKey)+'" title="'+escapeHTML(note)+'">'+
+         (note?'· '+escapeHTML(note):'')+'</span>':'')+'</span>'+
        '<small class="history-budget-detail-date">'+escapeHTML(item.date)+' · '+
         status+account+'</small>'+refundBadge(item)+'</span>',
      money='<strong class="history-budget-detail-amount">'+
@@ -4244,6 +4246,15 @@ document.addEventListener('submit',async e=>{
    root.querySelectorAll('[data-edit-transaction-note]').forEach(trigger=>{
     if(trigger.dataset.editTransactionNote===key)
      trigger.setAttribute('aria-label',(note?'Edit':'Add')+' note for '+(trigger.dataset.noteName||'transaction'));
+   });
+   // Full Budget is a separately prepared Spending pane. Update the same
+   // bank-keyed preview in every mounted/cached pane after the saved Note
+   // returns, without recalculating source spending or losing expanded rows.
+   root.querySelectorAll('[data-budget-note-key]').forEach(preview=>{
+    if(preview.dataset.budgetNoteKey!==key)return;
+    const displayed=note.replace(/^Possible Amazon:\s*/i,'').replace(/\s+/g,' ').trim();
+    preview.textContent=displayed?'· '+displayed:'';
+    preview.title=displayed;
    });
   }
   // Close only after the private preference save is confirmed. On failure,
