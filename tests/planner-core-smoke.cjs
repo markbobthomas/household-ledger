@@ -406,8 +406,8 @@ const pendingUnclassified=C.materialize(onPayday,[
  {...postedUnclassified,pending:true}],{
  recurringForecastMode:'approved-only',futureRecurringRules:payRules
 },T,P,55,{weekendPolicy:'friday'});
-assert(pendingUnclassified.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
- 'An unposted bank credit never counts as already settled');
+assert(!pendingUnclassified.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
+ 'A bank-recorded pending credit replaces the expected deposit date');
 // Distinguish a real paycheck from moving the same dollars between two
 // linked bank accounts. An internal transfer NEVER settles wages or housing.
 const savingsMovement=[
@@ -445,8 +445,10 @@ assert(!paidMovement.ledger.some(e=>e.recurringRuleId==='bank-transfer-plan'&&
 assert(paidMovement.ledger.some(e=>e.recurringRuleId==='bank-transfer-plan'&&
  e.date==='2026-12-24'),'The next linked movement still respects the initial bank-holiday adjustment');
 const depositNotYetPosted=futurePay([{...earlyPay,pending:true}]);
-assert(depositNotYetPosted.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
- 'A pending deposit must never be mistaken for cash already in the current balance');
+assert(!depositNotYetPosted.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
+ 'A bank-recorded pending paycheck replaces the later expected paycheck');
+assert(depositNotYetPosted.paymentReconciliations.some(e=>e.bankId===earlyPay.id&&e.status==='pending'),
+ 'The pending paycheck is linked to its one expected occurrence, not counted twice');
 
 // The bank can make a Friday paycheck AVAILABLE on Wednesday while still
 // labeling the original ACH as pending. Its CURRENT balance has not changed;
@@ -481,9 +483,9 @@ const pendingNotAvailable=C.materialize({...pendingCashSnapshot,accounts:
  accounts.map(a=>a.id==='checking'?{...a,current:5000,available:5000}:a)},
  [pendingWage],{recurringForecastMode:'approved-only',
  futureRecurringRules:payRules},T,P,55,{weekendPolicy:'friday'});
-assert(pendingNotAvailable.ledger.some(e=>e.ruleId==='wage-a'&&
+assert(!pendingNotAvailable.ledger.some(e=>e.ruleId==='wage-a'&&
  e.date==='2026-11-27'),
- 'A pending credit not included in available cash must remain forecast');
+ 'An observed pending deposit replaces its later expected-date forecast');
 const pendingBillRule={id:'another-housing',kind:'event',accountId:'checking',
  originalAccountId:'checking',type:'expense',merchant:'Example Housing ACH',
  originalMerchant:'Example Housing ACH',matchNames:['example housing ach'],
@@ -513,9 +515,9 @@ const pendingUncertainBalance=C.materialize({...pendingCashSnapshot,accounts:
  accounts.map(a=>a.id==='checking'?{...a,current:5000,available:6400}:a)},
  [pendingWage],{recurringForecastMode:'approved-only',
  futureRecurringRules:payRules},T,P,55,{weekendPolicy:'friday'});
-assert(pendingUncertainBalance.ledger.some(e=>e.ruleId==='wage-a'&&
+assert(!pendingUncertainBalance.ledger.some(e=>e.ruleId==='wage-a'&&
  e.date==='2026-11-27'),
- 'A bank available/current difference that does not reconcile to the pending credit cannot erase payday');
+ 'An observed pending deposit replaces the forecast even if available-balance arithmetic is ambiguous');
 const pendingBankCopy=JSON.stringify(pendingWage);
 assert.equal(JSON.stringify(pendingWage),pendingBankCopy,
  'Pending bank source records remain immutable');

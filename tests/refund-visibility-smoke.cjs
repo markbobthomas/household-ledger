@@ -39,14 +39,14 @@ assert.equal(by.get('duplicate-a').refundStatus,undefined);
 assert.equal(by.get('duplicate-b').refundStatus,undefined);
 assert.equal(by.get('ambiguous-credit').refundStatus,'refund-credit');
 assert.equal(by.get('ambiguous-credit').refundOfTransactionId,undefined);
-assert.equal(by.get('pending').refundStatus,undefined);
-assert.equal(by.get('pending-credit').refundOfTransactionId,undefined);
+assert.equal(by.get('pending').refundStatus,'refunded');
+assert.equal(by.get('pending-credit').refundOfTransactionId,by.get('pending').id);
 assert.equal(by.get('other-account').refundStatus,undefined);
 assert.equal(JSON.stringify(s.transactions),before,'Derived flags cannot modify source records');
 assert.equal(by.get('full').spendingAmount,40);
 assert.equal(by.get('full-credit').spendingAmount,-40);
-assert.equal(rows.reduce((n,t)=>n+t.spendingAmount,0),144,
- 'Refund indicators must not count credits twice or include pending spending');
+assert.equal(rows.reduce((n,t)=>n+t.spendingAmount,0),161,
+ 'Refund indicators net bank-recorded pending purchases and refunds exactly once');
 // Lite receives signed, read-only Plaid source amounts, not the normalized
 // positive display amounts from model.records().
 const privateRows=Object.fromEntries(source.filter(t=>t.account_id==='checking').map(t=>[

@@ -241,21 +241,21 @@ module.exports=(async()=>{
     name+': budget calculation explanation is closed by default');
    await budgetDisclosure.locator('summary').click();
    assert.match(await budgetDisclosure.innerText(),/\bpending\b/i,
-    name+': provisional pending spending and review availability are explained on demand');
+    name+': pending and posted bank activity share actual-spending accounting');
    await page.locator('.planner-nav-primary [data-view="history"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    await page.locator('[data-history-view="summary"]').click();
    assert.equal(await page.locator('[data-history-view="summary"][aria-pressed="true"]').count(),1,
     name+': Summary is the fourth Spending subtab');
    assert.equal(centsOf(await page.locator('[data-recap-spent] strong').innerText()),
-    centsOf(parts[1])-9000,
-    name+': Summary remains posted-only; Budget includes the fictional $90 pending purchase');
+    centsOf(parts[1]),
+    name+': Summary includes the fictional $90 bank-pending purchase in actual spending');
    assert.equal(await page.locator('.financial-recap-page [data-history-month-picker]').count(),1,
     name+': Summary shares the calendar-month picker');
    assert.equal(await page.locator('.financial-recap-page input:not([data-history-month-option]),.financial-recap-page button:not([data-history-month-toggle]):not([data-history-month-current]):not([data-history-month-all])').count(),0,
     name+': Summary can select report months but cannot edit financial information');
    assert.ok((await page.locator('[data-recap-budget] small').innerText()).startsWith(budgetPercent+' used'),name+': Insights and Budget percentages reconcile including pending');
-   assert.match(await page.locator('[data-recap-budget]').innerText(),/Provisional pending \$90.00/);
+   assert.match(await page.locator('[data-recap-budget]').innerText(),/Bank recorded \$[\d,.]+/);
    const beforeScope=await page.evaluate(()=>({generation:HouseholdPreparedViewGeneration(),builds:HouseholdPlannerWorkStats().forecastBuilds}));
    await page.locator('.financial-recap-page [name="historyAccount"]').selectOption('demo-visa');
    const cardRecapBudget=await page.locator('[data-recap-budget] small').innerText();

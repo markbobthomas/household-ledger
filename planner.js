@@ -546,7 +546,7 @@ function futureRows(bundle,s){
  if(!projection)return rows;
  const monthEnd=shiftDay(s.asOf,horizon);
  for(const p of projection.plans||[]){
-  if(p.date<s.asOf||p.date>monthEnd)continue;
+  if(p.bankObservedPending||p.date<s.asOf||p.date>monthEnd)continue;
   const key=window.HouseholdPlannerTransactions.keyMovement(p.id);
   rows.push({key,kind:'movement',id:p.id,date:p.date,amount:p.amount,
    merchant:p.merchant||(p.kind==='card_payment'?'Credit-card payment':'Account transfer'),
@@ -562,7 +562,7 @@ function futureRows(bundle,s){
    addedId:p.id.startsWith('future|future-add|')?p.id.slice(7):null});
  }
  for(const e of projection.events||[]){
-  if(e.transferGroupId||e.date<s.asOf||e.date>monthEnd)continue;
+  if(e.transferGroupId||e.bankObservedPending||e.date<s.asOf||e.date>monthEnd)continue;
   const accountId=String(e.accountId||'');
   const key=e.predictionKey||window.HouseholdPlannerTransactions.keyEvent(e.id,accountId);
   rows.push({key,kind:'event',id:String(e.id||''),date:e.date,amount:e.amount,
@@ -2216,7 +2216,7 @@ function historyInsights(rows,view,options={}){
    showTotal=sum=>(sum<0?'−':'')+cash(Math.abs(sum)/100);
   return '<section class="history-insight-panel" data-history-merchant-insights aria-label="Merchant spending">'+
    '<details class="ledger-context-disclosure"><summary>How merchant totals are calculated</summary>'+
-    '<p class="audit-footnote">Posted purchases less merchant refunds only. Excludes pending activity, transfers (including categorized outward payments), and card repayments.</p></details>'+
+    '<p class="audit-footnote">Bank-recorded purchases less refunds. Excludes transfers and card repayments.</p></details>'+
    '<div class="history-merchant-overview">'+
     '<div><small>Net merchant spending</small><strong data-history-merchant-total>'+
      showTotal(visibleCents)+'</strong></div>'+
@@ -2256,7 +2256,7 @@ function historyInsights(rows,view,options={}){
     posted=categorySpendingCents(r,options.cardSettlementIds,bill),
     provisional=pendingBudgetCents(r,options.cardSettlementIds,bill),
     lines=r.amazonAllocation?.lines,
-    valid=posted>0&&Array.isArray(lines)&&lines.length&&
+    valid=posted>0&&!r.pending&&Array.isArray(lines)&&lines.length&&
      lines.every(line=>Number.isSafeInteger(line.cents)&&line.cents>0&&
       typeof line.category==='string')&&
      lines.reduce((sum,line)=>sum+line.cents,0)===posted,
@@ -2275,7 +2275,7 @@ function historyInsights(rows,view,options={}){
     if(provisional)g.pendingCount++;
     if(part.cents||provisional)g.items.push({date:r.date,
      merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
-     cents:part.cents+provisional,source:provisional?'pending':'spent',id:r.id,
+     cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
      accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))});
     groups.set(category,g);
@@ -2313,7 +2313,7 @@ function historyInsights(rows,view,options={}){
     return Number(left===undefined)-Number(right===undefined)||
      (left??0)-(right??0)||a.name.localeCompare(b.name);
    });
-  // The overall ratio counts posted and provisional purchases, including unbudgeted categories.
+  // The overall ratio counts all bank-recorded purchases, including unbudgeted categories.
   // Only explicitly saved monthly targets form the budget denominator.
   const budgetUsedCents=g=>g.cents+(g.pendingCents||0)+(g.expectedCents||0);
   const budgetField=g=>{
@@ -2392,13 +2392,12 @@ function historyInsights(rows,view,options={}){
      '<span class="history-budget-detail-date">'+escapeHTML(dayLabel(item.date))+'</span>'+
      '<span class="history-budget-detail-name"><strong>'+escapeHTML(item.merchant)+
      '</strong>'+refundBadge(item)+(item.source==='expected'?'<small>Expected</small>':
-      (item.source==='pending'?'<small>Provisional pending · amount and category may change on posting</small>':'')+
       '<button type="button" class="btn history-budget-edit" data-history-plan="'+escapeHTML(item.id)+'" data-history-account="'+escapeHTML(item.accountId)+'" aria-label="Edit transaction category">Edit</button>')+'</span>'+
      '<strong class="history-budget-detail-amount">'+(item.cents<0?'−':'')+
       cash(Math.abs(item.cents)/100)+'</strong></div>').join('')+'</div>';
   };
-  // The balance is the saved monthly targets for all selected months minus
-  // posted, provisional and expected spending (including unbudgeted categories).
+  // The balance is the saved monthly targets for selected months minus
+  // bank-recorded and expected spending (including unbudgeted categories).
   // Preserve the raw signed difference so an overage is never shown as $0 left.
   const budgetRemainingCents=totalBudgetCents-usedCents,
    overallOverBudget=budgetRemainingCents<0;
@@ -2460,7 +2459,8 @@ function historyInsights(rows,view,options={}){
    (historyBudgetMessage?'<p class="history-budget-feedback" role="status">'+escapeHTML(historyBudgetMessage)+'</p>':'')+
    budgetSummary+
    '<details class="ledger-context-disclosure" data-budget-explanation><summary>How this total is calculated</summary>'+
-   '<p class="audit-footnote" data-budget-composition>Posted '+cash(postedCents/100)+' · Provisional pending '+cash(pendingCents/100)+' · Expected '+cash(expectedCents/100)+'</p>'+
+   '<p class="audit-footnote" data-budget-composition>Bank recorded '+cash(postedCents/100)+' · Expected '+cash(expectedCents/100)+'</p>'+
+   '<p class="audit-footnote">Pending and posted bank transactions both count as spent from their first recorded date.</p>'+
    (pendingCount?'<p class="audit-footnote">Pending amounts and categories may change. Things to check lists category reviews after posting.</p>':'')+
    '</details>'+
    (values.length?'<div class="history-category-table"><div class="history-category-columns">'+
@@ -2658,12 +2658,12 @@ function financialRecapPage(bundle,s){
     canSummarizeBills?cash(billCents/100):'Unavailable',
     'Paid '+cash(paidCents/100)+' · Upcoming '+(hasProjection?cash(upcomingCents/100):'Unavailable')+
     ' · '+periodLabel,'bills')+
-   metric('Posted spending',cash(spendingCents/100),
+   metric('Bank spending',cash(spendingCents/100),
     periodLabel+' · posted only, net of refunds','spent')+
    metric('Income',cash(incomeCents/100),
     periodLabel+' · deposits','income')+
    metric('Budget',budgetSet?cash(periodBudgetCents/100):'Not set',
-    budgetSet?(totals.totalBudgetPercent===null?'No positive target':Math.round(totals.totalBudgetPercent)+'% used')+' · Posted '+cash(totals.postedCents/100)+' · Provisional pending '+cash(totals.pendingCents/100)+' · Expected '+cash(budgetExpectedCents/100)+' · '+periodLabel:
+    budgetSet?(totals.totalBudgetPercent===null?'No positive target':Math.round(totals.totalBudgetPercent)+'% used')+' · Bank recorded '+cash(totals.postedCents/100)+' · Expected '+cash(budgetExpectedCents/100)+' · '+periodLabel:
     'Targets are set on Budget','budget')+
   '</div>'+
   '<div class="financial-recap-sections">'+
@@ -2872,7 +2872,7 @@ function historyPage(bundle,s){
    inAccount=historyAccount==='all'||String(window.HouseholdPlannerHistory.accountOf(savedRow,accounts))===historyAccount,
    category=escapeHTML(categoryLabel(savedRow.category));
   const eligible=amount!==0||provisional!==0,
-   nonSpending=savedRow.pending?'pending transaction':savedRow.type==='income'?'deposit':
+   nonSpending=savedRow.type==='income'?'deposit':
     ['card_payment','internal_transfer'].includes(savedRow.accountingKind)||
      budgetCardSettlements.has(String(savedRow.id))?'card payment or internal transfer':'transaction';
   let message='';
@@ -3018,7 +3018,7 @@ function historyPage(bundle,s){
    b.period.end.localeCompare(a.period.end)).map(({period,entries})=>
    '<section class="ledger-statement-group" data-history-statement-group="'+escapeHTML(period.end)+'">'+
    statementHeading(period,entries.reduce((sum,e)=>sum+cardActivityCents(e.row),0),
-    entries.filter(e=>!e.row.pending&&!e.row.pairedTransactionId&&
+    entries.filter(e=>!e.row.pairedTransactionId&&
      !['card_payment','internal_transfer'].includes(e.row.accountingKind)&&
      ['expense','refund'].includes(e.row.type)).length,'history')+
    entries.map(e=>e.html).join('')+'</section>').join('')+
@@ -3049,7 +3049,7 @@ function historyPage(bundle,s){
    (historySearch?'<button type="button" class="btn ledger-history-clear-button" data-clear-history-search>Clear search</button>':'')+
    ((historyAccount!=='all'||historySearch||historySort!=='newest'||historyCategoryFilter||historyMerchantFilter||historySizeFilter>=0||historySelectedMonths.size!==1||!historySelectedMonths.has(s.asOf.slice(0,7)))?'<button type="button" class="btn ledger-clear-filters" data-history-clear-all>Reset filters</button>':'')+
    '</form>'+
-  (groupHistoryCard?'<p class="ledger-statement-intro">Statement total: purchases − refunds · excludes payments, transfers and pending</p>':
+  (groupHistoryCard?'<p class="ledger-statement-intro">Statement total: purchases − refunds · excludes payments and transfers</p>':
    selectedHistoryCard?'<p class="ledger-statement-help">Set this card’s billing period in Settings to group transactions by statement.</p>':'')+
   (reviewNotice?'<p class="future-notice" role="status">'+escapeHTML(reviewNotice)+'</p>':'')+
   // Minimal non-browser safety harnesses cannot emulate row expansion.

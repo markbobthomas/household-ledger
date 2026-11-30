@@ -191,7 +191,7 @@ function reconcile(state){
  // Match conservatively: exact equal amounts, opposite direction, separate accounts,
  // within 5 days, at least one side has unmistakable transfer/payment semantics.
  // If multiple equally plausible counterparts exist, leave them unmatched for review.
- const candidateRows=output.filter(t=>!t.pending&&Number(t.amount)>0&&iso(t.date));
+ const candidateRows=output.filter(t=>Number(t.amount)>0&&iso(t.date));
  // Limit cross-account pairing to the same five-day window and opposite
  // direction BEFORE comparing amounts. Keep the original (i,j) visit order:
  // stable equal-score matches must retain the existing ambiguity policy.
@@ -294,7 +294,7 @@ function reconcile(state){
  // within 120 days; a generic adjustment without return evidence remains
  // unclassified and cannot silently lower the next card payment.
  for(const t of output.filter(r=>r.accountingKind==='unclassified_card_credit'&&
-  iso(r.date)&&!r.pending).sort((a,b)=>a.date.localeCompare(b.date)||
+  iso(r.date)).sort((a,b)=>a.date.localeCompare(b.date)||
   String(a.id).localeCompare(String(b.id)))){
   const original=cleanedRefundMerchant(t.merchant),creditCents=Math.round(Number(t.amount)*100);
   // Reconcile only earlier purchases on the SAME card and merchant.
@@ -302,7 +302,7 @@ function reconcile(state){
   // remainder) is not proof of that merchant's refund.
   const merchantPurchases=original&&creditCents>0?purchases.filter(p=>
    p.accountId===t.accountId&&cleanedRefundMerchant(p.merchant)===original&&
-   p.date<=t.date&&days(p.date,t.date)<=120&&!p.pending):[];
+   p.date<=t.date&&days(p.date,t.date)<=120):[];
   const candidates=merchantPurchases.filter(p=>
    Math.round(Number(p.amount)*100)-(creditedCents.get(String(p.id))||0)>=creditCents);
   // Exhausting other purchases does NOT turn a repeated merchant into a
@@ -394,17 +394,17 @@ function reconcile(state){
   }else if(t.accountingKind==='purchase'||t.accountingKind==='loan_payment')t.type='expense';
   else if(t.accountingKind==='income')t.type='income';
   else {t.type='transfer';t.reconciliationStatus='needs-review'}
-  if(!t.pending){
-   if(t.type==='expense')t.spendingAmount=round(Number(t.amount)||0);
-   if(t.type==='refund')t.spendingAmount=round(-Number(t.amount)||0);
-   if(t.type==='income')t.earnedIncomeAmount=round(Number(t.amount)||0);
-  }
+  // Pending is a bank-observed transaction, not an additional forecast.
+  // The bank status remains available for synchronization and audit only.
+  if(t.type==='expense')t.spendingAmount=round(Number(t.amount)||0);
+  if(t.type==='refund')t.spendingAmount=round(-Number(t.amount)||0);
+  if(t.type==='income')t.earnedIncomeAmount=round(Number(t.amount)||0);
  }
  // Derived visual flags: match refunds to source purchases only with unique
   // same-account merchant evidence. Never edit bank rows or spending totals.
-  const originalPurchases=output.filter(t=>t.type==='expense'&&!t.pending&&iso(t.date)&&Number(t.amount)>0);
+  const originalPurchases=output.filter(t=>t.type==='expense'&&iso(t.date)&&Number(t.amount)>0);
   const assignedCents=new Map();
-  const postedCredits=output.filter(t=>t.type==='refund'&&!t.pending&&iso(t.date)&&Number(t.amount)>0)
+  const postedCredits=output.filter(t=>t.type==='refund'&&iso(t.date)&&Number(t.amount)>0)
    .sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
   for(const credit of postedCredits){
    const cents=Math.round(Number(credit.amount)*100),merchant=cleanedRefundMerchant(credit.merchant);
@@ -427,8 +427,8 @@ function reconcile(state){
     'refunded':'partially-refunded';
    credit.refundOfTransactionId=sourceId;
   }
-  // All confirmed refund credits are distinguishable, even without a certain
-  // source purchase. Pending credits never mark a purchase as paid back.
+  // Bank-observed refunds and purchases reconcile regardless of bank status.
+  // Exact account, amount and merchant checks still prevent guessed links.
   for(const t of output)if(t.type==='refund')t.refundStatus='refund-credit';
   const issues=output.filter(t=>['ambiguous','unmatched','needs-review'].includes(t.reconciliationStatus)).map(t=>({
   id:t.id,accountId:t.accountId,date:t.date,merchant:t.merchant,amount:t.amount,
@@ -475,7 +475,7 @@ function classifyPlaidSource({amount,merchant,description,pfc},account,categoriz
 // purchases/refunds/transfers first; selectors use these measures rather than
 // independently deciding whether an item is spending or earned income.
 function cardActivityCents(row){
- if(!row||row.pending||row.pairedTransactionId||
+ if(!row||row.pairedTransactionId||
   ['card_payment','internal_transfer'].includes(row.accountingKind)||
   !['expense','refund'].includes(row.type))return 0;
  const value=Math.round(Math.abs(Number(row.amount))*100);
@@ -483,7 +483,7 @@ function cardActivityCents(row){
  return row.type==='refund'?-value:value;
 }
 function categorizedOutflowCents(t){
- if(!t||t.pending||t.pairedTransactionId||t.type!=='transfer'||
+ if(!t||t.pairedTransactionId||t.type!=='transfer'||
     t.cashDirection!=='out'||t.method!=='manual'||
     t.reconciliationStatus==='ambiguous'||
     ['card_payment','unclassified_card_credit'].includes(t.accountingKind)||
@@ -513,11 +513,11 @@ function reportingMeasures(row,settlements,confirmedBill=null){
   purchaseCents=settled?0:cardActivityCents(row),
   manualOutflowCents=settled?0:categorizedOutflowCents(row),
   linkedBillCents=settled?0:confirmedBillTransferCents(row,settlements,confirmedBill),
-  scheduledOutflowCents=!row?.pending&&!purchaseCents&&!manualOutflowCents?linkedBillCents:0,
-  provisionalPendingSpendingCents=!settled&&row?.pending?
-   cardActivityCents({...row,pending:false})+linkedBillCents:0;
+  scheduledOutflowCents=!purchaseCents&&!manualOutflowCents?linkedBillCents:0,
+  // Kept for older UI consumers; pending now belongs in actual spending.
+  provisionalPendingSpendingCents=0;
  let postedIncomeCents=0;
- if(row&&!row.pending&&!row.pairedTransactionId&&row.type==='income'&&
+ if(row&&!row.pairedTransactionId&&row.type==='income'&&
     !['card_payment','internal_transfer'].includes(row.accountingKind)){
   const value=Math.round(Math.abs(Number(row.amount))*100);
   if(Number.isSafeInteger(value))postedIncomeCents=value;
@@ -541,7 +541,7 @@ function budgetCardSettlementIds(rows){
  const ids=new Set(),cardCredits=new Map(),cashDebits=[];
  const cents=t=>Math.round(Number(t.amount)*100),
   day=t=>Date.parse(String(t.date||'')+'T12:00:00Z'),
-  matched=t=>Boolean(t.pending||t.pairedTransactionId),
+  matched=t=>Boolean(t.pairedTransactionId),
   isIn=t=>t.cashDirection==='in'&&t.accountType==='credit'&&
    ['card_payment','internal_transfer','unclassified_card_credit'].includes(t.accountingKind),
   isOut=t=>t.cashDirection==='out'&&t.accountType!=='credit'&&

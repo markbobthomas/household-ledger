@@ -69,7 +69,7 @@ function build(state,prepared){
   if(!posted&&!pending)continue;
   spentCents+=posted;pendingCents+=pending;
   const parts=row.amazonAllocation?.lines,
-   valid=posted>0&&Array.isArray(parts)&&parts.length&&
+   valid=posted>0&&!row.pending&&Array.isArray(parts)&&parts.length&&
     parts.every(l=>Number.isSafeInteger(l.cents)&&l.cents>0&&typeof l.category==='string')&&
     parts.reduce((n,l)=>n+l.cents,0)===posted;
   const merchant=String(row.merchant||row.name||'Purchase').slice(0,140);
@@ -86,8 +86,9 @@ function build(state,prepared){
   }else if(posted){
    const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
    category.spentCents+=posted;
-   category.items.push({date:row.date,merchant,cents:posted,source:'posted',...refundInfo,
-    ...editableIdentity(row,'posted'),lineIndex:null,category:category.name});
+   const source=row.pending?'pending':'posted';
+   category.items.push({date:row.date,merchant,cents:posted,source,...refundInfo,
+    ...editableIdentity(row,source),lineIndex:null,category:category.name});
   }
   if(pending){
    const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');

@@ -99,7 +99,11 @@ assert.equal(missed.projection.accounts.find(a=>a.id==='checking').series
  'The previously missed debit reduces projected cash balance exactly once');
 const stillPending=Core.materialize(liveSnap,[{...post('pending-housing',
  'Fictional Housing ACH',1275,'2026-10-18'),pending:true}],latePrefs,T,null,70,policy);
-assert.equal(stillPending.overduePayments.length,1,'A pending withdrawal cannot clear the alert');
+assert.equal(stillPending.overduePayments.length,0,'Bank-observed pending withdrawal clears the expected alert');
+assert.ok(stillPending.projection.events.some(e=>e.bankObservedPending&&e.amount===1275&&e.date===reviewDate),
+ 'Without an available-balance hold, the observed pending amount reserves cash today once');
+assert.ok(!stillPending.ledger.some(e=>e.ruleId===lateRule.id&&e.date===reviewDate),
+ 'The original expected bill is replaced, not displayed alongside the actual bank debit');
 const paidLate=Core.materialize(liveSnap,[post('actual-late',
  'Fictional Housing ACH',1275,'2026-10-19')],latePrefs,T,null,70,policy);
 assert.equal(paidLate.overduePayments.length,0,
@@ -140,8 +144,8 @@ assert.equal(postedNearMoved.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='20
 const movedPending=Core.materialize(liveSnap,[{...post('pending-moved',
  'Fictional Housing ACH',1200,'2026-10-19'),pending:true}],
  moveDate('2026-11-04'),T,null,70,policy);
-assert.ok(movedPending.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-11-04'),
- 'Pending bank records do not settle moved predictions');
+assert.ok(!movedPending.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-11-04'),
+ 'A bank-observed pending payment immediately replaces the moved expected occurrence');
 const movedOtherAccount=Core.materialize(liveSnap,[post('wrong-account-moved',
  'Fictional Housing ACH',1200,'2026-10-19','other')],
  moveDate('2026-11-04'),T,null,70,policy);
@@ -193,24 +197,24 @@ assert.equal(pendingProvisional.projection.accounts.find(a=>a.id==='checking')
 const pendingNotReserved=Core.materialize({...availableHeld,
  accounts:accounts.map(a=>a.id==='checking'?{...a,current:9000,available:9000}:a)},
  [pendingBank],moveDate('2026-11-04'),T,null,70,policy);
-assert.equal(pendingNotReserved.pendingPaymentMatches.length,0);
-assert.ok(pendingNotReserved.ledger.some(e=>e.ruleId===lateRule.id&&
+assert.equal(pendingNotReserved.pendingPaymentMatches.length,1);
+assert.ok(!pendingNotReserved.ledger.some(e=>e.ruleId===lateRule.id&&
  e.date==='2026-11-04'),
- 'When available funds do not demonstrate a pending hold, retain exactly one forecast reserve');
+ 'A pending bank debit replaces its future expected date even without an available hold');
 assert.equal(pendingNotReserved.projection.accounts.find(a=>a.id==='checking')
  .series.find(p=>p.date==='2026-11-04').balance,7800,
  'A bank not yet reserving a pending debit needs the forecast to subtract it');
 const pendingUnknownAvailable=Core.materialize({...availableHeld,
  accounts:accounts.map(a=>a.id==='checking'?{...a,available:null}:a)},
  [pendingBank],moveDate('2026-11-04'),T,null,70,policy);
-assert.ok(pendingUnknownAvailable.ledger.some(e=>e.ruleId===lateRule.id&&
+assert.ok(!pendingUnknownAvailable.ledger.some(e=>e.ruleId===lateRule.id&&
  e.date==='2026-11-04'),
- 'Missing available balance cannot be treated as proof the cash was reserved');
+ 'A matching bank debit replaces its future expected date even when available balance is unknown');
 const pendingInadequateAvailable=Core.materialize({...availableHeld,
  accounts:accounts.map(a=>a.id==='checking'?{...a,available:8800}:a)},
  [pendingBank],latePrefs,T,null,70,policy);
-assert.equal(pendingInadequateAvailable.overduePayments.length,1,
- 'Small available-current gap cannot prove a larger pending bill was deducted');
+assert.equal(pendingInadequateAvailable.overduePayments.length,0,
+ 'A bank-observed pending payment clears an overdue bill independent of available-balance hold');
 const pendingDisappeared=Core.materialize(availableHeld,[],
  moveDate('2026-11-04'),T,null,70,policy);
 assert.ok(pendingDisappeared.ledger.some(e=>e.ruleId===lateRule.id&&
@@ -273,8 +277,8 @@ assert.ok(!renamedMoved.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-11
  'A previously moved installment is cleared even when bank posted merchant is different');
 const renamedPending=Core.materialize(liveSnap,[{...renamedPost,pending:true}],
  {futureRecurringRules:[lateRule]},T,null,70,policy);
-assert.equal(renamedPending.overduePayments.length,1,
- 'Pending renamed record is not proof of a completed withdrawal');
+assert.equal(renamedPending.overduePayments.length,0,
+ 'A unique matching pending bank debit resolves the renamed recurring obligation immediately');
 const renamedDifferentAccount=Core.materialize(liveSnap,
  [{...renamedPost,accountId:'other'}],{futureRecurringRules:[lateRule]},T,null,70,policy);
 assert.equal(renamedDifferentAccount.overduePayments.length,1,
@@ -483,8 +487,8 @@ assert.equal(paidRecovery.overduePayments.length,0,
 const pendingRecovery=Core.materialize(liveSnap,[...historicalEvidence,
  {...post('pending-recovery','Fictional Monthly Provider',1200,'2026-10-27'),pending:true}],
  {futureRecurringRules:[recoveredRule]},T,null,75,policy);
-assert.equal(pendingRecovery.overduePayments.length,1,
- 'A pending bank record cannot clear missing cash');
+assert.equal(pendingRecovery.overduePayments.length,0,
+ 'The bank-recorded pending charge fulfills its confirmed recovered obligation');
 const noProof={...recoveredRule,exampleIds:[]};
 assert.equal(T.reconciliationAnchor(noProof,[],accounts,reviewDate),'2026-11-26',
  'A brand-new forward-only schedule is never backdated without bank evidence');
@@ -537,8 +541,10 @@ assert.equal(paidToday.projection.accounts.find(x=>x.id==='checking').series[0].
 const pendingToday=Core.materialize(todaySnap,[{
  ...post('pending-today','Example Housing ACH',1827.31,today),pending:true
 }],todayPrefs,T,null,45,policy);
-assert.equal(pendingToday.ledger.some(x=>x.ruleId===todayRule.id&&x.date===today),true,
- 'Pending debit without an available-balance reserve must remain forecast for today');
+assert.equal(pendingToday.ledger.some(x=>x.ruleId===todayRule.id&&x.date===today),false,
+ 'Same-day pending debit replaces expected mortgage even without an available-balance hold');
+assert.ok(pendingToday.ledger.some(x=>x.bankObservedPending&&x.date===today&&x.amount===1827.31),
+ 'A pending debit not reflected in available cash must reserve the bank amount exactly once');
 const shiftedWeekend={futureRecurringRules:[{...todayRule,id:'weekend-housing',
  anchorDate:'2026-11-28'}]};
 const shifted=Core.materialize(todaySnap,[],shiftedWeekend,T,null,45,policy);
