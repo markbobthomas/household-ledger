@@ -93,6 +93,12 @@ function renderIcon(name){
  if(!checkedImage||!sawPalette||start!==source.length)throw Error('Incomplete icon template');
  return Buffer.concat(parts);
 }
+function renderLiteManifest(){
+ const data=JSON.parse(fs.readFileSync(path.join(ROOT,'lite.webmanifest'),'utf8'));
+ // Manifest JSON cannot use CSS var(), so read the same palette on the server.
+ data.theme_color=palette().pink;
+ return Buffer.from(JSON.stringify(data,null,2)+'\n');
+}
 function verifyIcons(write=false){
  for(const name of Object.keys(FORMATS)){
   const generated=renderIcon(name),target=path.join(ROOT,name);
@@ -100,9 +106,13 @@ function verifyIcons(write=false){
   if(!fs.existsSync(target)||!fs.readFileSync(target).equals(generated))
    throw Error(name+' is not synchronized with brand-palette.css; run node scripts/brand-icons.cjs --write');
  }
+ const manifestPath=path.join(ROOT,'lite.webmanifest'),manifest=renderLiteManifest();
+ if(write)fs.writeFileSync(manifestPath,manifest);
+ else if(!fs.readFileSync(manifestPath).equals(manifest))
+  throw Error('Lite manifest theme is stale; run node scripts/brand-icons.cjs --write');
  return true;
 }
-module.exports={palette,renderIcon,verifyIcons};
+module.exports={palette,renderIcon,renderLiteManifest,verifyIcons};
 if(require.main===module){
  const mode=process.argv[2];
  if(!['--check','--write'].includes(mode))throw Error('Usage: node scripts/brand-icons.cjs --check|--write');
