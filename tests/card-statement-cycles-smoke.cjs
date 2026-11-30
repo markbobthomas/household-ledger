@@ -198,6 +198,37 @@ assert.ok(uncertain.warnings.includes(paymentMismatch.message),
  'Clickable warning metadata must reference the original visible warning');
 assert.equal(actual.warningActions.length,0,
  'Matching full payment must not create a false review action');
+// A reconstructed CLOSED statement is still only an estimate; a smaller
+// bank-recorded payment must not create a warning, approval task, or second debit.
+const unconfirmedHistory=Model.migrate({});
+Model.setCardPaymentRule(unconfirmedHistory,'visa',{
+ billingStartDate:'2026-09-19',billingEndDate:'2026-10-18',
+ nextPaymentDate:'2026-11-11',nextDueDate:'2026-11-12',
+ fromAccountId:'checking',lastStatementBalance:'',method:'statement'
+});
+const estimatedSnapshot={...earlySnapshot,accounts:earlySnapshot.accounts.map(a=>
+ a.id==='visa'?{...a,current:1200}:a)};
+const estimatedPaid=Payments.build(estimatedSnapshot,[
+ ...postedPayment.map(t=>({...t,amount:640})),
+ {id:'historical-card-charge',date:'2026-10-14',accountId:'visa',
+  type:'expense',amount:700,merchant:'Fictional card charge'}
+],[],unconfirmedHistory.predictions,{days:30});
+const estimatedCycle=estimatedPaid.statements.find(p=>p.cardId==='visa');
+assert.equal(estimatedCycle.confirmed,false,'Reconstructed closed cycles are not issued statements');
+assert.equal(estimatedCycle.periodComplete,true,'The example has a closed billing period');
+assert.equal(estimatedCycle.amount,700);
+assert.equal(estimatedCycle.actualPaymentAmount,640);
+assert.equal(estimatedCycle.alreadyPaid,true);
+assert.equal(estimatedPaid.plans.length,0,'Actual bank payment always suppresses a duplicate forecast');
+assert.ok(!estimatedPaid.warningActions.some(w=>w.kind==='card-payment-difference'),
+ 'Forecast variance without an issued statement is informational, not a task');
+assert.ok(!estimatedPaid.warnings.some(w=>w.includes('bank-recorded payment')||
+ w.includes('differs from planned')),'Do not warn about an unconfirmed estimate');
+const moreThanIssued=Payments.build(earlySnapshot,
+ postedPayment.map(t=>({...t,amount:760})),[],issued.predictions,{days:30});
+assert.ok(!moreThanIssued.warningActions.some(w=>w.kind==='card-payment-difference'),
+ 'A payment exceeding an issued statement amount is not a shortfall reminder');
+assert.equal(moreThanIssued.plans.length,0,'A larger posted payment is also authoritative');
 // Candidate reconciliation is advisory: a separate exact payment, two
 // checking withdrawals or an issuer-only credit can explain a difference,
 // but none may mutate bank records or be called a confirmed settlement.
@@ -763,4 +794,10 @@ assert.equal(Payments.upcomingStatementsForCard(
 assert.equal(Payments.upcomingStatementsForCard(cleared.statements,
  'not-the-card',clearedSnapshot.asOf,2).length,0,
  'Preview never borrows another card payment');
+const visibleStatementUi=require('node:fs').readFileSync(
+ require('node:path').join(__dirname,'../planner.js'),'utf8');
+assert.ok(!visibleStatementUi.includes('Mark reviewed — keep bank payment'),
+ 'The UI must not imply bank transactions need approval');
+assert.ok(visibleStatementUi.includes('Dismiss balance reminder'),
+ 'Only an issued-statement shortfall may have a dismissible reminder');
 console.log('PASS two-card billing cycles, purchase/refund/forecast sums, pending exclusion, linked checking autodebits, future cycles, paid-cycle preview selection, opt-out, issued statement override and immutable sources');
