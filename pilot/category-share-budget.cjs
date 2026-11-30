@@ -5,6 +5,7 @@
 // only category overrides and household notes for visible posted/pending purchases.
 const model=require('../ledger-data.js');
 const Accounting=require('../accounting.js');
+const Presentation=require('../ledger-presentation.js');
 const T=require('../planner-transactions.js');
 const feed=require('./data-source.js');
 const {pacificDate}=require('./prepared-forecast.cjs');
@@ -51,10 +52,9 @@ function build(state,prepared){
   model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
  const accountLabel=row=>{
   const account=(ledger.accounts||[]).find(a=>String(a.id)===String(row.accountId));
-  const nickname=prefs.accountNicknames?.[String(row.accountId)];
-  if(typeof nickname==='string'&&nickname.trim())return nickname.trim().slice(0,140);
   const raw=(state.accounts||[]).find(a=>String(a.id)===String(row.accountId));
-  return String(raw?.name||account?.name||row.account||'Account unavailable').concat(raw?.mask?' ••'+raw.mask:'').slice(0,140);
+  return Presentation.accountName(raw||account||{id:row.accountId,name:row.account||'Account unavailable'},
+   prefs.accountNicknames,{mask:true,unavailable:'Account unavailable'});
  };
  const editableIdentity=(row,source)=>{
   const raw=state.transactions?.[String(row.id)];
@@ -175,25 +175,11 @@ function build(state,prepared){
  for(const name of model.categories(ledger))if(name!=='Uncategorized')group(name);
  for(const [name,value] of Object.entries(targets))
   if(name&&Number.isFinite(Number(value)))group(name);
- const order=new Map((prefs.categoryDisplayOrder||[]).filter(n=>typeof n==='string')
-  .map((n,i)=>[n,i]));
- const rows=[...grouped.values()].filter(r=>!['Income','Transfer'].includes(r.name))
-  .map(r=>{
-   const raw=Object.hasOwn(targets,r.name)?targets[r.name]:null,
-    set=raw!==null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0,
-    targetCents=set?Math.round(Number(raw)*100):null,
-    usedCents=r.spentCents+r.pendingCents+r.expectedCents;
-   return {...r,targetCents,usedCents,items:r.items.slice().sort((a,b)=>
-    b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant))};
-  }).sort((a,b)=>
-   Number(!order.has(a.name))-Number(!order.has(b.name))||
-   (order.get(a.name)||0)-(order.get(b.name)||0)||
-   a.name.localeCompare(b.name));
- const totalBudgetCents=Object.entries(targets).reduce((sum,[name,v])=>
-  !['Income','Transfer'].includes(name)&&v!==null&&v!==''&&
-   Number.isFinite(Number(v))&&Number(v)>=0?sum+Math.round(Number(v)*100):sum,0);
- const budgetSet=Object.entries(targets).some(([name,v])=>
-  !['Income','Transfer'].includes(name)&&v!==null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0);
+ const rows=Presentation.sortBudgetCategories([...grouped.values()],prefs.categoryDisplayOrder)
+  .map(r=>({...r,targetCents:Presentation.budgetTargetCents(targets,r.name),
+   usedCents:Presentation.budgetUsedCents(r),items:r.items.slice().sort((a,b)=>
+    b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant))}));
+ const {totalBudgetCents,budgetSet}=Presentation.budgetTargetsTotal(targets);
  return {month,asOf,rows,categories,spentCents,pendingCents,expectedCents,
   usedCents:spentCents+pendingCents+expectedCents,totalBudgetCents,
   budgetSet,expectedIncluded:!!projection};
