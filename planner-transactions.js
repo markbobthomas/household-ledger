@@ -1382,10 +1382,30 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
  // A still-predicted expense already appears in Budget, including rolled
  // overdue obligations. Durable IDs prevent a different weekly/biweekly
  // occurrence from satisfying this one.
- const predictedIds=new Set((projected||[]).filter(e=>e&&!e.transferGroupId&&
-   (e.type==='expense'||e.kind==='expense'||e.kind==='card_purchase'))
-  .map(e=>String(e.id)));
- const remaining=obligations.filter(o=>!predictedIds.has(o.id));
+ const visibleForecast=(projected||[]).filter(e=>e&&!e.transferGroupId&&
+   (e.type==='expense'||e.kind==='expense'||e.kind==='card_purchase')),
+  predictedIds=new Set(visibleForecast.map(e=>String(e.id))),
+  // Projection implementations may assign a synthetic event ID. The saved
+  // rule and its due date still identify the SAME visible obligation.
+  unsettled=obligations.filter(o=>!predictedIds.has(o.id)),
+  projectedChoices=new Map(),projectedOwners=new Map();
+ for(const e of visibleForecast){
+  if(predictedIds.has(String(e.id))&&obligations.some(o=>o.id===String(e.id)))continue;
+  if(!e.recurringRuleId||!validDate(e.date)||!(Number(e.amount)>0))continue;
+  const matches=unsettled.filter(o=>o.rule&&
+   String(o.rule.id)===String(e.recurringRuleId)&&
+   o.accountId===String(e.accountId)&&
+   postedWithinMatchWindow(o.rule,{date:e.date,amount:e.amount},
+    o.date,o.amount));
+  projectedChoices.set(String(e.id),matches.map(o=>o.id));
+  for(const o of matches)
+   projectedOwners.set(o.id,(projectedOwners.get(o.id)||0)+1);
+ }
+ const coveredByForecast=new Set();
+ for(const choices of projectedChoices.values())
+  if(choices.length===1&&projectedOwners.get(choices[0])===1)
+   coveredByForecast.add(choices[0]);
+ const remaining=unsettled.filter(o=>!coveredByForecast.has(o.id));
  if(!remaining.length)return [];
  // Only transactions ALREADY counted by the shared accounting layer can
  // replace a predicted Budget amount. A generic Plaid transfer cannot make
