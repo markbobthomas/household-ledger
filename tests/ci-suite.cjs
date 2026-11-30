@@ -43,18 +43,13 @@ if(require.main===module){
   console.log('PASS '+group+' regression suite ('+tests.length+' tests)');
   process.exit(0);
  }
- const failures=[];
  for(const name of tests){
   const result=spawnSync(process.execPath,[path.join(__dirname,name+'.cjs')],{stdio:'inherit',cwd:path.join(__dirname,'..')});
   if(result.error||result.status!==0){
-   failures.push(name);
    console.error('FAILED regression: '+name);
    if(result.error)console.error(result.error);
+   process.exit(result.status||1);
   }
- }
- if(failures.length){
-  console.error('FAILED core regressions ('+failures.length+'): '+failures.join(', '));
-  process.exit(1);
  }
  console.log('PASS '+group+' regression suite ('+tests.length+' tests)');
 }
