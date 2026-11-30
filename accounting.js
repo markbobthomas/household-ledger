@@ -191,7 +191,7 @@ function reconcile(state){
  // Match conservatively: exact equal amounts, opposite direction, separate accounts,
  // within 5 days, at least one side has unmistakable transfer/payment semantics.
  // If multiple equally plausible counterparts exist, leave them unmatched for review.
- const candidateRows=output.filter(t=>!t.pending&&Number(t.amount)>0&&iso(t.date));
+ const candidateRows=output.filter(t=>Number(t.amount)>0&&iso(t.date));
  // Limit cross-account pairing to the same five-day window and opposite
  // direction BEFORE comparing amounts. Keep the original (i,j) visit order:
  // stable equal-score matches must retain the existing ambiguity policy.
@@ -294,7 +294,7 @@ function reconcile(state){
  // within 120 days; a generic adjustment without return evidence remains
  // unclassified and cannot silently lower the next card payment.
  for(const t of output.filter(r=>r.accountingKind==='unclassified_card_credit'&&
-  iso(r.date)&&!r.pending).sort((a,b)=>a.date.localeCompare(b.date)||
+  iso(r.date)).sort((a,b)=>a.date.localeCompare(b.date)||
   String(a.id).localeCompare(String(b.id)))){
   const original=cleanedRefundMerchant(t.merchant),creditCents=Math.round(Number(t.amount)*100);
   // Reconcile only earlier purchases on the SAME card and merchant.
@@ -302,7 +302,7 @@ function reconcile(state){
   // remainder) is not proof of that merchant's refund.
   const merchantPurchases=original&&creditCents>0?purchases.filter(p=>
    p.accountId===t.accountId&&cleanedRefundMerchant(p.merchant)===original&&
-   p.date<=t.date&&days(p.date,t.date)<=120&&!p.pending):[];
+   p.date<=t.date&&days(p.date,t.date)<=120):[];
   const candidates=merchantPurchases.filter(p=>
    Math.round(Number(p.amount)*100)-(creditedCents.get(String(p.id))||0)>=creditCents);
   // Exhausting other purchases does NOT turn a repeated merchant into a
@@ -541,7 +541,7 @@ function budgetCardSettlementIds(rows){
  const ids=new Set(),cardCredits=new Map(),cashDebits=[];
  const cents=t=>Math.round(Number(t.amount)*100),
   day=t=>Date.parse(String(t.date||'')+'T12:00:00Z'),
-  matched=t=>Boolean(t.pending||t.pairedTransactionId),
+  matched=t=>Boolean(t.pairedTransactionId),
   isIn=t=>t.cashDirection==='in'&&t.accountType==='credit'&&
    ['card_payment','internal_transfer','unclassified_card_credit'].includes(t.accountingKind),
   isOut=t=>t.cashDirection==='out'&&t.accountType!=='credit'&&
