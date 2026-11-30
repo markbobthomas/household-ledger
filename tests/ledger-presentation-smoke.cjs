@@ -43,6 +43,9 @@ assert.deepEqual(P.budgetParts({budgetRefundParts:[
 assert.deepEqual(P.budgetParts({pending:true},0,'Shopping'),
  [{category:'Shopping',cents:0,title:'',lineIndex:null}],
  'Pending activity is handled once, outside posted-only splits');
+assert.equal(P.budgetMerchantLabel('Amazon','Bathroom towels'),'Amazon · Bathroom towels');
+assert.equal(P.budgetMerchantLabel('Amazon','Amazon'),'Amazon');
+assert.equal(P.budgetMerchantLabel('Amazon',''),'Amazon');
 assert.deepEqual(P.transactionDisplay({id:'x',merchant:'Amazon',
  editableNote:'Possible Amazon: Garden hose',accountLabel:'Visa',source:'pending'}),
  {merchant:'Amazon',note:'Garden hose',source:'Pending',account:'Visa',editable:true});
