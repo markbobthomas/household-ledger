@@ -2147,8 +2147,9 @@ function historyMerchantKey(row){return historyMerchantName(row).toLocaleLowerCa
 // matching are untouched. Exclude pending, paired transfers and card payments.
 function historyInsights(rows,view,options={}){
  const spendCents=view==='categories'?
-  r=>categorySpendingCents(r,options.cardSettlementIds)+
-   pendingBudgetCents(r,options.cardSettlementIds):r=>purchaseReportCents(r,options.cardSettlementIds),
+  r=>categorySpendingCents(r,options.cardSettlementIds,options.confirmedBills?.get(String(r.id)))+
+   pendingBudgetCents(r,options.cardSettlementIds,options.confirmedBills?.get(String(r.id))):
+   r=>purchaseReportCents(r,options.cardSettlementIds),
   // Budget is NET spending: refunds are signed credits in the month of
   // posting, including months where the purchase was in an earlier period.
   purchases=rows.filter(r=>view==='categories'?spendCents(r)!==0:spendCents(r)>0),
