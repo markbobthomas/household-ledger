@@ -49,6 +49,28 @@
  };
  // One budget summary for both Full and Lite. Pending is source metadata,
  // not a reason to delay counting an observed expense as spent.
+ // One allocation contract for Full and Lite. Exact cent conservation avoids
+ // phantom spending when stale Amazon evidence or refund splits are incomplete.
+ const budgetParts=(row,postedCents,fallbackCategory='Other')=>{
+  const posted=Number(postedCents)||0;
+  const fallback=[{category:String(fallbackCategory||'Other'),cents:posted,
+   title:'',lineIndex:null}];
+  const refund=row?.budgetRefundParts;
+  if(posted<0&&Array.isArray(refund)&&refund.length&&
+   refund.every(p=>p&&typeof p.category==='string'&&
+    Number.isSafeInteger(p.cents))&&
+   refund.reduce((n,p)=>n+p.cents,0)===posted)
+   return refund.map(p=>({category:p.category,cents:p.cents,
+    title:String(p.title||''),lineIndex:null}));
+  const lines=row?.amazonAllocation?.lines;
+  if(posted>0&&!row?.pending&&Array.isArray(lines)&&lines.length&&
+   lines.every(p=>p&&typeof p.category==='string'&&
+    Number.isSafeInteger(p.cents)&&p.cents>0)&&
+   lines.reduce((n,p)=>n+p.cents,0)===posted)
+   return lines.map((p,lineIndex)=>({category:p.category,cents:p.cents,
+    title:String(p.title||''),lineIndex}));
+  return fallback;
+ };
  const budgetLedgerTotals=(amounts={},targets={},months=1)=>{
   const postedCents=Number(amounts.postedCents||0),
    pendingCents=Number(amounts.pendingCents||0),
@@ -67,5 +89,5 @@
   editable:r?.source!=='expected'&&Boolean(r?.id)});
  return {escapeHTML,notePreview,accountName,budgetTargetCents,budgetUsedCents,
   budgetOver,budgetFillPercent,sortBudgetCategories,budgetTargetsTotal,
-  budgetLedgerTotals,sourceLabel,transactionDisplay};
+  budgetLedgerTotals,budgetParts,sourceLabel,transactionDisplay};
 });
