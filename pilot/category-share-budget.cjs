@@ -7,16 +7,13 @@ const model=require('../ledger-data.js');
 const Accounting=require('../accounting.js');
 const Presentation=require('../ledger-presentation.js');
 const T=require('../planner-transactions.js');
-const feed=require('./data-source.js');
+const householdView=require('./household-ledger-view.cjs');
 const {pacificDate}=require('./prepared-forecast.cjs');
 const {keyFor}=require('./amazon-pairing.cjs');
 function build(state,prepared){
  if(!state.items?.length)return null;
  const asOf=prepared?.asOf||pacificDate(),month=asOf.slice(0,7);
- const {state:ledger}=feed.prepare({connected:true,
-  account:state.accounts[0]||null,accounts:state.accounts,
-  transactions:Object.values(state.transactions||{}),
-  adjustments:state.ledgerAdjustments||{}},asOf);
+ const {state:ledger}=householdView.prepare(state,asOf);
  const all=model.records(ledger).filter(r=>r.date&&r.date<=asOf);
  const settlements=Accounting.budgetCardSettlementIds(all);
  const monthRows=Accounting.budgetAttributedRows(all,
