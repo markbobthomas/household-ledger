@@ -172,8 +172,14 @@ function live(){return Boolean(liveState&&liveSnapshot)}
 function snapshot(){return live()?liveSnapshot:window.HouseholdBankFeed.getSnapshot(dateToday())}
 function state(){return live()?liveState:demoState}
 // Theme colors are display-only metadata; never rebuild forecasts on selection.
-function themeSelection(){return window.HouseholdLedgerTheme.normalize(state().predictions?.themeColors)}
+function themeSelection(){
+ const config=window.HouseholdLedgerTheme;
+ return config?.normalize?config.normalize(state().predictions?.themeColors):
+  {pink:'#e7afc0',green:'#406e56',accent:'#b3a0cb'};
+}
 function applyThemeColors(refreshIcon=false){
+ // Old isolated VM fixtures deliberately omit the optional browser theme module.
+ if(!window.HouseholdLedgerTheme||!document?.documentElement?.style?.setProperty)return;
  const selected=themeSelection();
  for(const [key,hex] of Object.entries(selected))
   document.documentElement.style.setProperty('--ledger-'+key,hex);
@@ -3717,7 +3723,7 @@ function summaryPage(bundle,s,chosen,derived,fresh){
  });
 }
 function settingsPage(bundle,s,chosen){
- const theme=themeSelection(),palettes=window.HouseholdLedgerTheme.palettes;
+ const theme=themeSelection(),palettes=window.HouseholdLedgerTheme?.palettes||{};
  const themeNames={pink:'Pink',green:'Green',accent:'Future accent'};
  const themeSettings='<section class="panel ledger-theme-settings" aria-label="Theme colors">'+
   '<div class="section-title"><h2>Theme colors</h2></div>'+
