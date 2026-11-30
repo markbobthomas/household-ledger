@@ -541,7 +541,7 @@ module.exports=(async()=>{
      size=el=>el?parseFloat(getComputedStyle(el).fontSize):null,
      box=el=>el?.getBoundingClientRect(),
      name=row?.querySelector('.history-category-name'),
-     count=row?.querySelector('.history-budget-expand'),
+     count=row?.querySelector('.history-budget-expand,.history-budget-expand-empty'),
      actual=row?.querySelector('.history-category-actual'),
      input=row?.querySelector('.history-budget-target'),
      cols=root?.querySelector('.history-category-columns'),
