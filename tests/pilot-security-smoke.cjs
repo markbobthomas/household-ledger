@@ -153,12 +153,12 @@ function post(route,body={},cookie='',extra={}){
   }
   for(const pageFile of ['pilot/ai-review.html','pilot/amazon-import.html','pilot/index.html']){
    const source=fs.readFileSync(path.join(__dirname,'..',pageFile),'utf8');
-   assert.match(source,/apple-touch-icon[^>]+brand-neon-v2/,
+   assert.match(source,/apple-touch-icon[^>]+theme-choices-v1/,
     pageFile+' must show the new house Home Screen artwork');
   }
   for(const manifestFile of ['manifest.webmanifest','lite.webmanifest']){
    const iconManifest=JSON.parse(fs.readFileSync(path.join(__dirname,'..',manifestFile),'utf8'));
-   assert.ok(iconManifest.icons.every(icon=>icon.src.includes('brand-neon-v2')),
+   assert.ok(iconManifest.icons.every(icon=>icon.src.includes('theme-choices-v1')),
     manifestFile+' must cache-bust all icon sizes');
   }
 
