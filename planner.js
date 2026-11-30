@@ -7,7 +7,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const presentation=window.HouseholdLedgerPresentation;
-const escapeHTML=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+const escapeHTML=presentation.escapeHTML;
 const cash=n=>n===null||n===undefined||!Number.isFinite(Number(n))?'Unavailable':
  new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n));
 const dateToday=()=>window.HouseholdBankFeed.localDate();
