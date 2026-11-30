@@ -259,6 +259,13 @@ module.exports=(async()=>{
     name+': Full Budget uses Lite-style heading with amount, not a compressed table');
    assert.equal(await firstCard.locator('.history-budget-card-meta').count(),1,
     name+': Full Budget includes the target and bank/expected breakdown');
+   const compactMeta=await firstCard.locator('.history-budget-card-meta').innerText();
+   assert.match(compactMeta,/of\s+\$[\d,.]+\s+budget/i,
+    name+': Full displays the same inline \"of $100 budget\" line as Lite');
+   assert.equal(await firstCard.locator('.history-category-drill').count(),1,
+    name+': the View transactions control is below the progress bar');
+   assert.match(await firstCard.locator('.history-category-drill').innerText(),/View \d+ transactions?/,
+    name+': Full uses Lite-style View transactions language');
    const cardLayout=await firstCard.evaluate(el=>({
     cols:getComputedStyle(el).gridTemplateColumns,
     overflow:el.scrollWidth-el.clientWidth,
