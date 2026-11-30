@@ -411,7 +411,7 @@ function cardStatementPreview(s,bundle,cardId){
     '<p class="card-preview-caveat">'+
      (p.confirmed&&p.method==='statement'&&p.actualPaymentAmount<p.amount-.011?
       'The recorded payment is below the entered issued statement amount. Check with the issuer whether a balance remains.':
-      'The recorded bank payment differs from Ledger’s planned amount. This is informational, not an unpaid bill.')+
+      'The recorded bank payment differs from Ledger’s planned amount. The difference alone does not establish an unpaid balance.')+
     '</p>':'')+
    (!p.alreadyPaid&&p.lastPostedPayment?
     '<p class="card-preview-caveat">Last actual card payment: '+
@@ -1845,7 +1845,7 @@ function billsStatementsPage(bundle,s){
    '<p class="bills-payment-review-help">'+
     (p.confirmed&&p.method==='statement'&&Number(p.actualPaymentAmount)<Number(p.amount)-.011?
      'The recorded payment is lower than the entered issued statement amount. Check with the issuer whether any balance remains; Ledger never changes the bank payment.':
-     'The bank-recorded payment is the actual payment. This difference is between Ledger’s plan and reality, not an unpaid bill or a decision requiring approval.')+'</p>':'')+
+     'The bank-recorded payment is the actual payment. This difference from Ledger’s plan does not establish an unpaid balance and needs no approval.')+'</p>':'')+
   reviewPanel,
 
   cycle='<details class="bills-statement-cycle" data-bills-statement="'+
