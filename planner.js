@@ -638,7 +638,7 @@ function postedScheduledBills(posted,s,settlements,{includePending=false,matches
      matching.some(r=>String(r.id)!==String(verifiedRules[0].id)))return [];
   const rule=verifiedRules[0]|| (matching.length===1?matching[0]:null);
   if(!rule)return [];
-  return [{row,amount,rule,category:
+  return [{row,amount,rule,verified:Boolean(verifiedRules.length),category:
    model.canonicalCategory(state(),rule.category||row.category)||'Other'}];
  });
 }
