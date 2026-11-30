@@ -105,9 +105,22 @@ module.exports=(async()=>{
    assert.equal(await page.locator('[data-review-bulk-credit-apply]').isEnabled(),true);
    page.once('dialog',dialog=>dialog.accept());
    await page.locator('[data-review-bulk-credit-apply]').click();
+   // A confirmed credit may legitimately remain for an unrelated missing
+   // spending category. Its CREDIT TYPE selector must disappear, however.
    await page.waitForFunction(ids=>ids.every(id=>!document.querySelector(
-    '[data-category-review-form][data-category-id="'+id+'"]')),
-    [creditId(0),creditId(1),'fictional-cash-credit'],{timeout:30000});
+    '[data-category-review-form][data-category-id="'+id+'"] select[name="creditKind"]')),
+    [creditId(0),creditId(1),'fictional-cash-credit'],{timeout:20000}).catch(async error=>{
+     const snapshot=await page.evaluate(()=>({
+      message:document.querySelector('.reviews-page .future-notice')?.innerText,
+      affected:[...document.querySelectorAll('[data-category-review-form]')].map(x=>({
+       id:x.dataset.categoryId,credit:!!x.querySelector('select[name="creditKind"]'),
+       status:x.querySelector('[data-category-review-status]')?.innerText
+      })).filter(x=>['fictional-card-credit-0','fictional-card-credit-1',
+       'fictional-cash-credit'].includes(x.id))
+     }));
+     throw Error('Bulk credit classification did not finish: '+
+      JSON.stringify(snapshot)+'; '+error.message);
+    });
    assert.equal(await page.locator('[data-review-bulk-count]').count()?
     await page.locator('[data-review-bulk-count]').innerText():'0 selected','0 selected',
     'Successful bulk refund confirmation clears only processed choices');
@@ -140,7 +153,8 @@ module.exports=(async()=>{
     const select=rowFor(creditId(n)).locator('select[name="creditKind"]');
     await select.selectOption(['card_payment','transfer','refund'][n-2]);
     await page.waitForFunction(id=>!document.querySelector(
-     '[data-category-review-form][data-category-id="'+id+'"]'),creditId(n),{timeout:30000});
+     '[data-category-review-form][data-category-id="'+id+'"] select[name="creditKind"]'),
+     creditId(n),{timeout:30000});
    }
    assert.deepEqual(errors,[],'No uncaught errors in '+(iphone?'iPhone':'desktop')+' card-credit review');
    await context.close();
