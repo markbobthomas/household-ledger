@@ -112,6 +112,12 @@ const current=rule('Due today','2026-10-29',44,'Utilities');
 const today=check({predictions:{futureRecurringRules:[current]},
  bankRows:[],counted:[]});
 assert.equal(today.length,1,'Today-due expected bills remain counted when no bank debit exists');
+const synthetic=check({predictions:{futureRecurringRules:[current]},
+ bankRows:[],counted:[],projected:[{id:'synthetic-day-event',
+  type:'expense',kind:'event',date:'2026-11-29',accountId:'checking',
+  recurringRuleId:current.id,amount:44}]});
+assert.equal(synthetic.length,0,
+ 'A displayed forecast with a different internal event ID covers its exact saved due bill');
 const oneoffPaid={...data,futureRecurringRules:[],
  futureTransactionAdds:[data.futureTransactionAdds[0]]};
 assert.equal(check({predictions:oneoffPaid,bankRows:[{
