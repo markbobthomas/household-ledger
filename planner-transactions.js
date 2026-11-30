@@ -1347,7 +1347,12 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
      r.type==='transfer'&&r.cashDirection==='out'&&!r.toAccountId))continue;
   const aid=String(r.originalAccountId||r.accountId||'');
   if(!allowedAccount(aid))continue;
-  for(const due of recurrenceDates(r,shift(first,-1),asOf)){
+  // A schedule may have its editable next date moved forward even though
+  // its original, independently evidenced cycle includes a due date here.
+  // Reuse the forecast's guarded historical anchor, not a guessed backfill.
+  const origin=reconciliationAnchor(r,bankRows,accounts,asOf);
+  const dated=validDate(origin)&&origin<r.anchorDate?{...r,anchorDate:origin}:r;
+  for(const due of recurrenceDates(dated,shift(first,-1),asOf)){
    const id='user|'+r.id+'|'+due,edit=edits[keyEvent(id,aid)];
    if(edit?.skipped)continue;
    const date=validDate(edit?.date)?edit.date:due;
