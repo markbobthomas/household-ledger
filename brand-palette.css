@@ -7,7 +7,7 @@
   --ledger-green:#8bdcab;
   --ledger-accent:#b3a0cb; /* Reserved third theme color: intentionally unused. */
   --ledger-icon-url:url('/ledger-icon.png?v=theme-choices-v1');
-  --ledger-pink-ink:color-mix(in srgb,var(--ledger-pink) 63%,#15202c);
+  --ledger-pink-ink:color-mix(in srgb,var(--ledger-pink) 40%,#15202c);
   --ledger-green-ink:color-mix(in srgb,var(--ledger-green) 27%,#15202c);
   --ledger-pink-soft:color-mix(in srgb,var(--ledger-pink) 12%,white);
   --ledger-green-soft:color-mix(in srgb,var(--ledger-green) 17%,white);
