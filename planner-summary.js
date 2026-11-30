@@ -21,7 +21,8 @@ const balanceRiskClass=(balance,prefs)=>
 const money=n=>Number.isFinite(n)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n):'Unverified';
 const dateLabel=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 const shortDate=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;'}[c]));
+const esc=(root.HouseholdLedgerPresentation||(typeof require==='function'?require('./ledger-presentation.js'):null))?.escapeHTML;
+if(!esc)throw Error('Shared Ledger display helpers are required');
 const validDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))&&
  !Number.isNaN(Date.parse(d+'T12:00:00Z'));
 function addDay(iso,offset){
