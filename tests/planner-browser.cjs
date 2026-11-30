@@ -2118,6 +2118,25 @@ module.exports=(async()=>{
      .evaluateAll(notes=>notes.every(note=>!/Missing category|Unassigned category/i.test(note.textContent))),
      'Review category context must not repeat in every transaction subtitle');
    }
+   // Category dismissal is durable, distinct from Skip for now, and subtracts
+   // exactly one task while leaving the underlying bank transaction intact.
+   const dismissable=page.locator('[data-category-review-form] [data-review-dismiss-category]').first();
+   if(await dismissable.count()){
+    const key=await dismissable.getAttribute('data-review-dismiss-category'),
+     before=Number((await page.locator('.review-queue-controls>strong').innerText()).match(/\d+/)[0]),
+     archivedBefore=await page.locator('[data-ignored-category-item]').count();
+    await dismissable.click();
+    assert.equal(Number((await page.locator('.review-queue-controls>strong').innerText()).match(/\d+/)[0]),
+     before-1,'Dismiss one category review and reduce the top unresolved count by one');
+    assert.equal(await page.locator('[data-ignored-category-item]').count(),archivedBefore+1,
+     'Dismissed category review is archived but not counted');
+    const archived=page.locator('.ignored-category-reviews');
+    await archived.locator('summary').click();
+    await archived.locator('[data-review-restore-category]').first().click();
+    assert.equal(Number((await page.locator('.review-queue-controls>strong').innerText()).match(/\d+/)[0]),
+     before,'Undo dismissal restores one task and its count');
+    assert.equal(await page.locator('[data-ignored-category-item]').count(),archivedBefore);
+   }
    // One-tap category review reuses the existing saved overlay, and undo
    // restores the previous classification without changing bank transactions.
    const quickRow=page.locator('[data-category-review-form][data-category-kind="transaction"]')
