@@ -71,8 +71,17 @@ assert.ok(check({bankRows:[posted,{...manual,amount:1900},card],
  'Category alone cannot guess a different-value loan debit');
 assert.ok(check({monthSelection:new Set(['2026-10'])}).length===0,
  'The current-month reserve must not rewrite historical months');
-assert.ok(check({accountId:'card'}).every(x=>x.name==='Subscriptions'),
+assert.deepEqual(check({accountId:'card'}),[],
  'Account filters never borrow missing expenses from another account');
+assert.deepEqual(check({accountId:'card',counted:[]}).map(x=>x.name),
+ ['Subscriptions'],'A not-yet-counted recurring credit-card purchase still reserves its own budget');
+const rolled={...data,futureRecurringRules:[{
+ ...mortgage,anchorDate:'2026-12-28',sourceAnchorDate:'2026-10-28',
+ sourceFrequency:'monthly'
+}],futureTransactionAdds:[]};
+assert.deepEqual(check({predictions:rolled,bankRows:[pending],counted:[]})
+ .map(x=>x.name),['Housing'],
+ 'A future next-date anchor must not erase an independently evidenced current-month due payment');
 const moved={...data,futureTransactionEdits:{
  [T.keyEvent('user|Mortgage|2026-11-28','checking')]:{date:'2026-12-02'},
  [T.keyEvent('medical-oneoff','checking')]:{skipped:true}
