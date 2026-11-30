@@ -5,6 +5,7 @@ const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {chromium,webkit}=require('./browser-harness.cjs');
 const pageSource=fs.readFileSync(path.join(__dirname,'../pilot/category-share.html'),'utf8');
 const fullSource=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+const householdTheme=require('../theme-colors.js').defaults;
 assert.match(fullSource,/id="lite-switch"[^>]*>Lite<\/a>/,'Full Ledger exposes Lite in the top bar');
 assert.doesNotMatch(fullSource,/id="category-share-link"/,'No separate sharing menu option');
 const token='a'.repeat(64);
@@ -13,7 +14,8 @@ module.exports=(async()=>{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/brand-palette.css'){
    res.writeHead(200,{'Content-Type':'text/css'});
-   return res.end(fs.readFileSync(path.join(__dirname,'../brand-palette.css')));
+   return res.end(fs.readFileSync(path.join(__dirname,'../brand-palette.css'),'utf8')+
+    '\n:root{'+Object.entries(householdTheme).map(([key,color])=>'--ledger-'+key+':'+color+';').join('')+'}\n');
   }
   if(url.pathname==='/ledger-icon.png'){
    res.writeHead(200,{'Content-Type':'image/png'});
@@ -137,10 +139,10 @@ module.exports=(async()=>{
    assert.deepEqual(await page.evaluate(()=>{
     const s=getComputedStyle(document.documentElement);
     return [s.getPropertyValue('--ledger-pink').trim(),s.getPropertyValue('--ledger-green').trim()];
-   }),['#ff0a9f','#8bdcab'],name+': Lite uses the shared palette');
+   }),[householdTheme.pink,householdTheme.green],name+': Lite uses the shared palette');
    assert.equal(await page.title(),'Ledger Lite · Categorize',name+': title uses product name');
    assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'),
-    '/ledger-icon.png?v=brand-neon-v2',name+': iOS Home Screen points to the pink house with green dollar sign');
+    '/ledger-icon.png?v=theme-choices-v1',name+': iOS Home Screen points to the pink house with green dollar sign');
    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),
     'Ledger Lite',name+': Lite uses its own installed app title');
    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),
@@ -260,7 +262,7 @@ module.exports=(async()=>{
    assert.match(await page.locator('#budget-rows').textContent(),/Groceries/);
    const underFill=page.locator('.budget-item:not(.over) .budget-meter > div').first();
    assert.equal(await underFill.evaluate(el=>getComputedStyle(el).backgroundColor),
-    'rgb(139, 220, 171)',name+': under-budget bar uses the gentle pastel green');
+    'rgb(64, 110, 86)',name+': under-budget bar uses the muted forest green');
    const breakdown=page.locator('.budget-breakdown');
    assert.equal(await breakdown.count(),1);
    assert.equal(await page.locator('.budget-entry:visible').count(),0,
@@ -355,7 +357,7 @@ module.exports=(async()=>{
     name+': editing a note immediately updates the preview after saving');
    const overFill=page.locator('.budget-item.over .budget-meter > div');
    assert.equal(await overFill.evaluate(el=>getComputedStyle(el).backgroundColor),
-    'rgb(255, 10, 159)',name+': over-budget bar uses the new neon pink');
+    'rgb(231, 175, 192)',name+': over-budget bar uses the calm pastel pink');
    assert.equal(await page.locator('.budget-item.over .budget-head').textContent().then(x=>x.includes('Dining')),
     true,name+': an over-budget category—not the whole Budget—gets pink');
    assert.equal(await page.locator('.budget-item.over .budget-boom').textContent(),'💥',

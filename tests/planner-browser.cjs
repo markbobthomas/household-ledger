@@ -400,10 +400,10 @@ module.exports=(async()=>{
      icon:getComputedStyle(document.querySelector('.topbar h1'),'::before').backgroundImage};
     container.remove();return result;
    });
-   assert.equal(sharedColors.pink,'#ff0a9f','Full Ledger reads the sole neon-pink token');
-   assert.equal(sharedColors.green,'#8bdcab','Full Ledger reads the sole mint-green token');
-   assert.equal(sharedColors.under,'rgb(139, 220, 171)','Full Budget uses green rather than blue');
-   assert.equal(sharedColors.over,'rgb(255, 10, 159)','Full Budget uses neon pink rather than red');
+   assert.equal(sharedColors.pink,'#e7afc0','Full Ledger reads the shared pastel-pink token');
+   assert.equal(sharedColors.green,'#406e56','Full Ledger reads the shared forest-green token');
+   assert.equal(sharedColors.under,'rgb(64, 110, 86)','Full Budget uses the shared forest green rather than blue');
+   assert.equal(sharedColors.over,'rgb(231, 175, 192)','Full Budget uses the shared pastel pink rather than red');
    const pinkTextColor=await page.evaluate(()=>{
     const el=document.createElement('span');el.style.color='var(--ledger-pink-ink)';
     document.body.append(el);const color=getComputedStyle(el).color;el.remove();return color;
@@ -1307,15 +1307,15 @@ module.exports=(async()=>{
      overageBounds.screen<=overageBounds.viewport+3,
      'The overage fits under the target with no horizontal spill: '+JSON.stringify(overageBounds));
     assert.equal(overageBounds.color,pinkTextColor,
-     'Overage uses the accessible derived neon-pink ink');
+     'Overage uses the accessible derived pastel-pink ink');
     const overageColor=await budgetRow.locator('.history-category-actual').evaluate(el=>({
      over:el.classList.contains('over'),color:getComputedStyle(el).color
     }));
     assert.equal(overageColor.over,true,'Over-budget spent amount receives its own overage state');
     assert.equal(overageColor.color,pinkTextColor,
-     'Over-budget dollar amount uses neon-pink derived ink');
+     'Over-budget dollar amount uses pastel-pink derived ink');
     assert.equal(await budgetRow.locator('.history-budget-fill').evaluate(el=>getComputedStyle(el).backgroundColor),
-      'rgb(255, 10, 159)','Over-budget progress fill uses the shared neon pink');
+      'rgb(231, 175, 192)','Over-budget progress fill uses the shared pastel pink');
      assert.equal(Number.parseFloat(await budgetRow.locator('.history-budget-fill').evaluate(el=>el.style.width)),100,
      'The over-budget fill caps at its full track width');
     await checkOverall(3);

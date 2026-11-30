@@ -12,14 +12,15 @@ assert.equal((css.match(/--ledger-green:\s*#[a-fA-F0-9]{6}/g)||[]).length,1);
 for(const file of ['index.html','pilot/category-share.html','pilot/login.html',
                    'pilot/ai-review.html','pilot/amazon-import.html','pilot/index.html']){
  const source=fs.readFileSync(path.join(root,file),'utf8');
- assert.match(source,/brand-palette[.]css[?]v=brand-neon-v2/,file+' loads canonical brand CSS');
+ assert.match(source,/brand-palette[.]css[?]v=theme-choices-v1/,file+' loads canonical brand CSS');
  assert.doesNotMatch(source,/#f02e8c|#f42584|#ff1493/i,file+' must not hardcode another pink');
 }
 const styles=fs.readFileSync(path.join(root,'ledger-interface.css'),'utf8');
 assert.match(styles,/--budget-over-pink:var\(--ledger-pink\)/);
 assert.match(styles,/history-budget-fill\{background:var\(--ledger-green\)!important\}/);
 assert.match(styles,/background:var\(--ledger-pink\)!important/);
-assert.match(styles,/topbar h1::before\{\s*background:var\(--ledger-pink\) url\('/);
+assert.ok(styles.includes('background:var(--ledger-pink) var(--ledger-icon-url)'),
+ 'Full Ledger header must use the dynamic theme icon URL');
 const lite=fs.readFileSync(path.join(root,'pilot/category-share.html'),'utf8');
 assert.match(lite,/--lite-budget-under:var\(--ledger-green\)/);
 assert.match(lite,/--lite-budget-over:var\(--ledger-pink\)/);

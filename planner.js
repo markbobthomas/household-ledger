@@ -45,7 +45,7 @@ try{
  const saved=JSON.parse(localStorage.getItem(DEMO_SETTINGS)||'{}');
  if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
   const keys=['primaryAccountId','plannerRoutineDecisions','paymentRules','cardPaymentReviewAcks','cashCushion','lowAlertThreshold','warnBelow',
-    'futureTransactionEdits','futureTransactionAdds','futureSeriesEdits','futureRecurringRules','scheduleCategories','deletedCategories','categoryMonthlyBudgets','categoryDisplayOrder','accountNicknames','futureRecurrenceExclusions','overdueReviewDismissals','mortgageReviewDismissals','historyPatternDecisions','mortgageCoverageRules','coverageAssignments','repeatingRecommendations','repeatingRecommendationDecisions','recurringForecastMode','transactionNotes'];
+    'futureTransactionEdits','futureTransactionAdds','futureSeriesEdits','futureRecurringRules','scheduleCategories','deletedCategories','categoryMonthlyBudgets','categoryDisplayOrder','accountNicknames','themeColors','futureRecurrenceExclusions','overdueReviewDismissals','mortgageReviewDismissals','historyPatternDecisions','mortgageCoverageRules','coverageAssignments','repeatingRecommendations','repeatingRecommendationDecisions','recurringForecastMode','transactionNotes'];
   for(const key of keys)if(saved[key]!==undefined)demoState.predictions[key]=saved[key];
   if(saved.categoryOverrides&&typeof saved.categoryOverrides==='object'&&!Array.isArray(saved.categoryOverrides))
    demoState.categoryOverrides=saved.categoryOverrides;
@@ -147,6 +147,7 @@ let scheduleSort='value-desc',scheduleCategoryFilter='',scheduleSearch='',schedu
  let transactionDetail=null,detailReturnFocus=null,detailOriginTab=null,detailParentSchedule=null,planStopPending='';
 let audit=null,auditAccount=null,auditError='',auditMeta=null;
 let accountNicknameBusy=false,accountNicknameNotice='';
+let themeColorBusy=false,themeColorNotice='';
 function clearAudit(){audit=null;auditAccount=null;auditError='';auditMeta=null}
 function savePlanning(){
  if(live())return window.HouseholdLiveSource.persistForecast(liveState.predictions||{})
@@ -156,7 +157,7 @@ function savePlanning(){
    plannerRoutineDecisions:p.plannerRoutineDecisions,paymentRules:p.paymentRules,cardPaymentReviewAcks:p.cardPaymentReviewAcks,cashCushion:p.cashCushion,lowAlertThreshold:p.lowAlertThreshold,warnBelow:p.warnBelow,
    futureTransactionEdits:p.futureTransactionEdits,futureTransactionAdds:p.futureTransactionAdds,
    futureSeriesEdits:p.futureSeriesEdits,futureRecurringRules:p.futureRecurringRules,
-   scheduleCategories:p.scheduleCategories,deletedCategories:p.deletedCategories,categoryMonthlyBudgets:p.categoryMonthlyBudgets,categoryDisplayOrder:p.categoryDisplayOrder,accountNicknames:p.accountNicknames,
+   scheduleCategories:p.scheduleCategories,deletedCategories:p.deletedCategories,categoryMonthlyBudgets:p.categoryMonthlyBudgets,categoryDisplayOrder:p.categoryDisplayOrder,accountNicknames:p.accountNicknames,themeColors:p.themeColors,
    futureRecurrenceExclusions:p.futureRecurrenceExclusions,overdueReviewDismissals:p.overdueReviewDismissals,mortgageReviewDismissals:p.mortgageReviewDismissals,historyPatternDecisions:p.historyPatternDecisions,
     mortgageCoverageRules:p.mortgageCoverageRules,coverageAssignments:p.coverageAssignments,
     repeatingRecommendations:p.repeatingRecommendations,repeatingRecommendationDecisions:p.repeatingRecommendationDecisions,
@@ -170,6 +171,25 @@ function requestedReal(){return available()&&localStorage.getItem('household-led
 function live(){return Boolean(liveState&&liveSnapshot)}
 function snapshot(){return live()?liveSnapshot:window.HouseholdBankFeed.getSnapshot(dateToday())}
 function state(){return live()?liveState:demoState}
+// Theme colors are display-only metadata; never rebuild forecasts on selection.
+function themeSelection(){
+ const config=window.HouseholdLedgerTheme;
+ return config?.normalize?config.normalize(state().predictions?.themeColors):
+  {pink:'#e7afc0',green:'#406e56',accent:'#b3a0cb'};
+}
+function applyThemeColors(refreshIcon=false){
+ // Old isolated VM fixtures deliberately omit the optional browser theme module.
+ if(!window.HouseholdLedgerTheme||!document?.documentElement?.style?.setProperty)return;
+ const selected=themeSelection();
+ for(const [key,hex] of Object.entries(selected))
+  document.documentElement.style.setProperty('--ledger-'+key,hex);
+ if(refreshIcon){
+  const v='theme-choices-v1-'+selected.pink.slice(1)+'-'+selected.green.slice(1);
+  const url='/ledger-icon.png?v='+v;
+  document.documentElement.style.setProperty('--ledger-icon-url','url("'+url+'")');
+  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(link=>link.href=url);
+ }
+}
 function setNotice(message){latestError=message||'';render()}
 function accountType(a){return String(a.accountType||a.type||'').toLowerCase()==='credit'?'credit':'cash'}
 function isChecking(a){return accountType(a)==='cash'&&
@@ -200,7 +220,7 @@ function forecastFor(s){
  // Budgets are reporting preferences and never change forecast projections.
  const {categoryMonthlyBudgets:_reportOnly,categoryDisplayOrder:_displayOrder,
   transactionNotes:_annotations,cardPaymentReviewAcks:_cardReviewsOnly,
-   accountNicknames:_displayOnlyNames,...forecastPrefs}=prefs;
+   accountNicknames:_displayOnlyNames,themeColors:_visualTheme,...forecastPrefs}=prefs;
  // The live bank adapter replaces the source state on every refresh. Saved
  // user choices edit the predictions object in place, so compare its CONTENT,
  // not just its identity. A new as-of day, balance, account, override or
@@ -3703,6 +3723,22 @@ function summaryPage(bundle,s,chosen,derived,fresh){
  });
 }
 function settingsPage(bundle,s,chosen){
+ const theme=themeSelection(),palettes=window.HouseholdLedgerTheme?.palettes||{};
+ const themeNames={pink:'Pink',green:'Green',accent:'Future accent'};
+ const themeSettings='<section class="panel ledger-theme-settings" aria-label="Theme colors">'+
+  '<div class="section-title"><h2>Theme colors</h2></div>'+
+  '<p class="lead">Pick a calm pastel pink and a softer forest green. Changes are saved for your household and update both Full and Lite. The third color is reserved for future features and is not used yet.</p>'+
+  Object.entries(palettes).map(([key,choices])=>
+   '<fieldset class="ledger-theme-group"><legend>'+themeNames[key]+'</legend>'+
+   '<div class="ledger-theme-swatches">'+choices.map(choice=>
+    '<label class="ledger-theme-choice"><input type="radio" name="ledger-theme-'+key+
+     '" data-ledger-theme-color="'+key+'" value="'+choice.hex+'"'+
+     (theme[key]===choice.hex?' checked':'')+(themeColorBusy?' disabled':'')+'>'+
+     '<span class="ledger-theme-dot" style="--ledger-swatch:'+choice.hex+'"></span>'+
+     '<span class="ledger-theme-name">'+escapeHTML(choice.name)+'</span></label>').join('')+
+    '</div></fieldset>').join('')+
+  '<p class="ledger-theme-feedback" role="status" aria-live="polite" data-ledger-theme-status>'+
+   escapeHTML(themeColorNotice)+'</p></section>';
  const nicknames=state().predictions?.accountNicknames||{};
  const accountNames='<section class="panel ledger-account-names" aria-label="Account names">'+
   '<div class="section-title"><h2>Account names</h2></div>'+
@@ -3736,7 +3772,7 @@ function settingsPage(bundle,s,chosen){
     ' <button type="button" class="btn" data-forget-category-rule="'+escapeHTML(key)+
     '">Forget rule</button></div>').join('')+'</details>':'';
  return '<div class="planner-page settings-page"><div class="page-heading"><div>'+
-  '<h2>Settings</h2></div></div>'+accountNames+
+  '<h2>Settings</h2></div></div>'+themeSettings+accountNames+
   '<section class="panel ledger-opening-page-settings">'+
    '<label for="ledger-opening-page">Default opening page</label>'+
    '<select id="ledger-opening-page" aria-label="Default opening page">'+
@@ -4040,6 +4076,7 @@ function switchExistingPane(buttonAttr,paneAttr,newValue){
   pane.hidden=newValue!=='all'&&pane.getAttribute(paneAttr)!==newValue;
 }
 function render({navigationOnly=false}={}){
+ applyThemeColors();
  // Any full render, even an uncached navigation, gets a fresh coherent set.
  // Prepared-page activations bypass render() altogether.
  if(!navigationOnly)invalidatePreparedViews();
@@ -5464,6 +5501,39 @@ async function saveAccountNickname(id,value){
   form?.querySelectorAll('button,input').forEach(el=>el.disabled=false);
  }finally{accountNicknameBusy=false}
 }
+async function saveThemeColor(key,hex){
+ const config=window.HouseholdLedgerTheme;
+ if(themeColorBusy||!config.palettes[key]?.some(option=>option.hex===hex))return;
+ const prefs=state().predictions??={},before=prefs.themeColors?{...prefs.themeColors}:null;
+ const next={...themeSelection(),[key]:hex};
+ if(JSON.stringify(before||config.defaults)===JSON.stringify(next))return;
+ themeColorBusy=true;themeColorNotice='Saving…';
+ const controls=[...document.querySelectorAll('[data-ledger-theme-color]')];
+ controls.forEach(input=>input.disabled=true);
+ const message=document.querySelector('[data-ledger-theme-status]');
+ if(message)message.textContent=themeColorNotice;
+ try{
+  prefs.themeColors=next;
+  applyThemeColors();
+  const saved=await savePlanning();
+  if(live()&&(!saved||saved.saved!==true))throw Error('The private server did not confirm the theme.');
+  themeColorNotice='Theme colors saved.';
+  // The private server recolors the PWA house after the save commits.
+  applyThemeColors(true);
+ }catch(error){
+  if(before)prefs.themeColors=before;else delete prefs.themeColors;
+  applyThemeColors();
+  themeColorNotice='Could not save colors: '+String(error.message||error);
+  controls.forEach(input=>{input.checked=themeSelection()[input.dataset.ledgerThemeColor]===input.value});
+ }finally{
+  themeColorBusy=false;controls.forEach(input=>input.disabled=false);
+  if(message)message.textContent=themeColorNotice;
+ }
+}
+document.addEventListener('change',e=>{
+ const choice=e.target.closest?.('[data-ledger-theme-color]');
+ if(choice)void saveThemeColor(choice.dataset.ledgerThemeColor,choice.value);
+});
 document.addEventListener('submit',e=>{
  const form=e.target.closest?.('[data-account-nickname]');
  if(!form)return;

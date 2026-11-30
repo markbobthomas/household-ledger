@@ -3567,7 +3567,7 @@ a:hover{color:var(--ledger-green-ink)}
 }
 .topbar h1::before{
  content:"";width:31px;height:31px;flex:none;border-radius:9px;
- background:var(--ledger-pink) url("/ledger-icon.png?v=brand-neon-v2") center/cover no-repeat;
+ background:var(--ledger-pink) var(--ledger-icon-url) center/cover no-repeat;
  box-shadow:0 3px 10px color-mix(in srgb,var(--ledger-pink) 18%,transparent);
 }
 .topbar .top-actions{justify-content:flex-end}

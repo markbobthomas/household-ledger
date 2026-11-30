@@ -186,7 +186,7 @@ const auth=require('./session-auth.cjs')({
 // Compare values rather than object identity: saves replace the preferences.
 function projectedPreferencesSignature(predictions){
  const {transactionNotes,categoryDisplayOrder,categoryMonthlyBudgets,
-  cardPaymentReviewAcks,accountNicknames,...financial}=predictions||{};
+  cardPaymentReviewAcks,accountNicknames,themeColors,...financial}=predictions||{};
  return JSON.stringify(financial);
 }
 async function saveForecast(predictions,expectedRevision){
@@ -1158,16 +1158,20 @@ async function start(port=Number(env.PORT||8788)){
    if(req.method==='GET'&&Object.hasOwn(publicBrandTypes,requestPath)){
     let bytes;
     try{
-     // PNGs and the Lite manifest are derived from the two brand CSS values
-     // on every deploy. They cannot silently diverge from the shared UI palette.
+     // Only allowlisted design tokens are exposed; no private banking data.
+     const theme=require('../theme-colors.js').normalize(state.ledgerAdjustments?.predictions?.themeColors);
      if(requestPath.endsWith('.png'))
-      bytes=require('../scripts/brand-icons.cjs').renderIcon(requestPath.slice(1));
+      bytes=require('../scripts/brand-icons.cjs').renderIcon(requestPath.slice(1),theme);
      else if(requestPath==='/lite.webmanifest')
-      bytes=require('../scripts/brand-icons.cjs').renderLiteManifest();
-     else bytes=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)));
+      bytes=require('../scripts/brand-icons.cjs').renderLiteManifest(theme);
+     else {
+      const baseline=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)),'utf8');
+      bytes=Buffer.from(baseline+'\n:root{'+Object.entries(theme).map(([key,color])=>
+       '--ledger-'+key+':'+color+';').join('')+'}\n');
+     }
     }catch(error){return respond(error.code==='ENOENT'?404:503,{error:'Brand asset unavailable'})}
     res.writeHead(200,{'Content-Type':publicBrandTypes[requestPath],
-     'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff',
+     'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
      'Referrer-Policy':'no-referrer'});
     return res.end(bytes);
    }
@@ -1242,7 +1246,7 @@ async function start(port=Number(env.PORT||8788)){
   }
   if(req.method==='GET'&&requestPath==='/bank-connect'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; frame-src https://*.plaid.com; connect-src 'self' https://*.plaid.com; img-src 'self' data:; form-action 'self'"});return res.end(await html())}
   const staticPath=requestPath.slice(1);
-  const allowed=/^(?:index[.]html|modern[.]css|planner[.]css|ledger-interface[.]css|(?:planner|demo-data|forecast|forecast-ledger|accounting|categorization|ledger-data|account-forecast|payment-obligations|planner-intelligence|planner-backtest|planner-transactions|planner-history|planner-recurrence|planner-core|planner-summary|planner-coverage|bank-feed|cashflow|recurring|reviews)[.]js|sandbox[/]sandbox-ui[.]js|pilot[/](?:data-source|category-ai-ui)[.]js|manifest[.]webmanifest|ledger-icon[.]png)$/;
+  const allowed=/^(?:index[.]html|modern[.]css|planner[.]css|ledger-interface[.]css|theme-colors[.]js|(?:planner|demo-data|forecast|forecast-ledger|accounting|categorization|ledger-data|account-forecast|payment-obligations|planner-intelligence|planner-backtest|planner-transactions|planner-history|planner-recurrence|planner-core|planner-summary|planner-coverage|bank-feed|cashflow|recurring|reviews)[.]js|sandbox[/]sandbox-ui[.]js|pilot[/](?:data-source|category-ai-ui)[.]js|manifest[.]webmanifest|ledger-icon[.]png)$/;
   if(req.method==='GET'&&(requestPath==='/'||allowed.test(staticPath))){
    const name=staticPath||'index.html';
    let body;
@@ -2303,6 +2307,10 @@ async function start(port=Number(env.PORT||8788)){
         typeof name!=='string'||!name.trim()||name.length>48||
         /[\u0000-\u001f\u007f]/.test(name))))
       return respond(400,{error:'Invalid account name'});
+    // Theme preferences are allowlisted design metadata, never arbitrary CSS.
+    const colors=body.predictions.themeColors;
+    if(colors!==undefined&&!require('../theme-colors.js').valid(colors))
+     return respond(400,{error:'Invalid theme color selection'});
     // All bank facts are untouched. A retry of this snapshot is idempotent.
     await saveForecast(body.predictions,req.headers['x-ledger-revision']);
     return respond(200,{saved:true,scope:'predictions'});

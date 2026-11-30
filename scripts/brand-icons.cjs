@@ -1,7 +1,7 @@
 'use strict';
 /** Palette-driven Home Screen PNGs. No image libraries or network required.
- * Edit ONLY brand-palette.css to update the two brand colors. On the private
- * bank server, icons are rendered from these tokens at request time. Running
+ * Static icons use brand-palette.css; the private server may pass its saved
+ * pink/green selection at request time for both Full and Lite artwork. Running
  * `node scripts/brand-icons.cjs --write` refreshes committed static copies for
  * Pages/offline use; `--check` verifies that copies match the source tokens.
  * Original artwork lives in assets/ and is never rewritten.
@@ -58,11 +58,11 @@ function changeColor(value,type,theme){
  const newHue=(h+next[0]-old[0]+360)%360;
  return rgb([newHue,Math.min(1,s*next[1]/old[1]),Math.min(1,v*next[2]/old[2])]);
 }
-function renderIcon(name){
+function renderIcon(name,selectedPalette=null){
  const size=FORMATS[name];if(!size)throw Error('Unsupported icon name');
  const source=fs.readFileSync(path.join(ROOT,'assets',`house-icon-original-${size}.png`));
  if(!source.subarray(0,8).equals(PNG_SIGNATURE))throw Error('Original icon is not a PNG');
- const theme=palette(),parts=[PNG_SIGNATURE];
+ const theme=selectedPalette?{...palette(),...selectedPalette}:palette(),parts=[PNG_SIGNATURE];
  let start=8,sawPalette=false,checkedImage=false;
  while(start<source.length){
   if(start+12>source.length)throw Error('Truncated PNG');
@@ -93,10 +93,10 @@ function renderIcon(name){
  if(!checkedImage||!sawPalette||start!==source.length)throw Error('Incomplete icon template');
  return Buffer.concat(parts);
 }
-function renderLiteManifest(){
+function renderLiteManifest(selectedPalette=null){
  const data=JSON.parse(fs.readFileSync(path.join(ROOT,'lite.webmanifest'),'utf8'));
  // Manifest JSON cannot use CSS var(), so read the same palette on the server.
- data.theme_color=palette().pink;
+ data.theme_color=selectedPalette?.pink||palette().pink;
  return Buffer.from(JSON.stringify(data,null,2)+'\n');
 }
 function verifyIcons(write=false){
