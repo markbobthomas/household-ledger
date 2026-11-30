@@ -19,7 +19,8 @@ const styles=fs.readFileSync(path.join(root,'ledger-interface.css'),'utf8');
 assert.match(styles,/--budget-over-pink:var\(--ledger-pink\)/);
 assert.match(styles,/history-budget-fill\{background:var\(--ledger-green\)!important\}/);
 assert.match(styles,/background:var\(--ledger-pink\)!important/);
-assert.match(styles,/topbar h1::before\{\s*background:var\(--ledger-pink\) url\('/);
+assert.ok(styles.includes('background:var(--ledger-pink) var(--ledger-icon-url)'),
+ 'Full Ledger header must use the dynamic theme icon URL');
 const lite=fs.readFileSync(path.join(root,'pilot/category-share.html'),'utf8');
 assert.match(lite,/--lite-budget-under:var\(--ledger-green\)/);
 assert.match(lite,/--lite-budget-over:var\(--ledger-pink\)/);
