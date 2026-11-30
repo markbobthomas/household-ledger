@@ -2275,7 +2275,7 @@ function historyInsights(rows,view,options={}){
     if(provisional)g.pendingCount++;
     if(part.cents||provisional)g.items.push({date:r.date,
      merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
-     cents:part.cents+provisional,source:provisional?'pending':'spent',id:r.id,
+     cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
      accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))});
     groups.set(category,g);
@@ -2313,7 +2313,7 @@ function historyInsights(rows,view,options={}){
     return Number(left===undefined)-Number(right===undefined)||
      (left??0)-(right??0)||a.name.localeCompare(b.name);
    });
-  // The overall ratio counts posted and provisional purchases, including unbudgeted categories.
+  // The overall ratio counts all bank-recorded purchases, including unbudgeted categories.
   // Only explicitly saved monthly targets form the budget denominator.
   const budgetUsedCents=g=>g.cents+(g.pendingCents||0)+(g.expectedCents||0);
   const budgetField=g=>{
@@ -2392,13 +2392,12 @@ function historyInsights(rows,view,options={}){
      '<span class="history-budget-detail-date">'+escapeHTML(dayLabel(item.date))+'</span>'+
      '<span class="history-budget-detail-name"><strong>'+escapeHTML(item.merchant)+
      '</strong>'+refundBadge(item)+(item.source==='expected'?'<small>Expected</small>':
-      (item.source==='pending'?'<small>Provisional pending · amount and category may change on posting</small>':'')+
       '<button type="button" class="btn history-budget-edit" data-history-plan="'+escapeHTML(item.id)+'" data-history-account="'+escapeHTML(item.accountId)+'" aria-label="Edit transaction category">Edit</button>')+'</span>'+
      '<strong class="history-budget-detail-amount">'+(item.cents<0?'−':'')+
       cash(Math.abs(item.cents)/100)+'</strong></div>').join('')+'</div>';
   };
-  // The balance is the saved monthly targets for all selected months minus
-  // posted, provisional and expected spending (including unbudgeted categories).
+  // The balance is the saved monthly targets for selected months minus
+  // bank-recorded and expected spending (including unbudgeted categories).
   // Preserve the raw signed difference so an overage is never shown as $0 left.
   const budgetRemainingCents=totalBudgetCents-usedCents,
    overallOverBudget=budgetRemainingCents<0;
