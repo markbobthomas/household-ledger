@@ -1152,7 +1152,6 @@ async function start(port=Number(env.PORT||8788)){
     '/ledger-icon-192.png':'image/png',
     '/ledger-icon-512.png':'image/png',
     '/lite.webmanifest':'application/manifest+json',
-    '/manifest.webmanifest':'application/manifest+json',
     '/brand-palette.css':'text/css; charset=utf-8',
     '/ledger-presentation.js':'text/javascript; charset=utf-8'
    };
@@ -1165,8 +1164,6 @@ async function start(port=Number(env.PORT||8788)){
       bytes=require('../scripts/brand-icons.cjs').renderIcon(requestPath.slice(1),theme);
      else if(requestPath==='/lite.webmanifest')
       bytes=require('../scripts/brand-icons.cjs').renderLiteManifest(theme);
-     else if(requestPath==='/manifest.webmanifest')
-      bytes=require('../scripts/brand-icons.cjs').renderFullManifest(theme);
      else if(requestPath==='/ledger-presentation.js')
       bytes=await fs.readFile(path.resolve(__dirname,'..','ledger-presentation.js'));
      else {
@@ -1255,7 +1252,10 @@ async function start(port=Number(env.PORT||8788)){
   if(req.method==='GET'&&(requestPath==='/'||allowed.test(staticPath))){
    const name=staticPath||'index.html';
    let body;
-   try{body=await fs.readFile(path.resolve(__dirname,'..',name))}
+   try{body=name==='manifest.webmanifest'?
+    require('../scripts/brand-icons.cjs').renderFullManifest(
+     require('../theme-colors.js').normalize(state.ledgerAdjustments?.predictions?.themeColors)):
+    await fs.readFile(path.resolve(__dirname,'..',name))}
    catch(error){
     // Never crash the bank server on a browser request for a missing asset.
     if(error.code==='ENOENT')return respond(404,{error:'Static asset not found'});
