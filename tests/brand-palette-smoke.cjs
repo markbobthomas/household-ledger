@@ -22,8 +22,10 @@ assert.match(styles,/background:var\(--ledger-pink\)!important/);
 assert.ok(styles.includes('background:var(--ledger-pink) var(--ledger-icon-url)'),
  'Full Ledger header must use the dynamic theme icon URL');
 const lite=fs.readFileSync(path.join(root,'pilot/category-share.html'),'utf8');
-assert.match(lite,/--lite-budget-under:var\(--ledger-green\)/);
-assert.match(lite,/--lite-budget-over:var\(--ledger-pink\)/);
+assert.match(lite,/--lite-budget-under:var\(--ledger-budget-under\)/);
+assert.match(css,/--ledger-budget-under:var\(--ledger-green\)/);
+assert.match(lite,/--lite-budget-over:var\(--ledger-budget-over\)/);
+assert.match(css,/--ledger-budget-over:var\(--ledger-pink\)/);
 assert.equal(JSON.parse(fs.readFileSync(path.join(root,'lite.webmanifest'),'utf8')).theme_color,brand.palette().pink);
 for(const [name,size] of [['ledger-icon.png',180],['ledger-icon-192.png',192],['ledger-icon-512.png',512]]){
  const bytes=brand.renderIcon(name);
