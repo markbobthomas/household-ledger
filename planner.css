@@ -7248,6 +7248,7 @@ a:hover{color:var(--ledger-green-ink)}
  color:#52675b;font-weight:450;min-width:0;flex:1 1 0;
  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
+.history-page [data-history-category-insights] .history-budget-detail-note:empty{display:none}
 .history-page [data-history-category-insights] .history-budget-detail-date{
  display:block!important;font-size:12px!important;line-height:1.4;
  margin:4px 0 0!important;color:#5d7064;white-space:normal;
