@@ -205,7 +205,8 @@ function displayedNote(value){return String(value||'').replace(/^Possible Amazon
   const status=tx?.refundStatus;
   const label=status==='refunded'?'Refunded':
    status==='partially-refunded'?'Partially refunded':
-   status==='refund-credit'?(tx.source==='pending'?'Refund pending':'Refund credit'):'';
+   status==='refund-credit'?(tx.source==='pending'?'Refund pending':'Refund credit'):
+   status==='amazon-credited'?'Amazon says refunded':'';
   if(!label)return;
   const cents=Number(tx.refundedAmountCents)||0;
   const badge=document.createElement('span');
