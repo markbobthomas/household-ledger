@@ -3596,7 +3596,9 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
    '<span data-review-count-earlier>Older forecasts '+decisionsNeeded+'</span> · '+
    '<span data-review-count-suggestions>Suggestions '+pending.length+'</span> · '+
    '<span data-review-count-payments>Payments '+overdue.length+'</span>'+
-   '<span data-review-count-ignored> · Ignored/excluded '+excludedCount+' (not counted)</span>'+
+   '<span data-review-count-ignored> · Ignored/excluded '+excludedCount+' (not counted)</span> · '+
+   '<span data-review-count-dismissed-categories>Dismissed categories '+dismissedCategories.length+
+    ' (not counted)</span>'+
    (reviewSkipped.size?' · Skipped for now '+reviewSkipped.size+' (still counted)':'')+
   '</p>'+
   '<p class="review-action-guide">Dismissed category reviews and ignored recurring suggestions never count. Skip for now is temporary.</p>'+
