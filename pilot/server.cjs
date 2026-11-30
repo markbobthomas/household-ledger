@@ -185,7 +185,7 @@ const auth=require('./session-auth.cjs')({
 // Compare values rather than object identity: saves replace the preferences.
 function projectedPreferencesSignature(predictions){
  const {transactionNotes,categoryDisplayOrder,categoryMonthlyBudgets,
-  cardPaymentReviewAcks,accountNicknames,themeColors,...financial}=predictions||{};
+  cardPaymentReviewAcks,accountNicknames,themeColors,categoryReviewDismissals,...financial}=predictions||{};
  return JSON.stringify(financial);
 }
 async function saveForecast(predictions,expectedRevision){
