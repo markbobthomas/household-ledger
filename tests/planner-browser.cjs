@@ -1139,21 +1139,28 @@ module.exports=(async()=>{
    await assertBudgetSorted();
    const budgetGrid=await page.locator('.history-category-item').first().evaluate(row=>{
     const bounds=el=>el.getBoundingClientRect(),
+     card=bounds(row),
+     head=bounds(row.querySelector('.history-budget-card-head')),
      track=bounds(row.querySelector('.history-budget-track')),
      amount=bounds(row.querySelector('.history-category-actual')),
-     label=bounds(row.querySelector('.history-category-label-cell'));
-    return {trackWidth:track.width,trackLeft:track.left,trackRight:track.right,
-     amountLeft:amount.left,amountRight:amount.right,labelRight:label.right,
-     trackTop:track.top,labelBottom:label.bottom};
+     label=bounds(row.querySelector('.history-category-label-cell')),
+     info=bounds(row.querySelector('.history-budget-card-meta'));
+    return {cardWidth:card.width,headLeft:head.left,headRight:head.right,
+     headBottom:head.bottom,trackWidth:track.width,trackLeft:track.left,
+     trackRight:track.right,trackTop:track.top,amountLeft:amount.left,
+     amountRight:amount.right,labelLeft:label.left,labelRight:label.right,
+     infoTop:info.top,infoBottom:info.bottom};
    });
-   assert.ok(budgetGrid.trackWidth>(mobile?100:200),
-    'The combined progress-and-actual column leaves room for a wide bar');
-   assert.ok(budgetGrid.amountLeft>=budgetGrid.trackLeft-1&&
-    budgetGrid.amountRight<=budgetGrid.trackRight+1,
-    'Actual dollars sit inside the progress-track bounds instead of crowding the target');
-   assert.ok(mobile?budgetGrid.trackTop>=budgetGrid.labelBottom:
-    budgetGrid.labelRight<=budgetGrid.trackLeft+2,
-    'The phone layout places the bar below the category; desktop keeps it beside it');
+   assert.ok(budgetGrid.trackWidth>=budgetGrid.cardWidth-40&&
+    budgetGrid.trackWidth>(mobile?220:400),
+    'Lite-parity Budget progress spans the category card, not a cramped table column');
+   assert.ok(budgetGrid.amountLeft>=budgetGrid.labelLeft-1&&
+    budgetGrid.amountRight<=budgetGrid.headRight+2&&
+    budgetGrid.amountLeft>=budgetGrid.labelRight-8,
+    'Budget dollars sit in the category header opposite the name without overlapping it');
+   assert.ok(budgetGrid.infoTop>=budgetGrid.headBottom-2&&
+    budgetGrid.trackTop>=budgetGrid.infoBottom-2,
+    'Desktop and phone both place budget details above the full-width bar');
    const checkOverall=async months=>{
     const rows=await page.locator('.history-category-item').evaluateAll(items=>
      items.map(item=>({
