@@ -18,7 +18,8 @@ function build(state,prepared){
   adjustments:state.ledgerAdjustments||{}},asOf);
  const all=model.records(ledger).filter(r=>r.date&&r.date<=asOf);
  const settlements=Accounting.budgetCardSettlementIds(all);
- const monthRows=all.filter(r=>r.date.slice(0,7)===month);
+ const monthRows=Accounting.budgetAttributedRows(all,
+  all.filter(r=>r.date.slice(0,7)===month));
  const prefs=ledger.predictions||{},targets=prefs.categoryMonthlyBudgets||{};
  const notes=prefs.transactionNotes||{};
  const accountIds=new Set((state.accounts||[]).map(a=>String(a.id))),
@@ -75,7 +76,16 @@ function build(state,prepared){
   const merchant=String(row.merchant||row.name||'Purchase').slice(0,140);
    const refundInfo={refundStatus:row.refundStatus||null,
     refundedAmountCents:row.refundedAmountCents||0};
-  if(valid){
+  if(posted<0&&Array.isArray(row.budgetRefundParts)){
+   for(const part of row.budgetRefundParts){
+    const category=group(part.category);
+    category.spentCents+=part.cents;
+    category.items.push({date:row.refundBankDate||row.date,merchant,
+     cents:part.cents,source:row.pending?'pending':'posted',...refundInfo,
+     ...editableIdentity(row,row.pending?'pending':'posted'),lineIndex:null,
+     category:category.name});
+   }
+  }else if(valid){
    for(let lineIndex=0;lineIndex<parts.length;lineIndex++){
     const line=parts[lineIndex],category=group(line.category);
     category.spentCents+=line.cents;
@@ -87,7 +97,7 @@ function build(state,prepared){
    const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
    category.spentCents+=posted;
    const source=row.pending?'pending':'posted';
-   category.items.push({date:row.date,merchant,cents:posted,source,...refundInfo,
+   category.items.push({date:row.refundBankDate||row.date,merchant,cents:posted,source,...refundInfo,
     ...editableIdentity(row,source),lineIndex:null,category:category.name});
   }
   if(pending){

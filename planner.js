@@ -2186,8 +2186,8 @@ function historyInsights(rows,view,options={}){
   r=>categorySpendingCents(r,options.cardSettlementIds,options.confirmedBills?.get(String(r.id)))+
    pendingBudgetCents(r,options.cardSettlementIds,options.confirmedBills?.get(String(r.id))):
    r=>purchaseReportCents(r,options.cardSettlementIds),
-  // Budget is NET spending: refunds are signed credits in the month of
-  // posting, including months where the purchase was in an earlier period.
+  // Budget uses read-only purchase-month refund attribution. Other insights
+  // continue to use the bank's original posting dates and cash signs.
   purchases=rows.filter(r=>view==='categories'?spendCents(r)!==0:spendCents(r)>0),
   cents=purchases.reduce((sum,r)=>sum+spendCents(r),0),
   total=cents/100,n=purchases.length;
@@ -2262,7 +2262,12 @@ function historyInsights(rows,view,options={}){
       typeof line.category==='string')&&
      lines.reduce((sum,line)=>sum+line.cents,0)===posted,
     portions=new Map();
-   if(valid)for(const line of lines){
+   if(Array.isArray(r.budgetRefundParts))for(const line of r.budgetRefundParts){
+    const part=portions.get(line.category)||{cents:0,titles:[]};
+    part.cents+=line.cents;part.titles.push(line.title);
+    portions.set(line.category,part);
+   }
+   else if(valid)for(const line of lines){
     const part=portions.get(line.category)||{cents:0,titles:[]};
     part.cents+=line.cents;part.titles.push(line.title);
     portions.set(line.category,part);
@@ -2274,7 +2279,7 @@ function historyInsights(rows,view,options={}){
     g.cents+=part.cents;g.pendingCents+=provisional;
     if(part.cents)g.count++;
     if(provisional)g.pendingCount++;
-    if(part.cents||provisional)g.items.push({date:r.date,
+    if(part.cents||provisional)g.items.push({date:r.refundBankDate||r.date,
      merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
      cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
@@ -2565,11 +2570,12 @@ function financialRecapPage(bundle,s){
   confirmedBills=new Map(postedScheduledBills(posted,s,settlements,{
     includePending:true,matches:bundle?.budgetBillMatches})
    .map(b=>[String(b.row.id),b])),
-  spendingCents=current.reduce((total,r)=>total+
+  budgetCurrent=window.HouseholdAccounting.budgetAttributedRows(posted,current),
+  spendingCents=budgetCurrent.reduce((total,r)=>total+
    categorySpendingCents(r,settlements,confirmedBills.get(String(r.id))),0),
   incomeCents=current.reduce((total,r)=>total+reportMeasures(r,settlements).postedIncomeCents,0),
   budgets=state().predictions?.categoryMonthlyBudgets||{},
-  totals=budgetAggregation(current,
+  totals=budgetAggregation(budgetCurrent,
    forecastBudgetExpenses(bundle,s,posted,settlements,selectedMonths,historyAccount),
    budgets,selectedMonths.size,settlements,confirmedBills),
   {budgetSet,totalBudgetCents:periodBudgetCents,expectedCents:budgetExpectedCents}=totals,
@@ -2617,7 +2623,7 @@ function financialRecapPage(bundle,s){
  }
  const billCategories=[...groupBills].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),
   spendCategories=new Map();
- for(const row of current){
+ for(const row of budgetCurrent){
   const bill=confirmedBills.get(String(row.id)),
    cents=categorySpendingCents(row,settlements,bill);
   if(!cents)continue;
@@ -2901,7 +2907,10 @@ function historyPage(bundle,s){
  const monthsInRange=historySelectedMonths.size,
   expectedExpenses=displayView==='categories'?
    forecastBudgetExpenses(bundle,s,records,budgetCardSettlements,historySelectedMonths,historyAccount):[],
-  insight=displayView!=='list'?historyInsights(filtered,displayView,{
+  insight=displayView!=='list'?historyInsights(
+   displayView==='categories'?
+    window.HouseholdAccounting.budgetAttributedRows(records,filtered):filtered,
+   displayView,{
    predictedExpenses:expectedExpenses,
    confirmedBills:budgetConfirmedBills,
    budgets:state().predictions?.categoryMonthlyBudgets||{},
