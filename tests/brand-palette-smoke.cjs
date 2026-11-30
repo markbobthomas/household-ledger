@@ -15,6 +15,15 @@ for(const file of ['index.html','pilot/category-share.html','pilot/login.html',
  assert.match(source,/brand-palette[.]css[?]v=theme-choices-v1/,file+' loads canonical brand CSS');
  assert.doesNotMatch(source,/#f02e8c|#f42584|#ff1493/i,file+' must not hardcode another pink');
 }
+const fullIndex=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const plannerStyle=fs.readFileSync(path.join(root,'planner.css'),'utf8');
+const budgetStyle=fs.readFileSync(path.join(root,'ledger-budget.css'),'utf8');
+assert.ok(fullIndex.indexOf('planner.css?v=')<fullIndex.indexOf('ledger-budget.css?v=')&&
+ fullIndex.indexOf('ledger-budget.css?v=')<fullIndex.indexOf('ledger-interface.css?v='),
+ 'Budget CSS is loaded after general planner rules and before final interface overrides');
+assert.match(budgetStyle,/compact Full Budget parity with Lite/);
+assert.doesNotMatch(plannerStyle,/compact Full Budget parity with Lite/,
+ 'Extracted overrides must not remain duplicated in planner.css');
 const styles=fs.readFileSync(path.join(root,'ledger-interface.css'),'utf8');
 assert.match(styles,/--budget-over-pink:var\(--ledger-pink\)/);
 assert.match(styles,/history-budget-fill\{background:var\(--ledger-green\)!important\}/);
