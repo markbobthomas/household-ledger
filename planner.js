@@ -2502,24 +2502,26 @@ function historyInsights(rows,view,options={}){
    '<p class="audit-footnote">Pending and posted bank transactions both count as spent from their first recorded date.</p>'+
    (pendingCount?'<p class="audit-footnote">Pending amounts and categories may change. Things to check lists category reviews after posting.</p>':'')+
    '</details>'+
-   (values.length?'<div class="history-category-table"><div class="history-category-columns">'+
-     '<span>Category</span><span>Spent + expected</span><span>Budget / month</span></div>'+
+   (values.length?'<div class="history-category-table">'+
     '<div class="history-category-legend">'+values.map(g=>
-     '<div class="history-category-item" data-history-category-row="'+escapeHTML(g.name)+'">'+
-     '<div class="history-category-label-cell">'+
+     '<div class="history-category-item'+(budgetOver(g)?' over':'')+
+      '" data-history-category-row="'+escapeHTML(g.name)+'">'+
+     '<div class="history-budget-card-head"><div class="history-category-label-cell">'+
      '<button type="button" class="history-category-drag-handle" data-history-category-handle="'+
       escapeHTML(g.name)+'" aria-label="Reorder '+escapeHTML(g.name)+
       '. Drag, or use up and down arrow keys" title="Drag to reorder" aria-keyshortcuts="ArrowUp ArrowDown">'+
       '<span aria-hidden="true">⠿</span></button>'+
      '<button type="button" class="history-category-drill" data-history-drill-category="'+
-      escapeHTML(g.name)+'" title="Show category expenses" aria-expanded="false"'+
+      escapeHTML(g.name)+'" title="View category transactions" aria-expanded="false"'+
       ((g.items||[]).length?'':' disabled')+'>'+
      '<span class="history-category-name">'+escapeHTML(categoryLabel(g.name))+
-      '<small>'+(g.count+(g.pendingCount||0))+' transaction'+
-       (g.count+(g.pendingCount||0)===1?'':'s')+
-       (g.expectedCount?' · '+g.expectedCount+' expected':'')+'</small></span></button></div>'+ 
-     budgetBar(g)+
-     '<div class="history-category-budget">'+budgetField(g)+'</div>'+budgetDetails(g)+'</div>').join('')+
+      '<small>'+((g.items||[]).length?'View '+g.items.length+' transaction'+
+        (g.items.length===1?'':'s'):'No transactions')+'</small></span></button></div>'+
+     budgetCardAmount(g)+'</div>'+
+     budgetCardMeta(g)+budgetBar(g)+
+     '<div class="history-budget-card-controls"><span>Budget / month</span>'+
+      '<div class="history-category-budget">'+budgetField(g)+'</div></div>'+
+     budgetDetails(g)+'</div>').join('')+
     '</div></div>':'<p class="history-insight-empty">No purchases or saved budgets in this period.</p>')+
    '</section>';
  }
