@@ -69,7 +69,8 @@ assert.equal(entries.find(t=>t.id==='full-credit')?.refundStatus,'refund-credit'
 const amazonState=M.migrate({});
 M.applyPlaidSync(amazonState,{itemId:'amazon-fixture',accounts:[
  {account_id:'credit-a',type:'credit',subtype:'credit card',name:'Fictional Visa A'},
- {account_id:'credit-b',type:'credit',subtype:'credit card',name:'Fictional Visa B'}
+ {account_id:'credit-b',type:'credit',subtype:'credit card',name:'Fictional Visa B'},
+ {account_id:'credit-c',type:'credit',subtype:'credit card',name:'Fictional Visa C'}
 ],added:[
  tx('amazon-unique','AMZN Mktp US*ORDER',47,'2026-11-02',{accountId:'credit-a'}),
  tx('amazon-unique-credit','Amazon.com*RETURN',47,'2026-11-09',{refund:true,accountId:'credit-a'}),
@@ -77,7 +78,7 @@ M.applyPlaidSync(amazonState,{itemId:'amazon-fixture',accounts:[
  tx('amazon-duplicate-b','Amazon Marketplace*Two',29,'2026-11-03',{accountId:'credit-a'}),
  tx('amazon-ambiguous-credit','Amazon.com*UNKNOWN',29,'2026-11-10',{refund:true,accountId:'credit-a'}),
  tx('amazon-another-card','AMZN Mktp US*OTHER',47,'2026-11-02',{accountId:'credit-b'}),
- tx('amazon-other-card-credit','Amazon.com*OTHER',18,'2026-11-10',{refund:true,accountId:'credit-b'})
+ tx('amazon-other-card-credit','Amazon.com*OTHER',18,'2026-11-10',{refund:true,accountId:'credit-c'})
 ],modified:[],removed:[],nextCursor:'amazon-fixture'});
 const amazonOriginal=JSON.stringify(amazonState.transactions);
 const amazonRows=new Map(M.records(amazonState).map(t=>[t.source.providerTransactionId,t]));
