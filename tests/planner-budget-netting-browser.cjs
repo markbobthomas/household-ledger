@@ -483,6 +483,81 @@ module.exports=(async()=>{
    assert.equal(await page.locator('[data-history-category-row="Entertainment"] [data-budget-cents="-2500"]').isVisible(),true,
     name+': drilling into net-negative category reveals the posted refund');
    assert.deepEqual(errors,[],name+': no browser exceptions in Budget');
+
+   // Independent fictional bank receipt, injected after the existing Budget
+   // assertions so the statement regression cannot perturb their fixtures.
+   await page.route('**/demo-data.js',async route=>{
+    const response=await route.fetch(),js=await response.text();
+    function pendingStatementFixture(){
+     const original=window.createHouseholdLedgerDemo;
+     window.createHouseholdLedgerDemo=function(){
+      const data=original();
+      data.accounts=[
+       {id:'demo-checking',name:'Fictional Checking',type:'checking',current:3000,available:3000},
+       {id:'demo-visa',name:'Fictional Visa',type:'credit',current:1000}
+      ];
+      data.transactions=[{
+       id:'bank-pending-statement',date:'2026-10-19',merchant:'Fictional Visa Credit Card Payment',
+       accountId:'demo-checking',account:'Fictional Checking',amount:420,
+       type:'transfer',accountingKind:'card_payment',cashDirection:'out',
+       pending:true,demo:true
+      }];
+      data.predictions={
+       recurringForecastMode:'approved-only',futureRecurringRules:[],futureTransactionAdds:[],
+       paymentRules:{'demo-visa':{
+        billingStartDate:'2026-09-19',billingEndDate:'2026-10-18',
+        closingDay:18,nextPaymentDate:'2026-10-20',nextDueDate:'2026-10-20',
+        fromAccountId:'demo-checking',method:'fixed',fixedAmount:420,autopayEnabled:true
+       }}
+      };
+      return data;
+     };
+    }
+    await route.fulfill({response,body:js+'\n('+pendingStatementFixture.toString()+')();'});
+   });
+   await page.evaluate(()=>{
+    localStorage.clear();
+    // Demo bank records come from the page fixture, whereas card payment
+    // preferences are read from the saved sample settings on reload.
+    localStorage.setItem('household-planner-sample-settings-v1',JSON.stringify({
+     recurringForecastMode:'approved-only',futureRecurringRules:[],futureTransactionAdds:[],
+     paymentRules:{'demo-visa':{
+      billingStartDate:'2026-09-19',billingEndDate:'2026-10-18',
+      closingDay:18,nextPaymentDate:'2026-10-20',nextDueDate:'2026-10-20',
+      fromAccountId:'demo-checking',method:'fixed',fixedAmount:420,autopayEnabled:true
+     }}
+    }));
+   });
+   await page.reload({waitUntil:'load'});
+   await page.locator('.planner-nav-primary [data-view="schedules"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('[data-bills-tab="statements"]').click();
+   const diagnostic=await page.evaluate(()=>{
+    const card=document.querySelector('[data-bills-statement-account]'),
+     period=document.querySelector('[data-bills-statement-period]'),
+     settings=JSON.parse(localStorage.getItem('household-planner-sample-settings-v1')||'{}');
+    return {cards:[...(card?.options||[])].map(o=>({value:o.value,label:o.textContent})),
+     selected:card?.value,periods:[...(period?.options||[])].map(o=>({value:o.value,label:o.textContent})),
+     disabled:period?.disabled,savedRules:Object.keys(settings.paymentRules||{}),
+     billsText:document.querySelector('.bills-card-statements')?.textContent?.slice(0,500)};
+   });
+   assert.equal(await page.locator('[data-bills-statement-period]').isEnabled(),true,
+    name+': selected fictional statement must be configured: '+JSON.stringify(diagnostic));
+   await page.locator('[data-bills-statement-period]').selectOption('2026-10-18');
+   const pendingStatementText=await page.locator('.bills-statement-detail').innerText();
+   assert.match(pendingStatementText,/Payment status\s*Received · pending/,
+    name+': a bank-observed pending card payment is received, not unconfirmed');
+   assert.match(pendingStatementText,/Bank-recorded payment\s*\$420\.00/,
+    name+': Statements shows the exact bank amount rather than the old estimate');
+   assert.match(pendingStatementText,/Bank payment date\s*Oct 19/,
+    name+': Statements shows the bank-observed day, not the planned due date');
+   assert.doesNotMatch(pendingStatementText,/Not yet recorded|Payment status\s*Posted/,
+    name+': pending receipt cannot masquerade as posted or unpaid');
+   await page.locator('[data-bills-statement-period]').selectOption('2026-11-18');
+   assert.match(await page.locator('.bills-statement-detail').innerText(),
+    /Payment status\s*Not yet recorded/,
+    name+': the following statement remains unpaid; one bank payment cannot settle two cycles');
+   assert.deepEqual(errors,[],name+': Statements pending receipt renders without browser errors');
    await context.close();
   }
   console.log('PASS Budget net refunds + card settlements in desktop Chromium and iPhone WebKit');

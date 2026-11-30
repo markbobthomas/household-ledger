@@ -438,9 +438,22 @@ const pendingAccounts=[{...dueAccounts[0],available:1300},dueAccounts[1]];
 const pending=calculate('2026-11-03',pendingBank,duePrefs,pendingAccounts);
 assert.equal(firstCard(pending).length,0,'Available-balance reserved pending card debit is not deducted twice');
 assert.equal(pending.pendingPaymentMatches.length,1,'Pending debit is provisional, never reported as posted');
-assert.equal(pending.payments.statements[0].alreadyPaid,false);
+const heldStatement=pending.payments.statements[0];
+assert.equal(heldStatement.alreadyPaid,true,
+ 'A matched pending bank card payment fulfills the statement without waiting for posting');
+assert.equal(heldStatement.paymentStatus,'pending');
+assert.equal(heldStatement.actualPaymentDate,'2026-11-02');
+assert.equal(heldStatement.actualPaymentAmount,700);
+assert.equal(heldStatement.actualPayments.length,0,
+ 'Pending payment does not invent a posted issuer settlement');
 const unreserved=calculate('2026-11-03',pendingBank);
 assert.equal(firstCard(unreserved).length,0,'A pending card debit replaces the old expected due-date item');
+assert.equal(unreserved.payments.statements[0].alreadyPaid,true);
+assert.equal(unreserved.payments.statements[0].paymentStatus,'pending');
+assert.equal(unreserved.payments.statements[0].actualPaymentAmount,700);
+assert.equal(unreserved.payments.statements[0].actualPaymentDate,'2026-11-02');
+assert.equal(unreserved.payments.statements[0].pendingReserved,false,
+ 'Pending bank receipt must not masquerade as a confirmed available-balance hold');
 assert.ok(unreserved.ledger.some(e=>e.bankObservedPending&&e.amount===700),
  'The observed debit still reserves cash exactly once when the bank available balance lacks the hold');
 assert.equal(firstCard(calculate('2026-11-03',[])).length,1,
@@ -504,8 +517,14 @@ assert.equal(reservedPayment.pendingPaymentMatches.filter(x=>
  'One pending bank debit can reserve at most one forecast');
 assert.equal(reservedPayment.pendingPaymentMatches.find(x=>
  x.bankId===universalPending.id).reservedInAvailable,true);
-assert.equal(reservedPayment.payments.statements.find(s=>s.cardId==='card-a').alreadyPaid,false,
- 'Pending withdrawal must never be labeled posted');
+assert.equal(reservedPayment.payments.statements.find(s=>s.cardId==='card-a').alreadyPaid,true,
+ 'Matched pending withdrawal must count as received for its exact statement');
+assert.equal(reservedPayment.payments.statements.find(s=>s.cardId==='card-a').paymentStatus,'pending',
+ 'Bank-observed pending status stays distinct from posted settlement');
+assert.equal(reservedPayment.payments.statements.find(s=>s.cardId==='card-a').actualPaymentDate,'2026-11-04');
+assert.equal(reservedPayment.payments.statements.find(s=>s.cardId==='card-a').actualPaymentAmount,2990);
+assert.equal(reservedPayment.payments.statements.find(s=>s.cardId==='card-b').alreadyPaid,false,
+ 'A different card payment must remain expected');
 assert.equal(reservedPayment.payments.statements.find(s=>s.cardId==='card-a').pendingReserved,true);
 assert.ok(!reservedPayment.payments.warnings.some(w=>w.includes('A pending bank withdrawal matches')),
  'Automatically matched pending payment must not appear as a manual Forecast requires review warning');
@@ -518,6 +537,9 @@ assert.deepEqual(byCard(notHeld,'card-a').map(x=>x.amount),[2990],
  'Without bank available hold, use the observed pending amount ONCE, not the forecast amount');
 assert.equal(notHeld.pendingPaymentMatches.length,0,
  'Unreserved bank pending is a future cash reserve, not a bank available hold');
+assert.equal(notHeld.payments.statements.find(s=>s.cardId==='card-a').alreadyPaid,true);
+assert.equal(notHeld.payments.statements.find(s=>s.cardId==='card-a').paymentStatus,'pending');
+assert.equal(notHeld.payments.statements.find(s=>s.cardId==='card-a').actualPaymentAmount,2990);
 assert.equal(notHeld.paymentReconciliations.find(x=>
  x.bankId===universalPending.id).reservedInAvailable,false);
 assert.equal(byCard(notHeld,'card-b').length,1);
@@ -529,9 +551,13 @@ assert.equal(byCard(settled,'card-a').length,0,
 assert.equal(byCard(settled,'card-b').length,1);
 assert.equal(settled.payments.statements.find(s=>s.cardId==='card-a').alreadyPaid,true,
  'Posted debit is accurately distinguished from pending');
+assert.equal(settled.payments.statements.find(s=>s.cardId==='card-a').paymentStatus,'posted');
 assert.deepEqual(settled.projection.diagnostics.balanceMismatches,[]);
-assert.equal(byCard(universal([]),'card-a').length,1,
+const vanished=universal([]);
+assert.equal(byCard(vanished,'card-a').length,1,
  'If the pending bank payment vanishes before posting, the forecast must return');
+assert.equal(vanished.payments.statements.find(s=>s.cardId==='card-a').alreadyPaid,false);
+assert.equal(vanished.payments.statements.find(s=>s.cardId==='card-a').paymentStatus,'expected');
 assert.equal(byCard(universal([{
  ...universalPending,accountId:'cash-other'
 }]),'card-a').length,1,'Payment from unrelated account does not settle checking');

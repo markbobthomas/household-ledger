@@ -927,11 +927,15 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     String(s.cardId)===String(pair.item.cardId)&&
     String(s.fromAccountId)===String(pair.item.account));
    if(statement){
+    // This is one bank-observed payment whether pending or posted. A pending
+    // item is received for this statement, but is never labeled posted.
+    statement.alreadyPaid=true;
+    statement.paymentStatus=pending?'pending':'posted';
+    statement.actualPaymentDate=pair.bank.date;
+    statement.actualPaymentAmount=actualAmount;
     if(pending){statement.pendingReserved=Boolean(held);
      statement.pendingPaymentAmount=actualAmount;}
     else{
-     statement.alreadyPaid=true;statement.actualPaymentDate=pair.bank.date;
-     statement.actualPaymentAmount=actualAmount;
      statement.actualPayments=[...(statement.actualPayments||[]),
       {id:bankId,date:pair.bank.date,amount:actualAmount,checkingOnly:true}];
      statement.lastPostedPayment={id:bankId,date:pair.bank.date,amount:actualAmount};

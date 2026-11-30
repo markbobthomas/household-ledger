@@ -649,6 +649,11 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
     bankId:String(candidates[0].id),status:'pending',reservedInAvailable:true
    });
    const recentPostedPayment=postedPayments[0]||null;
+   // A uniquely matched pending bank debit fulfills this installment for
+   // Statements just as posted cash does; retain its distinct settlement
+   // state for display and audit, without inventing a posted card credit.
+   const recordedPayment=paid?postedForCycle[0]:pendingReserved?candidates[0]:null;
+   const paymentStatus=paid?'posted':pendingReserved?'pending':'expected';
    const statement={id:'autopay|'+id+'|'+due,
     cardId:id,cardName:card.name,fromAccountId:from?.id||null,
     fromName:from?.name||'No autopay source',periodStart:cycleStart,periodEnd:cycleClose,
@@ -660,8 +665,11 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
     historicalAverage:null,fullBalanceEstimate:fullAmount,
     ...(estimatedOverpayment?{requestedPaymentAmount:requestedAmount,
      modeledPaymentLimit:fullAmount,estimatedPaymentLimited:limitEstimated}:{}),
-    autopayEnabled:autopay,alreadyPaid:paid,...(pendingReserved?{pendingReserved:true}:{}),actualPayments:postedForCycle,
-    actualPaymentAmount:postedPaymentTotal,actualPaymentDate:postedForCycle[0]?.date||null,
+    autopayEnabled:autopay,alreadyPaid:paid||pendingReserved,paymentStatus,
+    ...(pendingReserved?{pendingReserved:true,pendingPaymentAmount:round(candidates[0].amount)}:{}),
+    actualPayments:postedForCycle,
+    actualPaymentAmount:recordedPayment?(paid?postedPaymentTotal:round(recordedPayment.amount)):0,
+    actualPaymentDate:recordedPayment?.date||null,
     lastPostedPayment:recentPostedPayment,observedCount:cycleRows.length,scheduledCount:predictedRows.length,
     incompleteFuture:cycleClose>asOf};
    statements.push(statement);
