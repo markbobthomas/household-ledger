@@ -2287,7 +2287,8 @@ function historyInsights(rows,view,options={}){
     if(part.cents)g.count++;
     if(provisional)g.pendingCount++;
     if(part.cents||provisional)g.items.push({date:r.refundBankDate||r.date,
-     merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
+     merchant:presentation.budgetMerchantLabel(historyMerchantName(r),
+      part.titles.join('; ').slice(0,135)),
      cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
      accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),
