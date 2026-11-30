@@ -1480,13 +1480,8 @@ const cardActivityCents=row=>window.HouseholdAccounting.cardActivityCents(row);
 function budgetAggregation(rows,predictions,budgets,months,settlements,confirmedBills){
  const postedCents=rows.reduce((n,r)=>n+categorySpendingCents(r,settlements,confirmedBills?.get(String(r.id))),0),
   pendingCents=rows.reduce((n,r)=>n+pendingBudgetCents(r,settlements,confirmedBills?.get(String(r.id))),0),
-  expectedCents=predictions.reduce((n,r)=>n+r.cents,0),
-  targets=presentation.budgetTargetsTotal(budgets,months),
-  totalBudgetCents=targets.totalBudgetCents,
-  usedCents=postedCents+pendingCents+expectedCents;
- return {postedCents,pendingCents,expectedCents,usedCents,totalBudgetCents,
-  budgetSet:targets.budgetSet,totalBudgetPercent:totalBudgetCents>0?
-   Math.max(0,usedCents/totalBudgetCents*100):null};
+  expectedCents=predictions.reduce((n,r)=>n+r.cents,0);
+ return presentation.budgetLedgerTotals({postedCents,pendingCents,expectedCents},budgets,months);
 }
 function statementHeading(period,total,count,kind){
  return '<div class="ledger-statement-divider" data-statement-divider="'+escapeHTML(period.end)+
