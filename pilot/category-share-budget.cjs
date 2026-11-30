@@ -21,7 +21,12 @@ function build(state,prepared){
  const monthRows=all.filter(r=>r.date.slice(0,7)===month);
  const prefs=ledger.predictions||{},targets=prefs.categoryMonthlyBudgets||{};
  const notes=prefs.transactionNotes||{};
- const accountIds=new Set((state.accounts||[]).map(a=>String(a.id)));
+ const accountIds=new Set((state.accounts||[]).map(a=>String(a.id))),
+  bankMatches=prepared?.bundle?.budgetBillMatches||[],canonical=new Map();
+ for(const m of bankMatches){
+  if(!canonical.has(String(m.bankId)))canonical.set(String(m.bankId),new Set());
+  canonical.get(String(m.bankId)).add(String(m.ruleId));
+ }
  const postedBills=all.flatMap(row=>{
   const amount=Number(row.amount);
   if(!accountIds.has(String(row.accountId))||row.pairedTransactionId||
@@ -30,8 +35,16 @@ function build(state,prepared){
      row.accountingKind==='internal_transfer'&&row.type!=='transfer'||
      !Number.isFinite(amount)||amount<=0)return [];
   const matches=T.historicalScheduleMatches(row,ledger.accounts||[],prefs.futureRecurringRules||[])
-   .filter(r=>r.kind!=='movement'&&(r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out'));
-  return matches.length===1?[{row,rule:matches[0]}]:[];
+   .filter(r=>r.kind!=='movement'&&(r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out')),
+   matched=canonical.get(String(row.id)),
+   verified=matched?.size===1?(prefs.futureRecurringRules||[]).filter(r=>
+    matched.has(String(r.id))&&r.kind!=='movement'&&
+    (r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out')&&
+    String(r.originalAccountId||r.accountId||r.fromAccountId)===String(row.accountId)):[];
+  if(matched?.size>1||verified.length>1||
+    verified.length&&matches.some(r=>String(r.id)!==String(verified[0].id)))return [];
+  const rule=verified[0]||(matches.length===1?matches[0]:null);
+  return rule?[{row,rule}]:[];
  });
  const confirmedBills=new Map(postedBills.map(b=>[String(b.row.id),{...b,category:
   model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
@@ -91,7 +104,7 @@ function build(state,prepared){
    .map(r=>[String(r.id),r]));
   const seen=new Set();
   for(const event of projection.events||[]){
-   if(event.transferGroupId||event.date<=asOf||event.date.slice(0,7)!==month)continue;
+   if(event.transferGroupId||event.date<asOf||event.date.slice(0,7)!==month)continue;
    // Keep event type fallback identical to Ledger's futureRows() view.
    // Many legitimate projected expenses have no explicit event.type.
    const type=event.type==='transfer'?'transfer':
@@ -100,6 +113,10 @@ function build(state,prepared){
    if(!['expense','refund'].includes(type))continue;
    const id=String(event.id||''),key=String(event.predictionKey||JSON.stringify([id,event.accountId,event.date]));
    if(seen.has(key))continue;seen.add(key);
+   // Bank rows matched by the canonical forecast take the place of the
+   // forecast amount in Budget, even while provisionally pending.
+   if(bankMatches.some(m=>String(m.eventId)===id&&
+     monthRows.some(row=>String(row.id)===String(m.bankId))))continue;
    const rule=rules.get(String(event.recurringRuleId));
    if(type==='expense'&&rule&&postedBills.some(p=>
     String(p.rule.id)===String(rule.id)&&T.postedWithinMatchWindow(
