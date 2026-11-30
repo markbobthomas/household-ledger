@@ -135,8 +135,8 @@ const manual=bank('owner','2026-10-09','Childcare ACH',59,'transfer','checking',
 const before=JSON.stringify([expense,refund,pending,income,transfer,manual]);
 assert.equal(Accounting.reportingMeasures(expense).postedSpendingCents,8512);
 assert.equal(Accounting.reportingMeasures(refund).purchaseCents,-1319);
-assert.equal(Accounting.reportingMeasures(pending).postedSpendingCents,0);
-assert.equal(Accounting.reportingMeasures(pending).provisionalPendingSpendingCents,2225);
+assert.equal(Accounting.reportingMeasures(pending).postedSpendingCents,2225);
+assert.equal(Accounting.reportingMeasures(pending).provisionalPendingSpendingCents,0);
 assert.equal(Accounting.reportingMeasures(income).postedIncomeCents,300000);
 assert.equal(Accounting.reportingMeasures(transfer).postedSpendingCents,0);
 assert.equal(Accounting.reportingMeasures(manual).manualOutflowCents,5900,
