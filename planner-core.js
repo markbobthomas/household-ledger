@@ -940,10 +940,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     if(pending&&!held)detail.amount=actualAmount;
    }
   }
-  // A pending hold is not a posted settlement. Keep its overdue Review
-  // reminder until Plaid confirms a posted debit; only a settled bank record
-  // can clear that obligation's outstanding posting alert.
-  if(!pending)for(let i=overduePayments.length-1;i>=0;i--)
+  // A matched bank-observed payment clears the expected overdue alert
+  // immediately, regardless of bank settlement status.
+  for(let i=overduePayments.length-1;i>=0;i--)
    if(String(overduePayments[i].id)===id)overduePayments.splice(i,1);
   // A uniquely matched pending debit already has one correct cash reserve.
   // This is routine bank settlement, not an actionable forecast exception:
