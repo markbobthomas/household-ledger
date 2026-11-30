@@ -86,6 +86,10 @@ const todayRows=[
 const todayInput={...opts,days:1095,bundle:{...opts.bundle,rows:todayRows}};
 const todayRowsBefore=JSON.stringify(todayRows);
 const todayHTML=tool.render(todayInput);
+const nicknamedCalendar=tool.render({...todayInput,prefs:{...opts.prefs,
+ accountNicknames:{checking:'Household main checking'}}});
+assert.match(nicknamedCalendar,/Household main checking/,
+ 'Calendar and its bank activity use the user-selected account nickname');
 assert.match(todayHTML,/data-calendar-today-actual/,
  'Today keeps a separate bank-activity section in the Calendar day detail');
 assert.match(todayHTML,/Fictional Today Posted/);

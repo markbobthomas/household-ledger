@@ -7,7 +7,8 @@ const shared=root.HouseholdPlannerTransactions||
  (typeof require==='function'?require('./planner-transactions.js'):null);
 if(!shared)throw Error('Planner scheduling helpers are required');
 const asId=x=>String(x??'');
-const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;'}[c]));
+const escape=(root.HouseholdLedgerPresentation||(typeof require==='function'?require('./ledger-presentation.js'):null))?.escapeHTML;
+if(!escape)throw Error('Shared Ledger display helpers are required');
 const dollars=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n)||0);
 const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(asId(s));
 const day=shared.shift;
@@ -28,9 +29,10 @@ const mortgageRow=r=>[r.merchant,r.description,r.name,r.source?.name,
  r.personal_finance_category?.primary,r.source?.personalFinanceCategory?.detailed,
  r.source?.personalFinanceCategory?.primary,r.category].some(x=>
   mortgage(x)||/MORTGAGE|HOME_LOAN/.test(asId(x).toUpperCase()));
-const realExpense=r=>r&&!r.pending&&Number(r.amount)>0&&
+// Pending bank charges are observed now, not future predictions.
+const realExpense=r=>r&&Number(r.amount)>0&&
  (r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out'&&!r.pairedTransactionId);
-const realIncome=r=>r&&!r.pending&&Number(r.amount)>0&&
+const realIncome=r=>r&&Number(r.amount)>0&&
  (r.type==='income'||r.type==='transfer'&&r.cashDirection==='in'&&!r.pairedTransactionId);
 const futureExpense=e=>e&&e.kind==='event'&&e.type==='expense';
 const dayWithin=(m,d)=>date(d)&&d>=m.start&&d<=m.end;

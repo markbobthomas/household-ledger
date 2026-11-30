@@ -1,0 +1,52 @@
+'use strict';
+const assert=require('node:assert/strict'),P=require('../ledger-presentation.js');
+assert.equal(P.escapeHTML('Tom\'s "Market" & <Coffee>'),'Tom&#39;s &quot;Market&quot; &amp; &lt;Coffee&gt;');
+assert.equal(P.notePreview('Possible Amazon: Folding\n  chair'),'Folding chair');
+assert.equal(P.accountName({id:'card',name:'Visa',mask:'1234'},
+ {card:'Family purchases'},{mask:true}),'Family purchases');
+assert.equal(P.accountName({id:'card',name:'Visa',mask:'1234'}, {},{mask:true}),'Visa ••1234');
+assert.equal(P.budgetTargetCents({Food:45.321},'Food',3),13596);
+assert.equal(P.budgetTargetCents({Food:''},'Food'),null);
+assert.equal(P.budgetTargetCents({Food:-1},'Food'),null);
+assert.equal(P.budgetUsedCents({cents:2500,pendingCents:800,expectedCents:700}),4000);
+assert.equal(P.budgetUsedCents({spentCents:-300,expectedCents:100}),-200);
+assert.equal(P.budgetOver({name:'Food',spentCents:3000,pendingCents:2000},{Food:49.99}),true);
+assert.equal(P.budgetFillPercent(200,0),100);
+assert.equal(P.budgetFillPercent(0,0),0);
+assert.equal(P.budgetFillPercent(7000,4500),100);
+assert.deepEqual(P.sortBudgetCategories([
+ {name:'Zebra'},{name:'Income'},{name:'Housing'},{name:'Transfer'},{name:'Dining'}
+],['Housing','Dining']).map(r=>r.name),['Housing','Dining','Zebra']);
+assert.deepEqual(P.budgetTargetsTotal({Food:120,Dining:'',Income:1000,Transfer:500,Other:0}),
+ {budgetSet:true,totalBudgetCents:12000});
+assert.deepEqual(P.budgetLedgerTotals({postedCents:3000,pendingCents:900,expectedCents:100},
+ {Food:50}),{postedCents:3000,pendingCents:900,expectedCents:100,
+  usedCents:4000,totalBudgetCents:5000,budgetSet:true,totalBudgetPercent:80});
+assert.equal(P.budgetLedgerTotals({postedCents:-700,pendingCents:200,expectedCents:100},
+ {Food:0}).usedCents,-400,
+ 'A bank-recorded refund reverses spending and pending is still included');
+const split=P.budgetParts({amazonAllocation:{lines:[
+ {category:'Home',cents:720,title:'Lamp'},{category:'Shopping',cents:280,title:'Wire'}]}},
+ 1000,'Other');
+assert.deepEqual(split,[
+ {category:'Home',cents:720,title:'Lamp',lineIndex:0},
+ {category:'Shopping',cents:280,title:'Wire',lineIndex:1}]);
+assert.equal(split.reduce((n,p)=>n+p.cents,0),1000);
+assert.deepEqual(P.budgetParts({amazonAllocation:{lines:[
+ {category:'Home',cents:720,title:'Lamp'}]}},1000,'Shopping'),
+ [{category:'Shopping',cents:1000,title:'',lineIndex:null}],
+ 'An incomplete item allocation cannot lose or duplicate bank spending');
+assert.deepEqual(P.budgetParts({budgetRefundParts:[
+ {category:'Home',cents:-250},{category:'Shopping',cents:-150}]},-400,'Other'),[
+ {category:'Home',cents:-250,title:'',lineIndex:null},
+ {category:'Shopping',cents:-150,title:'',lineIndex:null}]);
+assert.deepEqual(P.budgetParts({pending:true},0,'Shopping'),
+ [{category:'Shopping',cents:0,title:'',lineIndex:null}],
+ 'Pending activity is handled once, outside posted-only splits');
+assert.equal(P.budgetMerchantLabel('Amazon','Bathroom towels'),'Amazon · Bathroom towels');
+assert.equal(P.budgetMerchantLabel('Amazon','Amazon'),'Amazon');
+assert.equal(P.budgetMerchantLabel('Amazon',''),'Amazon');
+assert.deepEqual(P.transactionDisplay({id:'x',merchant:'Amazon',
+ editableNote:'Possible Amazon: Garden hose',accountLabel:'Visa',source:'pending'}),
+ {merchant:'Amazon',note:'Garden hose',source:'Pending',account:'Visa',editable:true});
+console.log('PASS shared Full/Lite presentation');

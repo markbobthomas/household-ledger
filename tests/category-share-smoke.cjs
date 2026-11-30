@@ -55,7 +55,14 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   for(let n=0;n<150;n++){try{if((await req('/healthz')).status===200){ready=true;break}}catch{}
    await new Promise(r=>setTimeout(r,40))}
   assert.ok(ready,'Fictional private server must start');
-  assert.equal((await req('/categorize')).status,200,'Shared landing page needs no household password');
+  const litePage=await req('/categorize');
+  assert.equal(litePage.status,200,'Shared landing page needs no household password');
+  assert.match(litePage.headers['content-security-policy'],/script-src 'self' 'unsafe-inline'/,
+   'Lite must permit the shared, same-origin presentation helper under CSP');
+  const sharedDisplay=await req('/ledger-presentation.js');
+  assert.equal(sharedDisplay.status,200,'Shared display helper is public without banking access');
+  assert.match(sharedDisplay.body,/HouseholdLedgerPresentation=api/,
+   'Only read-only presentation helpers are delivered to Lite recipients');
   assert.equal((await req('/categorize/manage')).status,303,'Only owner may open link manager');
   assert.equal((await req('/api/share/categorize')).status,401,'Uncredentialed queue must be private');
   assert.equal((await req('/api/share/budget')).status,401,'Budget requires scoped link or owner login');
@@ -66,6 +73,10 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(login.status,200);
   const cookie=login.headers['set-cookie'].find(x=>x.startsWith('__Host-ledger_session='));
   const owner={'Cookie':cookie};
+  const liteManager=await req('/categorize/manage','GET',undefined,owner);
+  assert.equal(liteManager.status,200,'Signed-in owner can load the Lite share manager');
+  assert.match(liteManager.headers['content-security-policy'],/script-src 'self' 'unsafe-inline'/,
+   'Owner Lite manager must permit the same shared presentation script');
   assert.equal((await req('/api/share/categorize','GET',undefined,owner)).status,200,
    'Signed-in owner can use Lite without creating a sharing token');
   assert.equal((await req('/api/share/budget','GET',undefined,owner)).status,200,

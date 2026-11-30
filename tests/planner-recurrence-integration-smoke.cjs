@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 // Load only the canonical planner dependencies. Legacy inference modules must
 // not affect this browser-logic integration test or mask a missing import.
 const files=[
- 'demo-data.js','bank-feed.js','accounting.js','categorization.js',
+ 'ledger-presentation.js','demo-data.js','bank-feed.js','accounting.js','categorization.js',
  'ledger-data.js','payment-obligations.js',
  'planner-transactions.js','planner-history.js','planner-core.js','planner.js'
 ];

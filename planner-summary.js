@@ -21,7 +21,10 @@ const balanceRiskClass=(balance,prefs)=>
 const money=n=>Number.isFinite(n)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n):'Unverified';
 const dateLabel=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 const shortDate=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;'}[c]));
+const presentation=root.HouseholdLedgerPresentation||
+ (typeof require==='function'?require('./ledger-presentation.js'):null);
+const esc=presentation?.escapeHTML;
+if(!esc)throw Error('Shared Ledger display helpers are required');
 const validDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))&&
  !Number.isNaN(Date.parse(d+'T12:00:00Z'));
 function addDay(iso,offset){
@@ -208,7 +211,8 @@ function postedEntries(date){
  return rows.map(t=>{
   const account=String(root.HouseholdPlannerHistory?.accountOf?.(t,calendarContext.accounts)||
    t.accountId||calendarContext.chosen),
-   accountName=calendarContext.accounts.find(a=>String(a.id)===account)?.name||account;
+   accountName=presentation.accountName(calendarContext.accounts.find(a=>String(a.id)===account),
+    calendarContext.prefs?.accountNicknames,{unavailable:account});
   const incoming=['income','refund'].includes(t.type)||t.type==='transfer'&&t.cashDirection==='in',
    matches=root.HouseholdPlannerTransactions.historicalScheduleMatches(
     t,calendarContext.accounts,calendarContext.prefs?.futureRecurringRules||[]),
@@ -385,8 +389,8 @@ function monthlyActuals(state){
  const rows=[...state.actual.entries()].filter(([day])=>
   day.startsWith(calendarMonth)).flatMap(([date,items])=>
    items.map(t=>({date,t}))).sort((a,b)=>a.date.localeCompare(b.date));
- const accountName=t=>state.accounts.find(a=>
-  String(a.id)===String(t.accountId))?.name||'Account';
+ const accountName=t=>presentation.accountName(state.accounts.find(a=>
+  String(a.id)===String(t.accountId)),state.prefs?.accountNicknames);
  const body=rows.map(({date,t})=>{
   const incoming=['income','refund'].includes(t.type)||
    t.type==='transfer'&&t.cashDirection==='in',
@@ -1207,7 +1211,8 @@ function whatIfContext(){
  const c=calendarContext;
  if(!c)return null;
  const a=c.accounts.find(x=>String(x.id)===String(c.chosen));
- return {accountId:c.chosen,accountName:a?.name||'Selected account',
+ return {accountId:c.chosen,accountName:presentation.accountName(a,
+  c.prefs?.accountNicknames,{unavailable:'Selected account'}),
   date:calendarDate,asOf:c.asOf,through:c.through,card:c.card};
 }
 function previewWhatIf(data){

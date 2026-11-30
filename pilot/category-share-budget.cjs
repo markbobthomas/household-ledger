@@ -5,17 +5,15 @@
 // only category overrides and household notes for visible posted/pending purchases.
 const model=require('../ledger-data.js');
 const Accounting=require('../accounting.js');
+const Presentation=require('../ledger-presentation.js');
 const T=require('../planner-transactions.js');
-const feed=require('./data-source.js');
+const householdView=require('./household-ledger-view.cjs');
 const {pacificDate}=require('./prepared-forecast.cjs');
 const {keyFor}=require('./amazon-pairing.cjs');
 function build(state,prepared){
  if(!state.items?.length)return null;
  const asOf=prepared?.asOf||pacificDate(),month=asOf.slice(0,7);
- const {state:ledger}=feed.prepare({connected:true,
-  account:state.accounts[0]||null,accounts:state.accounts,
-  transactions:Object.values(state.transactions||{}),
-  adjustments:state.ledgerAdjustments||{}},asOf);
+ const {state:ledger}=householdView.prepare(state,asOf);
  const all=model.records(ledger).filter(r=>r.date&&r.date<=asOf);
  const settlements=Accounting.budgetCardSettlementIds(all);
  const monthRows=Accounting.budgetAttributedRows(all,
@@ -51,10 +49,9 @@ function build(state,prepared){
   model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
  const accountLabel=row=>{
   const account=(ledger.accounts||[]).find(a=>String(a.id)===String(row.accountId));
-  const nickname=prefs.accountNicknames?.[String(row.accountId)];
-  if(typeof nickname==='string'&&nickname.trim())return nickname.trim().slice(0,140);
   const raw=(state.accounts||[]).find(a=>String(a.id)===String(row.accountId));
-  return String(raw?.name||account?.name||row.account||'Account unavailable').concat(raw?.mask?' ••'+raw.mask:'').slice(0,140);
+  return Presentation.accountName(raw||account||{id:row.accountId,name:row.account||'Account unavailable'},
+   prefs.accountNicknames,{mask:true,unavailable:'Account unavailable'});
  };
  const editableIdentity=(row,source)=>{
   const raw=state.transactions?.[String(row.id)];
@@ -76,36 +73,20 @@ function build(state,prepared){
   const posted=measure.postedSpendingCents,pending=measure.provisionalPendingSpendingCents;
   if(!posted&&!pending)continue;
   spentCents+=posted;pendingCents+=pending;
-  const parts=row.amazonAllocation?.lines,
-   valid=posted>0&&!row.pending&&Array.isArray(parts)&&parts.length&&
-    parts.every(l=>Number.isSafeInteger(l.cents)&&l.cents>0&&typeof l.category==='string')&&
-    parts.reduce((n,l)=>n+l.cents,0)===posted;
   const merchant=String(row.merchant||row.name||'Purchase').slice(0,140);
-   const refundInfo={refundStatus:row.refundStatus||null,
-    refundedAmountCents:row.refundedAmountCents||0};
-  if(posted<0&&Array.isArray(row.budgetRefundParts)){
-   for(const part of row.budgetRefundParts){
-    const category=group(part.category);
-    category.spentCents+=part.cents;
-    category.items.push({date:row.refundBankDate||row.date,merchant,
-     cents:part.cents,source:row.pending?'pending':'posted',...refundInfo,
-     ...editableIdentity(row,row.pending?'pending':'posted'),lineIndex:null,
-     category:category.name});
-   }
-  }else if(valid){
-   for(let lineIndex=0;lineIndex<parts.length;lineIndex++){
-    const line=parts[lineIndex],category=group(line.category);
-    category.spentCents+=line.cents;
-    category.items.push({date:row.date,merchant:String(line.title||merchant).slice(0,140),
-     cents:line.cents,source:'posted',...refundInfo,...editableIdentity(row,'posted'),lineIndex,
-     category:category.name});
-   }
-  }else if(posted){
-   const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
-   category.spentCents+=posted;
-   const source=row.pending?'pending':'posted';
-   category.items.push({date:row.refundBankDate||row.date,merchant,cents:posted,source,...refundInfo,
-    ...editableIdentity(row,source),lineIndex:null,category:category.name});
+  const refundInfo={refundStatus:row.refundStatus||null,
+   refundedAmountCents:row.refundedAmountCents||0};
+  const bankCategory=confirmedBills.get(String(row.id))?.category||row.category||'Other';
+  for(const part of Presentation.budgetParts(row,posted,bankCategory)){
+   if(!part.cents)continue; // Pending is added once in the source-aware path below.
+   const category=group(part.category),
+    source=row.pending?'pending':'posted',
+    title=part.lineIndex!==null?
+     Presentation.budgetMerchantLabel(merchant,part.title).slice(0,140):merchant;
+   category.spentCents+=part.cents;
+   category.items.push({date:row.refundBankDate||row.date,merchant:title,
+    cents:part.cents,source,...refundInfo,...editableIdentity(row,source),
+    lineIndex:part.lineIndex,category:category.name});
   }
   if(pending){
    const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
@@ -175,28 +156,15 @@ function build(state,prepared){
  for(const name of model.categories(ledger))if(name!=='Uncategorized')group(name);
  for(const [name,value] of Object.entries(targets))
   if(name&&Number.isFinite(Number(value)))group(name);
- const order=new Map((prefs.categoryDisplayOrder||[]).filter(n=>typeof n==='string')
-  .map((n,i)=>[n,i]));
- const rows=[...grouped.values()].filter(r=>!['Income','Transfer'].includes(r.name))
-  .map(r=>{
-   const raw=Object.hasOwn(targets,r.name)?targets[r.name]:null,
-    set=raw!==null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0,
-    targetCents=set?Math.round(Number(raw)*100):null,
-    usedCents=r.spentCents+r.pendingCents+r.expectedCents;
-   return {...r,targetCents,usedCents,items:r.items.slice().sort((a,b)=>
-    b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant))};
-  }).sort((a,b)=>
-   Number(!order.has(a.name))-Number(!order.has(b.name))||
-   (order.get(a.name)||0)-(order.get(b.name)||0)||
-   a.name.localeCompare(b.name));
- const totalBudgetCents=Object.entries(targets).reduce((sum,[name,v])=>
-  !['Income','Transfer'].includes(name)&&v!==null&&v!==''&&
-   Number.isFinite(Number(v))&&Number(v)>=0?sum+Math.round(Number(v)*100):sum,0);
- const budgetSet=Object.entries(targets).some(([name,v])=>
-  !['Income','Transfer'].includes(name)&&v!==null&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0);
+ const rows=Presentation.sortBudgetCategories([...grouped.values()],prefs.categoryDisplayOrder)
+  .map(r=>({...r,targetCents:Presentation.budgetTargetCents(targets,r.name),
+   usedCents:Presentation.budgetUsedCents(r),items:r.items.slice().sort((a,b)=>
+    b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant))}));
+ const totals=Presentation.budgetLedgerTotals({
+  postedCents:spentCents,pendingCents,expectedCents},targets);
  return {month,asOf,rows,categories,spentCents,pendingCents,expectedCents,
-  usedCents:spentCents+pendingCents+expectedCents,totalBudgetCents,
-  budgetSet,expectedIncluded:!!projection};
+  usedCents:totals.usedCents,totalBudgetCents:totals.totalBudgetCents,
+  budgetSet:totals.budgetSet,expectedIncluded:!!projection};
 }
 
 // Edit only currently visible posted/pending purchases, never unlisted IDs,

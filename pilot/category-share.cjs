@@ -3,28 +3,18 @@
 // It exposes only spending decisions; transfers and income classification stay owner-only.
 const {keyFor}=require('./amazon-pairing.cjs');
 const model=require('../ledger-data.js');
-const feed=require('./data-source.js');
+const householdView=require('./household-ledger-view.cjs');
 const first=['Groceries','Dining','Shopping','Kids & Family','Childcare','Home & Maintenance',
  'Healthcare','Health','Insurance','Subscriptions','Gas','Transportation','Utilities',
  'Utility','Housing','Entertainment','Other'];
 const excluded=new Set(['Uncategorized','Income','Transfer','Savings']);
 function snapshot(state){
- const adjustments=state.ledgerAdjustments||{},accounts=Array.isArray(state.accounts)?state.accounts:[],
-  byAccount=new Map(accounts.map(a=>[String(a.id),a]));
- const rows=Object.values(state.transactions||{}).map(t=>{
-  const account=byAccount.get(String(t?.accountId));
-  return account?feed.record(t,account):null;
- }).filter(Boolean);
- const ledger=model.migrate({transactions:rows,accounts:accounts.map(a=>({
-  id:a.id,name:a.name,type:a.type,subtype:a.subtype,itemId:a.itemId
- })),...Object.fromEntries(['categoryOverrides','predictions','reviews','learning',
-  'customCategories','amazonAllocations','amazonRefunds','categoryAutomation'].filter(k=>adjustments[k]!==undefined)
-  .map(k=>[k,adjustments[k]])),
-  humanConfirmedCategoryIds:Object.keys(adjustments.categoryOverrides||{}).filter(id=>
-   require('./category-ai-automation.cjs').confirmed(adjustments,id))});
+ const adjustments=state.ledgerAdjustments||{};
+ const ledger=householdView.prepare(state).state;
+ const rows=model.records(ledger);
  const candidates=model.categoryReviewQueue(ledger);
  const source=new Map(rows.map(t=>[String(t.id),t]));
-  const refundById=new Map(model.records(ledger).map(t=>[String(t.id),t]));
+  const refundById=new Map(rows.map(t=>[String(t.id),t]));
   const refundInfo=id=>({refundStatus:refundById.get(String(id))?.refundStatus||null,
    refundedAmountCents:refundById.get(String(id))?.refundedAmountCents||0});
  const notes=adjustments.predictions?.transactionNotes||{};

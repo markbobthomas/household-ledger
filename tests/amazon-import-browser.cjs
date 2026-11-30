@@ -196,8 +196,9 @@ module.exports=(async()=>{
     assert.equal(await page.locator('#browser-sync-setup h2').first().innerText(),
      'Install Amazon payment sync');
     for(const name of ['orion','chrome']){
-     assert.equal(await page.locator('#'+name+'-setup').getAttribute('open'),null,
-      'Browser setup must begin collapsed: '+name);
+     assert.equal(await page.locator('#'+name+'-setup').getAttribute('open'),
+      name==='chrome'?'':null,
+      'Verified desktop Chrome opens first; experimental Orion stays collapsed: '+name);
      assert.equal(await page.locator('#'+name+'-install-steps > li').count(),7,
       'All seven browser-specific instructions remain available: '+name);
      const dl=page.locator('#'+name+'-zip-download');
@@ -207,18 +208,17 @@ module.exports=(async()=>{
     }
     await page.locator('#orion-setup > summary').click();
     assert.notEqual(await page.locator('#orion-setup').getAttribute('open'),null);
-    assert.equal(await page.locator('#chrome-setup').getAttribute('open'),null,
-     'Opening Orion must not automatically open Chrome');
+    assert.notEqual(await page.locator('#chrome-setup').getAttribute('open'),null,
+     'Opening Orion must not close the already-open Chrome guide');
     const orionSteps=await page.locator('#orion-install-steps').innerText();
     for(const phrase of ['Settings','Extensions','Chrome extensions',
      'Download Orion extension ZIP','Files','Downloads','Install from File',
      'On My iPhone','Orion','Move','amazon-ledger','manifest.json',
      'verify it appears','Amazon','Your Payments','Connect Ledger','Sync now'])
      assert(orionSteps.includes(phrase),'Missing explicit Orion instruction: '+phrase);
-    await page.locator('#chrome-setup > summary').click();
     assert.notEqual(await page.locator('#chrome-setup').getAttribute('open'),null);
     assert.notEqual(await page.locator('#orion-setup').getAttribute('open'),null,
-     'Either guide can remain expanded independently');
+     'Both independent guides may remain expanded');
     const chromeSteps=await page.locator('#chrome-install-steps').innerText();
     for(const phrase of ['Mac or Windows','Download Chrome extension ZIP',
      'chrome://extensions','edge://extensions','Developer mode','Load unpacked',

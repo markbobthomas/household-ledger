@@ -15,6 +15,15 @@ for(const file of ['index.html','pilot/category-share.html','pilot/login.html',
  assert.match(source,/brand-palette[.]css[?]v=theme-choices-v1/,file+' loads canonical brand CSS');
  assert.doesNotMatch(source,/#f02e8c|#f42584|#ff1493/i,file+' must not hardcode another pink');
 }
+const fullIndex=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const plannerStyle=fs.readFileSync(path.join(root,'planner.css'),'utf8');
+const budgetStyle=fs.readFileSync(path.join(root,'ledger-budget.css'),'utf8');
+assert.ok(fullIndex.indexOf('planner.css?v=')<fullIndex.indexOf('ledger-budget.css?v=')&&
+ fullIndex.indexOf('ledger-budget.css?v=')<fullIndex.indexOf('ledger-interface.css?v='),
+ 'Budget CSS is loaded after general planner rules and before final interface overrides');
+assert.match(budgetStyle,/compact Full Budget parity with Lite/);
+assert.doesNotMatch(plannerStyle,/compact Full Budget parity with Lite/,
+ 'Extracted overrides must not remain duplicated in planner.css');
 const styles=fs.readFileSync(path.join(root,'ledger-interface.css'),'utf8');
 assert.match(styles,/--budget-over-pink:var\(--ledger-pink\)/);
 assert.match(styles,/history-budget-fill\{background:var\(--ledger-green\)!important\}/);
@@ -22,8 +31,10 @@ assert.match(styles,/background:var\(--ledger-pink\)!important/);
 assert.ok(styles.includes('background:var(--ledger-pink) var(--ledger-icon-url)'),
  'Full Ledger header must use the dynamic theme icon URL');
 const lite=fs.readFileSync(path.join(root,'pilot/category-share.html'),'utf8');
-assert.match(lite,/--lite-budget-under:var\(--ledger-green\)/);
-assert.match(lite,/--lite-budget-over:var\(--ledger-pink\)/);
+assert.match(lite,/--lite-budget-under:var\(--ledger-budget-under\)/);
+assert.match(css,/--ledger-budget-under:var\(--ledger-green\)/);
+assert.match(lite,/--lite-budget-over:var\(--ledger-budget-over\)/);
+assert.match(css,/--ledger-budget-over:var\(--ledger-pink\)/);
 assert.equal(JSON.parse(fs.readFileSync(path.join(root,'lite.webmanifest'),'utf8')).theme_color,brand.palette().pink);
 for(const [name,size] of [['ledger-icon.png',180],['ledger-icon-192.png',192],['ledger-icon-512.png',512]]){
  const bytes=brand.renderIcon(name);

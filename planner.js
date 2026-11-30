@@ -6,7 +6,8 @@
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const escapeHTML=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+const presentation=window.HouseholdLedgerPresentation;
+const escapeHTML=presentation.escapeHTML;
 const cash=n=>n===null||n===undefined||!Number.isFinite(Number(n))?'Unavailable':
  new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n));
 const dateToday=()=>window.HouseholdBankFeed.localDate();
@@ -199,10 +200,7 @@ function freshness(a){const status=a.balanceStatus;return status==='fresh'||stat
 function sourceTag(){if(requestedReal()&&!live())return window.HouseholdLiveSource?.error?'REAL · UNAVAILABLE':'CONNECTING';return live()?'REAL BANK':'DEMO DATA'}
 // Nicknames are display-only private preferences keyed by stable account IDs.
 function accountDisplayName(account){
- if(!account)return 'Account';
- const nickname=state().predictions?.accountNicknames?.[String(account.id)];
- return typeof nickname==='string'&&nickname.trim()?nickname.trim():
-  String(account.name||'Account');
+ return presentation.accountName(account,state().predictions?.accountNicknames);
 }
 function activeAccounts(s){
  return (Array.isArray(s?.accounts)?s.accounts:[]).map(a=>{
@@ -1480,17 +1478,14 @@ const pendingBudgetCents=(row,settlements,bill)=>reportMeasures(row,settlements,
 const purchaseReportCents=(row,settlements)=>reportMeasures(row,settlements).purchaseCents;
 const cardActivityCents=row=>window.HouseholdAccounting.cardActivityCents(row);
 function budgetAggregation(rows,predictions,budgets,months,settlements,confirmedBills){
- const postedCents=rows.reduce((n,r)=>n+categorySpendingCents(r,settlements,confirmedBills?.get(String(r.id))),0),
-  pendingCents=rows.reduce((n,r)=>n+pendingBudgetCents(r,settlements,confirmedBills?.get(String(r.id))),0),
-  expectedCents=predictions.reduce((n,r)=>n+r.cents,0),
-  targets=Object.entries(budgets).filter(([name,value])=>
-   !['Income','Transfer'].includes(name)&&value!==null&&value!==''&&
-   Number.isFinite(Number(value))&&Number(value)>=0),
-  totalBudgetCents=targets.reduce((n,[,v])=>n+Math.round(Number(v)*100)*months,0),
-  usedCents=postedCents+pendingCents+expectedCents;
- return {postedCents,pendingCents,expectedCents,usedCents,totalBudgetCents,
-  budgetSet:targets.length>0,totalBudgetPercent:totalBudgetCents>0?
-   Math.max(0,usedCents/totalBudgetCents*100):null};
+ let postedCents=0,pendingCents=0;
+ for(const row of rows){
+  const measure=reportMeasures(row,settlements,confirmedBills?.get(String(row.id)));
+  postedCents+=measure.postedSpendingCents;
+  pendingCents+=measure.provisionalPendingSpendingCents;
+ }
+ const expectedCents=predictions.reduce((n,r)=>n+r.cents,0);
+ return presentation.budgetLedgerTotals({postedCents,pendingCents,expectedCents},budgets,months);
 }
 function statementHeading(period,total,count,kind){
  return '<div class="ledger-statement-divider" data-statement-divider="'+escapeHTML(period.end)+
@@ -2278,23 +2273,13 @@ function historyInsights(rows,view,options={}){
    const bill=confirmedBills.get(String(r.id)),
     posted=categorySpendingCents(r,options.cardSettlementIds,bill),
     provisional=pendingBudgetCents(r,options.cardSettlementIds,bill),
-    lines=r.amazonAllocation?.lines,
-    valid=posted>0&&!r.pending&&Array.isArray(lines)&&lines.length&&
-     lines.every(line=>Number.isSafeInteger(line.cents)&&line.cents>0&&
-      typeof line.category==='string')&&
-     lines.reduce((sum,line)=>sum+line.cents,0)===posted,
     portions=new Map();
-   if(Array.isArray(r.budgetRefundParts))for(const line of r.budgetRefundParts){
+   for(const line of presentation.budgetParts(r,posted,String(bill?.category||r.category||'Other'))){
     const part=portions.get(line.category)||{cents:0,titles:[]};
-    part.cents+=line.cents;part.titles.push(line.title);
+    part.cents+=line.cents;
+    if(line.title)part.titles.push(line.title);
     portions.set(line.category,part);
    }
-   else if(valid)for(const line of lines){
-    const part=portions.get(line.category)||{cents:0,titles:[]};
-    part.cents+=line.cents;part.titles.push(line.title);
-    portions.set(line.category,part);
-   }
-   else portions.set(String(bill?.category||r.category||'Other'),{cents:posted,titles:[]});
    for(const [category,part] of portions){
     const g=groups.get(category)||{name:category,cents:0,count:0,pendingCents:0,pendingCount:0,
      expectedCents:0,expectedCount:0,items:[]};
@@ -2302,14 +2287,14 @@ function historyInsights(rows,view,options={}){
     if(part.cents)g.count++;
     if(provisional)g.pendingCount++;
     if(part.cents||provisional)g.items.push({date:r.refundBankDate||r.date,
-     merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
+     merchant:presentation.budgetMerchantLabel(historyMerchantName(r),
+      part.titles.join('; ').slice(0,135)),
      cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
      accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),
      accountName:accountLabelById(window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))),
-     note:transactionNote(bankNoteKey(
-      window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),r.id))
-      .replace(/^Possible Amazon:\s*/i,'').replace(/\s+/g,' ').trim(),
+     note:presentation.notePreview(transactionNote(bankNoteKey(
+      window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),r.id))),
      originalMerchant:String(r.merchant||'')});
     groups.set(category,g);
    }
@@ -2336,23 +2321,14 @@ function historyInsights(rows,view,options={}){
   }
   // Category display order is independent of amounts and monthly budgets.
   // Categories not manually placed (including new ones) append alphabetically.
-  const savedOrder=Array.isArray(options.categoryOrder)?options.categoryOrder:[],
-   orderIndex=new Map(savedOrder.filter(name=>typeof name==='string')
-    .map((name,index)=>[name,index]));
-  // Income and household transfers are classifications, not spending budgets.
-  const values=[...groups.values()].filter(g=>!['Income','Transfer'].includes(g.name))
-   .sort((a,b)=>{
-    const left=orderIndex.get(a.name),right=orderIndex.get(b.name);
-    return Number(left===undefined)-Number(right===undefined)||
-     (left??0)-(right??0)||a.name.localeCompare(b.name);
-   });
+  const savedOrder=Array.isArray(options.categoryOrder)?options.categoryOrder:[];
+  const values=presentation.sortBudgetCategories([...groups.values()],savedOrder);
   // The overall ratio counts all bank-recorded purchases, including unbudgeted categories.
   // Only explicitly saved monthly targets form the budget denominator.
-  const budgetUsedCents=g=>g.cents+(g.pendingCents||0)+(g.expectedCents||0);
+  const budgetUsedCents=presentation.budgetUsedCents;
   const budgetField=g=>{
-   const raw=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN,
-    set=Number.isFinite(raw)&&raw>=0,
-    value=set?Math.round(raw*100)/100:null;
+   const targetCents=presentation.budgetTargetCents(budgets,g.name),
+    set=targetCents!==null,value=set?targetCents/100:null;
    // Budget rows are for comparing spent + expected against the selected
    // calendar months, not editing. The cap remains monthly; the overage is
    // measured against that cap multiplied by the selected month count.
@@ -2373,9 +2349,8 @@ function historyInsights(rows,view,options={}){
   const managerBudgetField=category=>{
    // Income and transfers remain manageable categories but are never budgets.
    if(['Income','Transfer'].includes(category))return '';
-   const raw=Object.hasOwn(budgets,category)?Number(budgets[category]):NaN,
-    set=Number.isFinite(raw)&&raw>=0,
-    value=set?(Math.round(raw*100)/100).toFixed(2):'';
+   const targetCents=presentation.budgetTargetCents(budgets,category),
+    set=targetCents!==null,value=set?(targetCents/100).toFixed(2):'';
    return '<label class="history-manager-budget"><span class="visually-hidden">Monthly budget for '+
     escapeHTML(category)+'</span><span aria-hidden="true">$</span>'+
     '<input type="number" inputmode="decimal" min="0" max="999999999" step="0.01" '+
@@ -2383,20 +2358,16 @@ function historyInsights(rows,view,options={}){
     escapeHTML(category)+'" placeholder="Set" value="'+escapeHTML(value)+'"></label>';
   };
 
-  const budgetOver=g=>{
-   const target=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN;
-   return Number.isFinite(target)&&target>=0&&
-    budgetUsedCents(g)>Math.round(target*100)*periodMonths;
-  };
+  const budgetOver=g=>presentation.budgetOver(g,budgets,periodMonths);
   // Visual comparison only; use the same monthly target and selected period as
   // the saved budget target. Bank transactions and forecasts are untouched.
   const budgetBar=g=>{
-   const raw=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN,
-    set=Number.isFinite(raw)&&raw>=0,
-    monthly=set?Math.round(raw*100)/100:0,
-    spent=budgetUsedCents(g)/100,totalBudget=monthly*periodMonths,
+   const targetCents=presentation.budgetTargetCents(budgets,g.name,periodMonths),
+    set=targetCents!==null,
+    spent=budgetUsedCents(g)/100,totalBudget=set?targetCents/100:0,
     over=budgetOver(g),
-    percent=!set?0:totalBudget>0?Math.max(0,Math.min(100,spent/totalBudget*100)):over?100:0,
+    percent=presentation.budgetFillPercent(budgetUsedCents(g),
+     presentation.budgetTargetCents(budgets,g.name,periodMonths)),
     description=set?cash(spent)+(g.expectedCount?' spent + expected of ':' spent of ')+cash(totalBudget)+' budget for '+g.name+
      (periodMonths>1?' over '+periodMonths+' months':' this month')+
      (over?' (over budget)':''):
@@ -2418,7 +2389,7 @@ function historyInsights(rows,view,options={}){
    return '<div class="history-budget-details" data-history-budget-details="'+
     escapeHTML(g.name)+'" hidden>'+items.map(item=>{
     const actual=item.source!=='expected'&&Boolean(item.id)&&Boolean(item.accountId),
-     status=item.source==='expected'?'Expected':item.source==='pending'?'Pending':'Posted',
+     status=presentation.sourceLabel(item.source),
      note=String(item.note||'').slice(0,1000),
      noteKey=actual?bankNoteKey(item.accountId,item.id):'',
      account=item.accountName&&historyAccount==='all'?' · '+escapeHTML(item.accountName):'',
@@ -4296,7 +4267,7 @@ document.addEventListener('submit',async e=>{
    // returns, without recalculating source spending or losing expanded rows.
    root.querySelectorAll('[data-budget-note-key]').forEach(preview=>{
     if(preview.dataset.budgetNoteKey!==key)return;
-    const displayed=note.replace(/^Possible Amazon:\s*/i,'').replace(/\s+/g,' ').trim();
+    const displayed=presentation.notePreview(note);
     preview.textContent=displayed?'· '+displayed:'';
     preview.title=displayed;
    });
