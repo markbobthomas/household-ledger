@@ -992,7 +992,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Private sign-in page is temporarily unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(loginPage);
   }
   if(req.method==='POST'&&requestPath==='/auth/login'){
@@ -1032,7 +1032,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Categorization screen unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   // Full Ledger's signed-in owner can switch to Lite without creating or
@@ -1138,12 +1138,20 @@ async function start(port=Number(env.PORT||8788)){
     '/ledger-icon.png':'image/png',
     '/ledger-icon-192.png':'image/png',
     '/ledger-icon-512.png':'image/png',
-    '/lite.webmanifest':'application/manifest+json'
+    '/lite.webmanifest':'application/manifest+json',
+    '/brand-palette.css':'text/css; charset=utf-8'
    };
    if(req.method==='GET'&&Object.hasOwn(publicBrandTypes,requestPath)){
     let bytes;
-    try{bytes=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)))}
-    catch(error){return respond(error.code==='ENOENT'?404:503,{error:'App icon unavailable'})}
+    try{
+     // PNGs and the Lite manifest are derived from the two brand CSS values
+     // on every deploy. They cannot silently diverge from the shared UI palette.
+     if(requestPath.endsWith('.png'))
+      bytes=require('../scripts/brand-icons.cjs').renderIcon(requestPath.slice(1));
+     else if(requestPath==='/lite.webmanifest')
+      bytes=require('../scripts/brand-icons.cjs').renderLiteManifest();
+     else bytes=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)));
+    }catch(error){return respond(error.code==='ENOENT'?404:503,{error:'Brand asset unavailable'})}
     res.writeHead(200,{'Content-Type':publicBrandTypes[requestPath],
      'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff',
      'Referrer-Policy':'no-referrer'});
@@ -1175,7 +1183,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Categorization sharing unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   if(req.method==='GET'&&requestPath==='/ai-review'){
@@ -1183,7 +1191,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'AI review unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   // Download only the seven allowlisted extension source files and a
@@ -1215,10 +1223,10 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Amazon import screen unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
-  if(req.method==='GET'&&requestPath==='/bank-connect'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' https://cdn.plaid.com; style-src 'unsafe-inline'; frame-src https://*.plaid.com; connect-src 'self' https://*.plaid.com; img-src 'self' data:; form-action 'self'"});return res.end(await html())}
+  if(req.method==='GET'&&requestPath==='/bank-connect'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; frame-src https://*.plaid.com; connect-src 'self' https://*.plaid.com; img-src 'self' data:; form-action 'self'"});return res.end(await html())}
   const staticPath=requestPath.slice(1);
   const allowed=/^(?:index[.]html|modern[.]css|planner[.]css|ledger-interface[.]css|(?:planner|demo-data|forecast|forecast-ledger|accounting|categorization|ledger-data|account-forecast|payment-obligations|planner-intelligence|planner-backtest|planner-transactions|planner-history|planner-recurrence|planner-core|planner-summary|planner-coverage|bank-feed|cashflow|recurring|reviews)[.]js|sandbox[/]sandbox-ui[.]js|pilot[/](?:data-source|category-ai-ui)[.]js|manifest[.]webmanifest|ledger-icon[.]png)$/;
   if(req.method==='GET'&&(requestPath==='/'||allowed.test(staticPath))){

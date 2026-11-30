@@ -11,6 +11,10 @@ const token='a'.repeat(64);
 module.exports=(async()=>{
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/brand-palette.css'){
+   res.writeHead(200,{'Content-Type':'text/css'});
+   return res.end(fs.readFileSync(path.join(__dirname,'../brand-palette.css')));
+  }
   if(url.pathname==='/ledger-icon.png'){
    res.writeHead(200,{'Content-Type':'image/png'});
    return res.end(fs.readFileSync(path.join(__dirname,'../ledger-icon.png')));
@@ -130,9 +134,13 @@ module.exports=(async()=>{
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(url);
    await page.getByRole('heading',{name:'Categorize',exact:true}).waitFor();
+   assert.deepEqual(await page.evaluate(()=>{
+    const s=getComputedStyle(document.documentElement);
+    return [s.getPropertyValue('--ledger-pink').trim(),s.getPropertyValue('--ledger-green').trim()];
+   }),['#ff0a9f','#8bdcab'],name+': Lite uses the shared palette');
    assert.equal(await page.title(),'Ledger Lite · Categorize',name+': title uses product name');
    assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'),
-    '/ledger-icon.png?v=pink-house-mint-1',name+': iOS Home Screen points to the pink house with green dollar sign');
+    '/ledger-icon.png?v=brand-neon-v2',name+': iOS Home Screen points to the pink house with green dollar sign');
    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),
     'Ledger Lite',name+': Lite uses its own installed app title');
    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),
@@ -346,7 +354,7 @@ module.exports=(async()=>{
     name+': editing a note immediately updates the preview after saving');
    const overFill=page.locator('.budget-item.over .budget-meter > div');
    assert.equal(await overFill.evaluate(el=>getComputedStyle(el).backgroundColor),
-    'rgb(240, 46, 140)',name+': over-budget bar uses the stronger hot pink');
+    'rgb(255, 10, 159)',name+': over-budget bar uses the new neon pink');
    assert.equal(await page.locator('.budget-item.over .budget-head').textContent().then(x=>x.includes('Dining')),
     true,name+': an over-budget category—not the whole Budget—gets pink');
    assert.equal(await page.locator('.budget-item.over .budget-boom').textContent(),'💥',

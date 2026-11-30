@@ -153,17 +153,22 @@ function post(route,body={},cookie='',extra={}){
   }
   for(const pageFile of ['pilot/ai-review.html','pilot/amazon-import.html','pilot/index.html']){
    const source=fs.readFileSync(path.join(__dirname,'..',pageFile),'utf8');
-   assert.match(source,/apple-touch-icon[^>]+pink-house-mint-1/,
+   assert.match(source,/apple-touch-icon[^>]+brand-neon-v2/,
     pageFile+' must show the new house Home Screen artwork');
   }
   for(const manifestFile of ['manifest.webmanifest','lite.webmanifest']){
    const iconManifest=JSON.parse(fs.readFileSync(path.join(__dirname,'..',manifestFile),'utf8'));
-   assert.ok(iconManifest.icons.every(icon=>icon.src.includes('pink-house-mint-1')),
+   assert.ok(iconManifest.icons.every(icon=>icon.src.includes('brand-neon-v2')),
     manifestFile+' must cache-bust all icon sizes');
   }
 
   assert.equal((await get('/manifest.webmanifest',false)).status,303,
     'Install manifest is never exposed without private authentication');
+  const brandSheet=await get('/brand-palette.css',false);
+  assert.equal(brandSheet.status,200,'Brand CSS is accessible to shared Lite/signed-out');
+  assert.match(brandSheet.headers['content-type'],/text\/css/);
+  assert.match(brandSheet.body,/--ledger-pink:#ff0a9f;/);
+  assert.match(brandSheet.body,/--ledger-green:#8bdcab;/);
   assert.equal((await get('/ledger-icon.png',false)).status,200,
     'House icon is accessible to unsigned shared Lite users');
   assert.equal((await get('/ledger-icon-192.png',false)).status,200);
@@ -172,6 +177,8 @@ function post(route,body={},cookie='',extra={}){
     'Lite manifest is readable without Full Ledger sign-in');
   const litePage=await get('/categorize',false);
   assert.equal(litePage.status,200,'Shared Lite is available without owner sign-in');
+  assert.match(litePage.headers['content-security-policy'],/style-src 'self'/,
+   'Lite CSP allows its shared brand stylesheet');
   assert.match(litePage.headers['content-security-policy'],/manifest-src 'self'/,
     'Lite CSP permits its same-origin Home Screen manifest');
   assert.match(litePage.headers['content-security-policy'],/img-src 'self'/,

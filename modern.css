@@ -1,7 +1,8 @@
+@import url("/brand-palette.css?v=brand-neon-v2");
 /* Household Ledger / utilitarian interface */
 :root{
   --ink:#101418;--muted:#66717c;--line:#dce1e5;--subtle:#f3f5f6;
-  --accent:#245dd8;--forecast:#ff1493;--nav:#111418;
+  --accent:#245dd8;--forecast:var(--ledger-pink);--nav:#111418;
   --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
   font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   font-variant-numeric:tabular-nums; color:var(--ink);background:#fff
@@ -55,7 +56,7 @@ p{margin:9px 0}
 .demo-banner span{font-size:11px}
 .demo-banner button{display:none}
 #flash{margin-bottom:4px}
-.message{padding:11px;color:#142b23;background:#edf5ef;border-left:3px solid #377e58;font-size:12px;margin-bottom:15px}
+.message{padding:11px;color:var(--ledger-green-ink);background:#edf5ef;border-left:3px solid var(--ledger-green-ink);font-size:12px;margin-bottom:15px}
 #view{min-width:0}
 .panel,.cash-panel{border:0;background:#fff;padding:0;margin:0 0 27px;box-shadow:none;border-radius:0;min-width:0}
 .panel>h3{margin-bottom:10px}
