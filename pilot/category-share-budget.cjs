@@ -21,6 +21,33 @@ function build(state,prepared){
  const monthRows=all.filter(r=>r.date.slice(0,7)===month);
  const prefs=ledger.predictions||{},targets=prefs.categoryMonthlyBudgets||{};
  const notes=prefs.transactionNotes||{};
+ const accountIds=new Set((state.accounts||[]).map(a=>String(a.id))),
+  bankMatches=prepared?.bundle?.budgetBillMatches||[],canonical=new Map();
+ for(const m of bankMatches){
+  if(!canonical.has(String(m.bankId)))canonical.set(String(m.bankId),new Set());
+  canonical.get(String(m.bankId)).add(String(m.ruleId));
+ }
+ const postedBills=all.flatMap(row=>{
+  const amount=Number(row.amount);
+  if(!accountIds.has(String(row.accountId))||row.pairedTransactionId||
+     !(row.type==='expense'||row.type==='transfer'&&row.cashDirection==='out')||
+     settlements.has(String(row.id))||row.accountingKind==='card_payment'||
+     row.accountingKind==='internal_transfer'&&row.type!=='transfer'||
+     !Number.isFinite(amount)||amount<=0)return [];
+  const matches=T.historicalScheduleMatches(row,ledger.accounts||[],prefs.futureRecurringRules||[])
+   .filter(r=>r.kind!=='movement'&&(r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out')),
+   matched=canonical.get(String(row.id)),
+   verified=matched?.size===1?(prefs.futureRecurringRules||[]).filter(r=>
+    matched.has(String(r.id))&&r.kind!=='movement'&&
+    (r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out')&&
+    String(r.originalAccountId||r.accountId||r.fromAccountId)===String(row.accountId)):[];
+  if(matched?.size>1||verified.length>1||
+    verified.length&&matches.some(r=>String(r.id)!==String(verified[0].id)))return [];
+  const rule=verified[0]||(matches.length===1?matches[0]:null);
+  return rule?[{row,rule,verified:Boolean(verified.length)}]:[];
+ });
+ const confirmedBills=new Map(postedBills.map(b=>[String(b.row.id),{...b,category:
+  model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
  const editableIdentity=(row,source)=>{
   const raw=state.transactions?.[String(row.id)];
   return raw&&Boolean(raw.pending)===(source==='pending')&&
@@ -37,7 +64,7 @@ function build(state,prepared){
  };
  let spentCents=0,pendingCents=0,expectedCents=0;
  for(const row of monthRows){
-  const measure=Accounting.reportingMeasures(row,settlements);
+  const measure=Accounting.reportingMeasures(row,settlements,confirmedBills.get(String(row.id)));
   const posted=measure.postedSpendingCents,pending=measure.provisionalPendingSpendingCents;
   if(!posted&&!pending)continue;
   spentCents+=posted;pendingCents+=pending;
@@ -57,13 +84,13 @@ function build(state,prepared){
      category:category.name});
    }
   }else if(posted){
-   const category=group(row.category||'Other');
+   const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
    category.spentCents+=posted;
    category.items.push({date:row.date,merchant,cents:posted,source:'posted',...refundInfo,
     ...editableIdentity(row,'posted'),lineIndex:null,category:category.name});
   }
   if(pending){
-   const category=group(row.category||'Other');
+   const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
    category.pendingCents+=pending;
    category.items.push({date:row.date,merchant,cents:pending,source:'pending',...refundInfo,
     ...editableIdentity(row,'pending'),lineIndex:null,category:category.name});
@@ -75,21 +102,9 @@ function build(state,prepared){
    .map(r=>[String(r.id),r]));
   const additions=new Map((prefs.futureTransactionAdds||[])
    .map(r=>[String(r.id),r]));
-  const accountIds=new Set((state.accounts||[]).map(a=>String(a.id)));
-  const postedBills=all.flatMap(row=>{
-   const amount=Number(row.amount);
-   if(!accountIds.has(String(row.accountId))||row.pairedTransactionId||
-      !(row.type==='expense'||row.type==='transfer'&&row.cashDirection==='out')||
-      settlements.has(String(row.id))||row.accountingKind==='card_payment'||
-      row.accountingKind==='internal_transfer'&&row.type!=='transfer'||
-      !Number.isFinite(amount)||amount<=0)return [];
-   const matches=T.historicalScheduleMatches(row,ledger.accounts||[],prefs.futureRecurringRules||[])
-    .filter(r=>r.kind!=='movement'&&(r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out'));
-   return matches.length===1?[{row,rule:matches[0]}]:[];
-  });
   const seen=new Set();
   for(const event of projection.events||[]){
-   if(event.transferGroupId||event.date<=asOf||event.date.slice(0,7)!==month)continue;
+   if(event.transferGroupId||event.date<asOf||event.date.slice(0,7)!==month)continue;
    // Keep event type fallback identical to Ledger's futureRows() view.
    // Many legitimate projected expenses have no explicit event.type.
    const type=event.type==='transfer'?'transfer':
@@ -98,6 +113,10 @@ function build(state,prepared){
    if(!['expense','refund'].includes(type))continue;
    const id=String(event.id||''),key=String(event.predictionKey||JSON.stringify([id,event.accountId,event.date]));
    if(seen.has(key))continue;seen.add(key);
+   // Bank rows matched by the canonical forecast take the place of the
+   // forecast amount in Budget, even while provisionally pending.
+   if(bankMatches.some(m=>String(m.eventId)===id&&
+     monthRows.some(row=>String(row.id)===String(m.bankId))))continue;
    const rule=rules.get(String(event.recurringRuleId));
    if(type==='expense'&&rule&&postedBills.some(p=>
     String(p.rule.id)===String(rule.id)&&T.postedWithinMatchWindow(
@@ -107,7 +126,8 @@ function build(state,prepared){
    const name=rule?.category||event.category||additions.get(id)?.category||'Other',
     category=['Income','Transfer'].includes(name)?'Other':name;
    const entry=group(category);
-   includedForecast.push({id,type,kind:event.kind});
+   includedForecast.push({id,type,kind:event.kind,date:event.date,
+    accountId:event.accountId,recurringRuleId:event.recurringRuleId,amount:event.amount});
    entry.expectedCents+=cents;expectedCents+=cents;
    entry.items.push({date:event.date,
     merchant:String(event.merchant||event.description||rule?.merchant||
@@ -115,19 +135,21 @@ function build(state,prepared){
     cents,source:'expected'});
   }
  }
- // The full app and Lite use the same read-only gap reconciliation.
- // When the cash forecast has removed an occurrence, Budget must still
- // reserve the expected expense unless a counted bank charge replaces it.
+ // Use the same payment coverage in Lite as Full Ledger. This reserves
+ // every due scheduled expense whose canonical forecast is no longer visible
+ // but which has not been replaced by a counted bank charge.
+ const countedBankIds=new Set(all.filter(row=>{
+  const m=Accounting.reportingMeasures(row,settlements,confirmedBills.get(String(row.id)));
+  return m.postedSpendingCents>0||m.provisionalPendingSpendingCents>0;
+ }).map(row=>String(row.id)));
  const missing=T.budgetObligationGaps({
   asOf,months:new Set([month]),accounts:ledger.accounts||[],
-  bankRows:all,countedBankIds:new Set(all.filter(r=>{
-   const x=Accounting.reportingMeasures(r,settlements);
-   return x.postedSpendingCents>0||x.provisionalPendingSpendingCents>0;
-  }).map(r=>String(r.id))),
-  projected:includedForecast,predictions:prefs
+  bankRows:all,countedBankIds,projected:includedForecast,
+  predictions:prefs,billMatches:bankMatches
  });
  for(const item of missing){
-  const entry=group(item.name);
+  const name=['Income','Transfer'].includes(item.name)?'Other':item.name,
+   entry=group(name);
   entry.expectedCents+=item.cents;expectedCents+=item.cents;
   entry.items.push({date:item.date,merchant:item.merchant,
    cents:item.cents,source:'expected'});

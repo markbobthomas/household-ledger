@@ -320,7 +320,8 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  const bankRows=rows.filter(t=>!t.pending&&valid(t.date)&&t.date<=asOf&&
   Number(t.amount)>0&&String(t.id||'')).sort((a,b)=>
   a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
- const paid=new Set(),usedBank=new Set(),ambiguousPosted=new Set();
+ const paid=new Set(),usedBank=new Set(),ambiguousPosted=new Set(),
+  directBillMatches=[];
  // A bank can rename an outgoing debit when pending becomes posted. If there
  // is NO saved-name or linked-ID match, accept strong bank evidence only when
  // BOTH the debit and the due occurrence are unique: same source checking
@@ -371,6 +372,8 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   // One posted bank withdrawal pays at most one obligation. Keep future
   // recurrences intact; the actual bank balance already contains this debit.
   paid.add(best.e.id);usedBank.add(String(t.id));
+  directBillMatches.push({bankId:String(t.id),ruleId:String(best.e.ruleId),
+   eventId:String(best.e.id),status:'posted'});
  }
 
  // Two independently posted, named utility debits may settle two same-payee
@@ -397,6 +400,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   }
   for(const match of tools.completePostedAssignments(candidates,ambiguousPosted)){
    paid.add(String(match.index));usedBank.add(String(match.p));
+   const entry=dueEntries.find(e=>String(e.id)===String(match.index));
+   if(entry)directBillMatches.push({bankId:String(match.p),
+    ruleId:String(entry.ruleId),eventId:String(entry.id),status:'posted'});
   }
  }
  // PENDING is not POSTED. It can, however, provisionally account for the
@@ -876,6 +882,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     pendingCreditsAvailable.has(pair.item.account);
   const actualAmount=money(pair.bank.amount),planned=pair.item.e;
   const record={id,bankId,accountId:pair.item.account,
+   ...(pair.item.kind==='event'&&planned.ruleId?{ruleId:String(planned.ruleId)}:{}),
    ...(pair.item.cardId?{cardId:pair.item.cardId}:{}),
    // Public exports may include only these separately whitelisted facts;
    // original bank and forecast identifiers remain private to the backend.
@@ -994,7 +1001,18 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   missingMortgages:[],historyCandidates:detected.review,
   automaticRecurrence:{events:detected.automatic,review:[]},
   duplicateChecks:checks,duplicateConflicts:detected.conflicts,
-  postedMatchReview:[...(covered.review||[]),...fallbackPostedReview],pendingPaymentMatches:pendingPaymentMatches.concat(payment.pendingPaymentMatches||[],paymentReconciliations.filter(m=>m.status==='pending'&&m.reservedInAvailable)),paymentReconciliations,overduePayments};
+  postedMatchReview:[...(covered.review||[]),...fallbackPostedReview],
+  // Canonical one-to-one matches let Budget count a bank-coded outside
+  // transfer as the same confirmed expense, without inventing bank facts.
+  budgetBillMatches:[...(covered.matchedBillLinks||[]),...directBillMatches,
+   ...pendingPaymentMatches.filter(m=>m.ruleId).map(m=>({
+    bankId:String(m.bankId),ruleId:String(m.ruleId),eventId:String(m.id),status:'pending'})),
+   ...paymentReconciliations.filter(m=>m.ruleId&&!m.cardId).map(m=>({
+    bankId:String(m.bankId),ruleId:String(m.ruleId),eventId:String(m.id),
+    status:m.status}))],
+  pendingPaymentMatches:pendingPaymentMatches.concat(payment.pendingPaymentMatches||[],
+   paymentReconciliations.filter(m=>m.status==='pending'&&m.reservedInAvailable)),
+  paymentReconciliations,overduePayments};
 }
 /* Fail-closed arithmetic audit: every day uses only its canonical ledger event legs. */
 function auditProjection(projection){

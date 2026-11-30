@@ -493,12 +493,29 @@ function categorizedOutflowCents(t){
  const value=Math.round(Number(t.amount)*100);
  return Number.isFinite(value)&&value>0?value:0;
 }
-function reportingMeasures(row,settlements){
+// A uniquely linked, owner-confirmed external bill may arrive from Plaid
+// as an unpaired generic transfer. It is spending for Budget reporting only,
+// without changing the original bank record or treating all transfers as bills.
+function confirmedBillTransferCents(row,settlements,confirmedBill){
+ if(!confirmedBill?.verified||!confirmedBill?.rule||!row||row.pairedTransactionId||
+    settlements?.has(String(row.id))||row.accountingKind!=='internal_transfer'||
+    row.type!=='transfer'||row.cashDirection!=='out'||
+    row.accountType==='credit'||row.accountType==='loan')return 0;
+ const rule=confirmedBill.rule;
+ if(rule.kind==='movement'||!(rule.type==='expense'||
+    rule.type==='transfer'&&rule.cashDirection==='out')||
+    String(rule.accountId||rule.fromAccountId)!==String(row.accountId))return 0;
+ const value=Math.round(Number(row.amount)*100);
+ return Number.isSafeInteger(value)&&value>0?value:0;
+}
+function reportingMeasures(row,settlements,confirmedBill=null){
  const settled=Boolean(row&&settlements?.has(String(row.id))),
   purchaseCents=settled?0:cardActivityCents(row),
   manualOutflowCents=settled?0:categorizedOutflowCents(row),
+  linkedBillCents=settled?0:confirmedBillTransferCents(row,settlements,confirmedBill),
+  scheduledOutflowCents=!row?.pending&&!purchaseCents&&!manualOutflowCents?linkedBillCents:0,
   provisionalPendingSpendingCents=!settled&&row?.pending?
-   cardActivityCents({...row,pending:false}):0;
+   cardActivityCents({...row,pending:false})+linkedBillCents:0;
  let postedIncomeCents=0;
  if(row&&!row.pending&&!row.pairedTransactionId&&row.type==='income'&&
     !['card_payment','internal_transfer'].includes(row.accountingKind)){
@@ -506,7 +523,7 @@ function reportingMeasures(row,settlements){
   if(Number.isSafeInteger(value))postedIncomeCents=value;
  }
  return {purchaseCents,manualOutflowCents,
-  postedSpendingCents:purchaseCents+manualOutflowCents,
+  postedSpendingCents:purchaseCents+manualOutflowCents+scheduledOutflowCents,
   provisionalPendingSpendingCents,postedIncomeCents};
 }
 // A card repayment or an internal account transfer never creates a second
