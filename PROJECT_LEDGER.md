@@ -136,3 +136,7 @@ Bank history and forecast transaction editors now keep recurring controls collap
 
 ### Lite expanded transaction account
 Show the source account/card display name inside expanded editable Budget transactions, including pending and split charges. Read-only label; no account identifiers or balance data added, and no accounting changes.
+
+
+### Lite account nickname parity
+Expanded Budget transactions resolve the same saved accountNicknames setting as Full, keyed by the source account ID; bank display name and masked suffix are fallback only. No financial changes.
