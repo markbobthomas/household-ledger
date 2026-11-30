@@ -193,7 +193,11 @@ const liteCash={
   subtype:'checking',name:'Fictional Checking',current:700,available:700}],
  transactions:Object.fromEntries(
   Object.values(ordinary.transactions)
-   .filter(t=>t.accountId==='checking-ordinary').map(t=>[t.id,t])),
+   .filter(t=>t.accountId==='checking-ordinary').map(t=>[t.id,{
+    id:t.id,accountId:t.accountId,itemId:'ordinary-credit-fixture',
+    name:t.description,merchant:t.merchant,amount:t.source.plaidAmount,
+    date:t.date,pending:t.pending,category:t.source.personalFinanceCategory||null
+   }])),
  ledgerAdjustments:{predictions:{transactionNotes:{},categoryMonthlyBudgets:{Shopping:180}}}
 };
 const liteView=Budget.build(liteCash,{asOf:'2026-11-28'});
