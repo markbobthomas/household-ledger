@@ -1399,10 +1399,11 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
   // A bank debit may have no text resembling its saved bill name.
   verified=new Map();
  for(const m of billMatches||[]){
-  if(!m||!m.bankId||!m.eventId)continue;
+  if(!m||!m.bankId||(!m.eventId&&!m.ruleId))continue;
   const bankId=String(m.bankId);
-  if(!verified.has(bankId))verified.set(bankId,new Set());
-  verified.get(bankId).add(String(m.eventId));
+  if(!verified.has(bankId))verified.set(bankId,[]);
+  verified.get(bankId).push({eventId:String(m.eventId||''),
+   ruleId:String(m.ruleId||'')});
  }
  for(const r of allowedRows){
   const aid=accountRef(r.accountId||r.account,accounts),
@@ -1412,8 +1413,14 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
    if(o.accountId!==String(aid))return false;
    const canonical=verified.get(String(r.id));
    // An ambiguous canonical ownership cannot be replaced by a guess.
-   if(canonical?.size>1)return false;
-   if(canonical?.size===1)return canonical.has(o.id);
+   if(canonical?.length>1)return false;
+   if(canonical?.length===1){
+    const match=canonical[0];
+    return match.eventId===o.id||Boolean(o.rule&&
+     match.ruleId===String(o.rule.id)&&
+     postedWithinMatchWindow(o.rule,r,o.date,o.amount,
+      (o.rule.exampleIds||[]).some(id=>String(id)===String(r.id))));
+   }
    const delta=Math.abs(daysBetween(r.date,o.date));
    if(o.rule&&uniqueRule===String(o.rule.id))
     return postedWithinMatchWindow(o.rule,r,o.date,o.amount,
