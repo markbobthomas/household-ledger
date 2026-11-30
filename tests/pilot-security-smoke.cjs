@@ -166,7 +166,7 @@ function post(route,body={},cookie='',extra={}){
   }
   for(const manifestFile of ['manifest.webmanifest','lite.webmanifest']){
    const iconManifest=JSON.parse(fs.readFileSync(path.join(__dirname,'..',manifestFile),'utf8'));
-   assert.ok(iconManifest.icons.every(icon=>icon.src.includes('theme-choices-v1')),
+   assert.ok(iconManifest.icons.every(icon=>icon.src.includes('palette-v2-ff0a9f-8bdcab')),
     manifestFile+' must cache-bust all icon sizes');
   }
 
