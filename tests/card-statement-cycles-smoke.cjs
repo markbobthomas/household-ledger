@@ -185,8 +185,8 @@ const uncertain=Payments.build(earlySnapshot,postedPayment.map(p=>({...p,amount:
 assert.equal(uncertain.statements[0].actualPaymentDate,'2026-11-09');
 assert.equal(uncertain.statements[0].actualPaymentAmount,640);
 assert.equal(uncertain.plans.length,0,'Actual $640 payment suppresses stale estimated $700 autopay');
-assert.ok(uncertain.warnings.some(w=>w.includes('differs from planned')),
- 'A partial or different amount requires reconciliation, not silent full-payment claim');
+assert.ok(uncertain.warnings.some(w=>w.includes('entered issued statement')),
+ 'A partial payment against an entered issued full statement should prompt a balance check');
 const paymentMismatch=uncertain.warningActions.find(a=>
  a.kind==='card-payment-difference');
 assert.ok(paymentMismatch,'Actual-versus-estimate mismatch must have a review destination');
