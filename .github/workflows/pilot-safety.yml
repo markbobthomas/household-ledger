@@ -25,6 +25,8 @@ jobs:
           node --check pilot/category-ai-automation.cjs
           node --check pilot/amazon-cloud.cjs
           node --check pilot/amazon-browser-payments.cjs
+          node --check pilot/amazon-refunds.cjs
+          node --check tests/amazon-credited-refunds-smoke.cjs
           node --check browser/amazon-ledger/background.js
           node --check browser/amazon-ledger/payment-scraper.js
           node --check browser/amazon-ledger/popup.js
