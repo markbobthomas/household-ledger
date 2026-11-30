@@ -153,8 +153,17 @@ function initialKind(t,account){
  return 'unclassified';
 }
 function cleanedRefundMerchant(name){
- return norm(name).replace(/^(?:refund|reversal|return|returned|credit|purchase return)\s*[:#-]?\s*/,'')
+ const label=norm(name).replace(/^(?:refund|reversal|return|returned|credit|purchase return)\s*[:#-]?\s*/,'')
   .replace(/\s*(?:refund|return|reversal)$/,'').trim();
+ // Amazon card debits and credits frequently use different bank statement
+ // descriptors (AMZN Mktp, Amazon.com, Amazon Marketplace, etc.). Normalize
+ // only recognized retail aliases; preserve distinct non-retail purposes and
+ // never use the alias alone to link a refund. The same-card, amount/date,
+ // uniqueness and card-settlement safeguards still apply downstream.
+ if(/^(?:amzn\s*(?:mktp|mktplace|marketplace)|amzn\.com|amazon(?:\.com)?)(?:[\s*#./-]|$)/.test(label)&&
+    !/\b(?:payment|autopay|rewards?|cashback|web services|aws)\b/.test(label))
+  return 'amazon-retail';
+ return label;
 }
 // An unlabeled card credit from a frequent merchant is not automatically
 // a refund. Multiple-purchase matching needs independent high-confidence
