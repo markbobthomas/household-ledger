@@ -2495,21 +2495,13 @@ function historyInsights(rows,view,options={}){
     '<div class="history-category-legend">'+values.map(g=>
      '<div class="history-category-item" data-history-category-row="'+escapeHTML(g.name)+'">'+
      '<div class="history-budget-card-head">'+
-     '<div class="history-category-label-cell">'+
-     '<button type="button" class="history-category-drag-handle" data-history-category-handle="'+
-      escapeHTML(g.name)+'" aria-label="Reorder '+escapeHTML(g.name)+
-      '. Drag, or use up and down arrow keys" title="Drag to reorder" aria-keyshortcuts="ArrowUp ArrowDown">'+
-      '<span aria-hidden="true">⠿</span></button>'+
-     '<button type="button" class="history-category-drill" data-history-drill-category="'+
-      escapeHTML(g.name)+'" title="Show category expenses" aria-expanded="false"'+
-      ((g.items||[]).length?'':' disabled')+'>'+
-     '<span class="history-category-name">'+escapeHTML(categoryLabel(g.name))+
-      '<small>'+(g.count+(g.pendingCount||0))+' transaction'+
-       (g.count+(g.pendingCount||0)===1?'':'s')+
-       (g.expectedCount?' · '+g.expectedCount+' expected':'')+
-       ((g.items||[]).length?' · View '+g.items.length+' item'+(g.items.length===1?'':'s'):'')+
-       '</small></span></button></div>'+
-     '<strong class="history-category-actual history-budget-card-used'+(budgetOver(g)?' over':'')+
+      '<div class="history-category-label-cell">'+
+       '<button type="button" class="history-category-drag-handle" data-history-category-handle="'+
+        escapeHTML(g.name)+'" aria-label="Reorder '+escapeHTML(g.name)+
+        '. Drag, or use up and down arrow keys" title="Drag to reorder" aria-keyshortcuts="ArrowUp ArrowDown">'+
+        '<span aria-hidden="true">⠿</span></button>'+
+       '<strong class="history-category-name">'+escapeHTML(categoryLabel(g.name))+'</strong></div>'+
+      '<strong class="history-category-actual history-budget-card-used'+(budgetOver(g)?' over':'')+
        '" data-budget-marker title="'+escapeHTML(
         cash((g.cents+(g.pendingCents||0))/100)+' bank recorded · '+
         cash((g.expectedCents||0)/100)+' expected')+'">'+
@@ -2520,12 +2512,21 @@ function historyInsights(rows,view,options={}){
        (Number.isFinite(Number(budgets[g.name]))&&Object.hasOwn(budgets,g.name)?'of ':'')+
        budgetField(g)+
        (Number.isFinite(Number(budgets[g.name]))&&Object.hasOwn(budgets,g.name)?
-        ' monthly budget'+(periodMonths>1?' · '+periodMonths+' months selected':''):'')+
+        ' budget'+(periodMonths>1?' · '+periodMonths+' months selected':''):'')+
       '</div>'+
-      '<span class="history-budget-card-components">'+
-       cash((g.cents+(g.pendingCents||0))/100)+' bank recorded'+
-       ((g.expectedCents||0)?' · '+cash(g.expectedCents/100)+' expected':'')+'</span>'+
-     '</div>'+budgetBar(g)+budgetDetails(g)+'</div>').join('')+
+      ((g.expectedCents||0)?'<span class="history-budget-card-components">'+
+       cash((g.cents+(g.pendingCents||0))/100)+' bank recorded · '+
+       cash(g.expectedCents/100)+' expected</span>':'')+
+     '</div>'+budgetBar(g)+
+     ((g.items||[]).length?
+      '<button type="button" class="history-category-drill history-budget-expand" data-history-drill-category="'+
+       escapeHTML(g.name)+'" aria-expanded="false" aria-label="View '+
+       g.items.length+' transactions for '+escapeHTML(categoryLabel(g.name))+'">'+
+       '<span class="history-budget-chevron" aria-hidden="true"></span>'+
+       'View '+g.items.length+' transaction'+(g.items.length===1?'':'s')+
+       (g.expectedCount?' · '+g.expectedCount+' expected':'')+'</button>':
+      '<span class="history-budget-expand-empty">No transactions</span>')+
+     budgetDetails(g)+'</div>').join('')+
     '</div></div>':'<p class="history-insight-empty">No purchases or saved budgets in this period.</p>')+
    '</section>';
  }
