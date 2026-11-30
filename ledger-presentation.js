@@ -47,6 +47,18 @@
   return {budgetSet:names.length>0,totalBudgetCents:names.reduce((sum,name)=>
    sum+budgetTargetCents(targets,name,months),0)};
  };
+ // One budget summary for both Full and Lite. Pending is source metadata,
+ // not a reason to delay counting an observed expense as spent.
+ const budgetLedgerTotals=(amounts={},targets={},months=1)=>{
+  const postedCents=Number(amounts.postedCents||0),
+   pendingCents=Number(amounts.pendingCents||0),
+   expectedCents=Number(amounts.expectedCents||0),
+   usedCents=postedCents+pendingCents+expectedCents,
+   {totalBudgetCents,budgetSet}=budgetTargetsTotal(targets,months);
+  return {postedCents,pendingCents,expectedCents,usedCents,totalBudgetCents,
+   budgetSet,totalBudgetPercent:totalBudgetCents>0?
+    Math.max(0,usedCents/totalBudgetCents*100):null};
+ };
  const sourceLabel=source=>source==='expected'?'Expected':
   source==='pending'?'Pending':'Posted';
  const transactionDisplay=r=>({merchant:String(r?.merchant||r?.name||'Purchase'),
@@ -55,5 +67,5 @@
   editable:r?.source!=='expected'&&Boolean(r?.id)});
  return {escapeHTML,notePreview,accountName,budgetTargetCents,budgetUsedCents,
   budgetOver,budgetFillPercent,sortBudgetCategories,budgetTargetsTotal,
-  sourceLabel,transactionDisplay};
+  budgetLedgerTotals,sourceLabel,transactionDisplay};
 });
