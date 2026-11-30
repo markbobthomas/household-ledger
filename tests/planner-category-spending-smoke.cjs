@@ -40,7 +40,7 @@ assert.equal(cents(byId('uncategorized')),0,'Unreviewed outgoing transfer is not
 assert.equal(cents(byId('savings-out')),0,'Paired own-account transfer never becomes spending');
 assert.equal(cents(byId('savings-in')),0,'Inbound half of transfer never becomes spending');
 assert.equal(cents(byId('cardpay')),0,'Even manually categorized card payment is not a new purchase');
-assert.equal(cents(byId('deferred')),0,'Pending outgoing transactions are not settled spending');
+assert.equal(cents(byId('deferred')),4500,'Pending owner-categorized bill is bank-recorded spending');
 assert.equal(cents({...byId('ambiguous'),reconciliationStatus:'ambiguous'}),0,
  'Ambiguous matching cannot double count an unknown bank transfer');
 assert.equal(cents(byId('income')),0,'Incoming money is not spending');
@@ -86,7 +86,7 @@ assert.ok(!history.budgetCardSettlementIds(byOneAccount).has('ach-checking'),
 const source=fixture.transactions.map(t=>({id:t.id,category:t.category,type:t.type,amount:t.amount}));
 assert.deepEqual(fixture.transactions.map(t=>({id:t.id,category:t.category,type:t.type,amount:t.amount})),source,
  'Reporting classification never changes the bank source');
-console.log('PASS categorized external outflows count once, paired/card/incoming/pending transfers excluded');
+console.log('PASS bank-recorded external outflows count once; linked transfers and repayments excluded');
 
 // Execute the real shared renderer aggregation with fictional reporting inputs.
 const vm=require('node:vm'),fs=require('node:fs');
@@ -100,8 +100,8 @@ const rows=[{id:'purchase',type:'expense',amount:100},{id:'refund',type:'refund'
  {id:'settlement',type:'expense',amount:500},byId('bill')];
 const totals=ctx.budgetAggregation(rows,[{cents:4000},{cents:-500}],
  {Groceries:100,Unbudgeted:0,Income:999,Transfer:999,Empty:'',Null:null},2,new Set(['settlement']));
-assert.equal(totals.postedCents,17500);
-assert.equal(totals.pendingCents,3000);
+assert.equal(totals.postedCents,20500);
+assert.equal(totals.pendingCents,0);
 assert.equal(totals.expectedCents,3500);
 assert.equal(totals.usedCents,24000);
 assert.equal(totals.totalBudgetCents,20000);
@@ -118,8 +118,8 @@ const confirmedBill={verified:true,rule:{id:'fictional-mortgage',kind:'event',ty
  accountId:'checking',category:'Housing'},category:'Housing'};
 assert.equal(Accounting.reportingMeasures(externalBill,new Set()).provisionalPendingSpendingCents,0,
  'An unmatched pending external transfer must not silently become an expense');
-assert.equal(Accounting.reportingMeasures(externalBill,new Set(),confirmedBill).provisionalPendingSpendingCents,234500,
- 'A uniquely confirmed pending mortgage is provisional Budget spending');
+assert.equal(Accounting.reportingMeasures(externalBill,new Set(),confirmedBill).postedSpendingCents,234500,
+ 'A uniquely confirmed pending mortgage is actual Budget spending');
 assert.equal(Accounting.reportingMeasures({...externalBill,pending:false},new Set(),confirmedBill).postedSpendingCents,234500,
  'The same mortgage counts once when posted, without modifying the bank source');
 assert.equal(Accounting.reportingMeasures({...externalBill,pairedTransactionId:'internal-peer'},new Set(),confirmedBill).provisionalPendingSpendingCents,0,
@@ -131,8 +131,8 @@ assert.equal(Accounting.reportingMeasures(externalBill,new Set(),{
  'A saved bill from another account cannot reclassify an unrelated transfer');
 const confirmedMap=new Map([[externalBill.id,confirmedBill]]);
 const confirmedTotals=ctx.budgetAggregation([externalBill],[],{Housing:2345},1,new Set(),confirmedMap);
-assert.equal(confirmedTotals.pendingCents,234500);
-assert.equal(confirmedTotals.postedCents,0);
+assert.equal(confirmedTotals.pendingCents,0);
+assert.equal(confirmedTotals.postedCents,234500);
 assert.equal(confirmedTotals.usedCents,234500);
 assert.equal(ctx.budgetAggregation([{...externalBill,pending:false}],[],
  {Housing:2345},1,new Set(),confirmedMap).postedCents,234500,
@@ -163,8 +163,8 @@ const liteForecast={asOf:'2026-10-28',bundle:{
 }};
 const liteBudget=Lite.build(liteState,liteForecast),
  housing=liteBudget.rows.find(r=>r.name==='Housing');
-assert.equal(housing.pendingCents,234500,
- 'Lite Budget reserves the real pending generic ACH under the confirmed recurring category');
+assert.equal(housing.spentCents,234500,
+ 'Lite Budget counts the real pending generic ACH under the confirmed recurring category');
 assert.equal(housing.expectedCents,0,
  'The expected due-today charge cannot duplicate its linked pending bank payment');
 assert.equal(housing.items.filter(r=>r.source==='pending').length,1);
