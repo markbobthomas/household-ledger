@@ -675,7 +675,8 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
    additions.get(String(row.id))?.category;
   let name=model.canonicalCategory(state(),sourceCategory)||'Other';
   if(['Income','Transfer'].includes(name))name='Other';
-  return [{id:row.id,name,cents:window.HouseholdAccounting.forecastSpendingCents(row),
+  return [{id:row.id,type:row.type,kind:row.kind,name,
+   cents:window.HouseholdAccounting.forecastSpendingCents(row),
    date:row.date,merchant:row.merchant,key:row.key}];
  });
  const byBank=new Map(postedBills.map(b=>[String(b.row.id),b]));
