@@ -190,6 +190,22 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 <p class="lite-share-footer" id="lite-share-footer" hidden><a id="lite-share-link" class="lite-share-link" href="/categorize/manage">Manage sharing</a></p>
 </main><script src="/ledger-presentation.js?v=shared-budget-20261130"></script><script>
 'use strict';
+// The shared Lite page is usable without sign-in. Read only the public theme
+// tokens, then update its header image, favicon and PWA manifest together.
+(function syncLiteThemeIcon(){
+ const colors=getComputedStyle(document.documentElement);
+ const pink=colors.getPropertyValue('--ledger-pink').trim().toLowerCase();
+ const green=colors.getPropertyValue('--ledger-green').trim().toLowerCase();
+ if(!/^#[a-f0-9]{6}$/.test(pink)||!/^#[a-f0-9]{6}$/.test(green))return;
+ const version='palette-v2-'+pink.slice(1)+'-'+green.slice(1);
+ const icon='/ledger-icon.png?v='+version;
+ document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(link=>link.href=icon);
+ const manifest=document.querySelector('link[rel="manifest"]');
+ if(manifest)manifest.href='/lite.webmanifest?v='+version;
+ const brand=document.querySelector('.brand-icon');
+ if(brand)brand.src=icon;
+})();
+
 const $=id=>document.getElementById(id);
 const presentation=window.HouseholdLedgerPresentation;
 const manage=location.pathname==='/categorize/manage',token=location.hash.slice(1);
