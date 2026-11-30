@@ -50,6 +50,12 @@ assert.match(server,/themeColors,categoryReviewDismissals,\.\.\.financial/);
 assert.match(server,/theme-colors[.]js'\)\.valid\(colors\)/);
 assert.match(server,/renderIcon\(requestPath\.slice\(1\),theme\)/);
 assert.match(server,/renderLiteManifest\(theme\)/);
+assert.match(server,/renderFullManifest\(theme\)/);
+assert.match(server,/'\/manifest[.]webmanifest':'application\/manifest[+]json'/);
+assert.match(planner,/config[.]assetVersion\(selected\)/);
+assert.match(planner,/manifest[.]webmanifest[?]v=/);
+assert.equal(theme.assetVersion({pink:'#f49ccc',green:'#132c22'}),
+ 'palette-v2-f49ccc-132c22');
 assert.match(server,/'Cache-Control':'no-store'/);
 assert.match(server,/--ledger-'\+key\+':'\+color/);
 const css=fs.readFileSync(path.join(root,'brand-palette.css'),'utf8');
