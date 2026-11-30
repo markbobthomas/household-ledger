@@ -447,8 +447,8 @@ assert(paidMovement.ledger.some(e=>e.recurringRuleId==='bank-transfer-plan'&&
 const depositNotYetPosted=futurePay([{...earlyPay,pending:true}]);
 assert(!depositNotYetPosted.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
  'A bank-recorded pending paycheck replaces the later expected paycheck');
-assert(depositNotYetPosted.ledger.some(e=>e.bankObservedPending&&e.type==='income'&&e.date===onPayday.asOf),
- 'A pending deposit missing from available bank cash is recognized exactly once on its observed day');
+assert(depositNotYetPosted.paymentReconciliations.some(e=>e.bankId===earlyPay.id&&e.status==='pending'),
+ 'The pending paycheck is linked to its one expected occurrence, not counted twice');
 
 // The bank can make a Friday paycheck AVAILABLE on Wednesday while still
 // labeling the original ACH as pending. Its CURRENT balance has not changed;
