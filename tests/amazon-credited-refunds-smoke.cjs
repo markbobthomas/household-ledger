@@ -55,7 +55,7 @@ const ambiguous=R.prepare({transactions:{
  b:charge('b','card-a',47,'2026-11-20')},ledgerAdjustments:{}},
  [chargeEvidence,refund(order(4),3100)]);
 assert.equal(Object.keys(ambiguous.refunds).length,0,'Repeated bank debits cannot be assigned arbitrarily');
-const ledger=M.migrate({accounts:[{id:'card-a',type:'credit'},{id:'card-b',type:'credit'}],
+const ledger=M.migrate({accounts:[{id:'card-a',name:'Fictional Card A',type:'credit'},{id:'card-b',name:'Fictional Card B',type:'credit'}],
  transactions:[{...purchase,type:'expense'}, {...otherCard,type:'expense'}],
  amazonRefunds:one.refunds});
 const rows=M.records(ledger),labeled=rows.find(t=>t.id==='single');
