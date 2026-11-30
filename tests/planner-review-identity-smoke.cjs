@@ -74,4 +74,46 @@ assert.equal(q.outstanding,0,'Ignoring both distinct streams clears the badge');
 delete prefs.predictions.repeatingRecommendationDecisions[keyA];
 q=check([salaryA,salaryB]);
 assert.equal(q.outstanding,1,'Undoing one stream restores exactly one task');
-console.log('PASS persisted ignored recurring identity across changed samples; preserve independent payroll phase and active totals');
+
+// Explicit decisions from older Review and History flows also remove tasks.
+// These decisions are NOT bank categories and must never mutate forecasts.
+const enc=(...parts)=>parts.map(encodeURIComponent).join('|');
+prefs={predictions:{
+ futureRecurrenceExclusions:{
+  [enc('checking','expense','fictional internet')]:{
+   accountId:'checking',type:'expense',merchant:'Fictional Internet',historyOptOut:true},
+  ['auto-series|'+encodeURIComponent('series|salary|phase-a')]:{
+   accountId:'checking',type:'income',merchant:'Fictional Payroll',
+   seriesKey:'series|salary|phase-a'}
+ },
+ historyPatternDecisions:{[enc('checking','expense','fictional parking','2500')]:'dismissed'},
+ plannerRoutineDecisions:{'expense|checking|fictional storage':{status:'excluded',amount:46}},
+ repeatingRecommendations:{},repeatingRecommendationDecisions:{}
+}};
+candidates=[
+ saved('inet','Fictional Internet',60),
+ saved('parking','Fictional Parking',25),
+ saved('storage','Fictional Storage',46),
+ {...saved('pay-one','Fictional Payroll',3100,'every-4-weeks','pa'),type:'income'},
+ {...saved('pay-two','Fictional Payroll',3200,'every-4-weeks','pb'),type:'income'}
+];
+q=check([]);
+assert.equal(q.outstanding,2,
+ 'Old Auto-predict off, pattern dismissals, and routine exclusions are all removed from active tasks');
+assert.equal(q.pending.length,2,'Independent payroll phases remain reviewable');
+assert.equal(q.ignored.length,3,'Older dismissed/excluded decisions remain in archived audit');
+assert.ok(q.ignored.every(row=>row.status==='excluded'&&row.priorExclusion));
+assert.equal(prefs.predictions.repeatingRecommendationDecisions.inet,undefined,
+ 'Preserving an older exclusion does not invent an unrelated new dismissal');
+delete prefs.predictions.futureRecurrenceExclusions[enc('checking','expense','fictional internet')];
+q=check([]);
+assert.equal(q.outstanding,3,'Restoring Auto-predict on reopens that recommendation');
+const fakeCategoryQueue=()=>({transactions:Array.from({length:22},()=>({})),plans:[]});
+context.model.categoryReviewQueue=fakeCategoryQueue;
+q=check([]);
+assert.equal(q.outstanding,25,
+ 'A 22-task category backlog stays counted and is never confused with ignored recurring suggestions');
+assert.equal(q.categoryCount,22);
+assert.equal(q.ignored.length,2);
+context.model.categoryReviewQueue=()=>({transactions:[],plans:[]});
+console.log('PASS recurring ignore identity, older exclusions, independent phases and audited category totals');
