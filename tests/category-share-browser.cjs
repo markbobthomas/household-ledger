@@ -12,6 +12,10 @@ const token='a'.repeat(64);
 module.exports=(async()=>{
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/ledger-presentation.js'){
+   res.writeHead(200,{'Content-Type':'text/javascript'});
+   return res.end(fs.readFileSync(path.join(__dirname,'../ledger-presentation.js'),'utf8'));
+  }
   if(url.pathname==='/brand-palette.css'){
    res.writeHead(200,{'Content-Type':'text/css'});
    return res.end(fs.readFileSync(path.join(__dirname,'../brand-palette.css'),'utf8')+
