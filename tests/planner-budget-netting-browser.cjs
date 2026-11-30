@@ -441,7 +441,7 @@ module.exports=(async()=>{
    assert.match(await statement.innerText(),/Current · open/);
    assert.match(await statement.innerText(),/Posted net charges/);
    assert.match(await statement.innerText(),/Predicted net charges/);
-   assert.match(await statement.innerText(),/Expected card payment/);
+   assert.match(await statement.innerText(),/Ledger planned payment/);
    assert.match(await statement.innerText(),/2026/,
     name+': rendered statement period includes the year');
    await periodSelect.selectOption('2026-10-18');

@@ -613,16 +613,20 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
    // produce a falsely low payment cap for the following statement.
    if(due<asOf&&!paid)unreconciledOverdue=true;
    const postedPaymentTotal=round(postedForCycle.reduce((n,t)=>n+t.amount,0));
-   if(paid&&Math.abs(postedPaymentTotal-amount)>.011){
-    const message=card.name+': actual payment '+postedPaymentTotal.toFixed(2)+
-     ' differs from planned '+amount.toFixed(2)+'; confirm any remaining balance.';
+   // A bank payment is authoritative even when it differs from Ledger's
+   // reconstructed statement estimate. Variance alone is not an unpaid bill.
+   // Only an entered, already-issued FULL statement with a smaller recorded
+   // settlement justifies a balance-check reminder (not bank approval).
+   const issuedShortfall=paid&&confirmedFirst&&method==='statement'&&
+    postedPaymentTotal+.011<amount;
+   if(issuedShortfall){
+    const message=card.name+': bank-recorded payment '+postedPaymentTotal.toFixed(2)+
+     ' is below the entered issued statement amount '+amount.toFixed(2)+
+     '. Check with the issuer whether any balance remains; the bank payment is unchanged.';
     warnings.push(message);
-    // Keep the private card/cycle identity separate from display strings so
-    // actionable banners can open the exact statement without fuzzy lookup.
+    // Suggested matches are advisory; they never create additional payments.
     warningActions.push({message,kind:'card-payment-difference',
      cardId:id,periodEnd:cycleClose,
-     // The acknowledgement expires if the planned amount or any settled
-     // payment changes, so a new bank posting can surface the warning again.
      signature:[amount.toFixed(2),postedPaymentTotal.toFixed(2),
       ...postedForCycle.map(p=>String(p.id)+'@'+p.date+':'+p.amount.toFixed(2)).sort()].join('|'),
      difference:round(amount-postedPaymentTotal),
