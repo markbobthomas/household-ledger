@@ -2502,8 +2502,11 @@ function historyInsights(rows,view,options={}){
       escapeHTML(g.name)+'" title="Show category expenses" aria-expanded="false"'+
       ((g.items||[]).length?'':' disabled')+'>'+
      '<span class="history-category-name">'+escapeHTML(categoryLabel(g.name))+
-      '<small>'+((g.items||[]).length?'View '+g.items.length+' transaction'+(g.items.length===1?'':'s'):'No transactions')+
-       (g.expectedCount?' · '+g.expectedCount+' expected':'')+'</small></span></button></div>'+
+      '<small>'+(g.count+(g.pendingCount||0))+' transaction'+
+       (g.count+(g.pendingCount||0)===1?'':'s')+
+       (g.expectedCount?' · '+g.expectedCount+' expected':'')+
+       ((g.items||[]).length?' · View '+g.items.length+' item'+(g.items.length===1?'':'s'):'')+
+       '</small></span></button></div>'+
      '<strong class="history-category-actual history-budget-card-used'+(budgetOver(g)?' over':'')+
        '" data-budget-marker title="'+escapeHTML(
         cash((g.cents+(g.pendingCents||0))/100)+' bank recorded · '+
