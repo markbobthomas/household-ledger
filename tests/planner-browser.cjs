@@ -2009,7 +2009,7 @@ module.exports=(async()=>{
      .textContent.match(/\d+/)?.[0]||0);
     return {categories:parse('categories'),earlier:parse('earlier'),
      suggestions:parse('suggestions'),payments:parse('payments'),
-     ignored:parse('ignored')};
+     ignored:parse('ignored'),dismissed:parse('dismissed-categories')};
    });
    const unresolvedFromHeader=Number((await page.locator('.review-queue-controls>strong').innerText())
     .match(/\d+/)?.[0]||0);
@@ -2021,8 +2021,12 @@ module.exports=(async()=>{
    assert.equal(countParts.ignored,await page.locator(
     '.ignored-legacy-estimates [data-legacy-estimate],'+
     '.ignored-repeating [data-recommended-repeat],'+
-    '.overdue-ignored [data-ignored-overdue-item]').count(),
+    '.overdue-ignored [data-ignored-overdue-item],'+
+    '.ignored-category-reviews [data-ignored-category-item]').count(),
     'Every archived ignored/excluded item is visible but not counted');
+   assert.equal(countParts.dismissed,await page.locator(
+    '[data-ignored-category-item]').count(),
+    'Category dismissals are separately itemized and never treated as actionable');
    const reviewTitleSize=await page.locator('.reviews-page .review-intro h2')
     .evaluate(el=>getComputedStyle(el).fontSize);
    assert.equal(reviewTitleSize,mobile?'18px':'20px',
