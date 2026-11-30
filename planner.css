@@ -7210,13 +7210,15 @@ a:hover{color:var(--ledger-green-ink)}
  background:var(--budget-over-pink)!important;
 }
 .history-page .history-budget-card-controls{
- display:flex;align-items:center;justify-content:space-between;gap:12px;
- margin:8px 0 2px;font-size:12px;color:#637467;
+ display:grid;grid-template-columns:max-content minmax(0,1fr);
+ align-items:start;gap:8px 12px;
+ margin:8px 0 2px;font-size:12px;color:#637467;min-width:0;
 }
 .history-page .history-category-item .history-category-budget{
  display:flex!important;align-items:center;gap:7px;
  align-self:auto!important;grid-column:auto!important;grid-row:auto!important;
- flex:0 1 auto;min-width:0;width:auto!important;
+ flex:1 1 auto;flex-wrap:wrap;justify-content:flex-end;
+ min-width:0;max-width:100%;width:100%!important;
  transform:none!important;text-align:right;
 }
 .history-page .history-category-item .history-budget-target{
@@ -7224,8 +7226,9 @@ a:hover{color:var(--ledger-green-ink)}
  color:var(--ledger-green-ink);white-space:nowrap;
 }
 .history-page .history-category-item .history-budget-difference{
- margin:0;font-size:11px!important;line-height:1.3!important;
- text-align:right;white-space:nowrap;
+ position:static!important;top:auto!important;right:auto!important;
+ max-width:100%;margin:0;font-size:11px!important;line-height:1.3!important;
+ text-align:right;white-space:normal;overflow-wrap:anywhere;
 }
 .history-page .history-category-item .history-budget-details{
  display:flex!important;grid-column:auto!important;grid-row:auto!important;
