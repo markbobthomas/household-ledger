@@ -460,8 +460,9 @@ function categoryReviewQueue(state){
    if(!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
    return {kind:'transaction',id:String(t.id),category,
     creditKind:uncertainCredit,
+    cardCredit:uncertainCredit&&t.accountingKind==='unclassified_card_credit',
     reason:uncertainCredit?(t.accountType==='credit'?
-     'Card credit — confirm Refund or Card Payment / Transfer':
+     'Card credit — choose Refund, Card payment, or Other credit':
      'Incoming credit — choose Income, Refund, or Transfer'):
      refundConflict?'Merchant refund — confirm the purchase category':
      missing?'Missing category':'Low-confidence automatic category',
