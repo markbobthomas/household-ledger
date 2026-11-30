@@ -2196,7 +2196,7 @@ async function start(port=Number(env.PORT||8788)){
      account=state.accounts.find(a=>String(a.id)===String(tx?.accountId)),
      type=String(account?.type||'').toLowerCase(),
      card=type==='credit',
-     cash=['checking','savings'].includes(type),
+     cash=type!=='credit'&&type!=='loan',
      allowed=card?['refund','card_payment','transfer','reset']:
       ['income','refund','transfer','reset'];
     // Never classify a card credit as payroll. A loan credit, debit, or
