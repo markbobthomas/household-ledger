@@ -25,6 +25,24 @@ assert.deepEqual(P.budgetLedgerTotals({postedCents:3000,pendingCents:900,expecte
 assert.equal(P.budgetLedgerTotals({postedCents:-700,pendingCents:200,expectedCents:100},
  {Food:0}).usedCents,-400,
  'A bank-recorded refund reverses spending and pending is still included');
+const split=P.budgetParts({amazonAllocation:{lines:[
+ {category:'Home',cents:720,title:'Lamp'},{category:'Shopping',cents:280,title:'Wire'}]}},
+ 1000,'Other');
+assert.deepEqual(split,[
+ {category:'Home',cents:720,title:'Lamp',lineIndex:0},
+ {category:'Shopping',cents:280,title:'Wire',lineIndex:1}]);
+assert.equal(split.reduce((n,p)=>n+p.cents,0),1000);
+assert.deepEqual(P.budgetParts({amazonAllocation:{lines:[
+ {category:'Home',cents:720,title:'Lamp'}]}},1000,'Shopping'),
+ [{category:'Shopping',cents:1000,title:'',lineIndex:null}],
+ 'An incomplete item allocation cannot lose or duplicate bank spending');
+assert.deepEqual(P.budgetParts({budgetRefundParts:[
+ {category:'Home',cents:-250},{category:'Shopping',cents:-150}]},-400,'Other'),[
+ {category:'Home',cents:-250,title:'',lineIndex:null},
+ {category:'Shopping',cents:-150,title:'',lineIndex:null}]);
+assert.deepEqual(P.budgetParts({pending:true},0,'Shopping'),
+ [{category:'Shopping',cents:0,title:'',lineIndex:null}],
+ 'Pending activity is handled once, outside posted-only splits');
 assert.deepEqual(P.transactionDisplay({id:'x',merchant:'Amazon',
  editableNote:'Possible Amazon: Garden hose',accountLabel:'Visa',source:'pending'}),
  {merchant:'Amazon',note:'Garden hose',source:'Pending',account:'Visa',editable:true});
