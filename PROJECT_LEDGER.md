@@ -128,3 +128,7 @@ Earlier 2026-11-27 TinyFish setup, API and cost-policy decisions are preserved *
 Archived 2026-11-27 decisions: [November 27 recent-decision archive](docs/archive/PROJECT_LEDGER_recent_2026-11-27.md). Every dated entry was preserved before being condensed here.
 
 Older 2026-11-28 Amazon/TinyFish records and mobile experiment history are preserved verbatim in [the historical archive](docs/archive/PROJECT_LEDGER_2026-11-28_payment_first_tail.md).
+
+
+### Shared transaction recurring disclosure
+Bank history and forecast transaction editors now keep recurring controls collapsed by default using the same native disclosure. Ordinary transaction fields and occurrence actions remain visible. Dedicated repeating-plan editors remain unchanged. No forecast or bank accounting logic changed.
