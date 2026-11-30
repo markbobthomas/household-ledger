@@ -260,7 +260,7 @@ body.ledger-app .topbar h1{
  font-weight:850!important;letter-spacing:-.7px!important;
 }
 body.ledger-app .topbar h1::before{
- background:var(--ledger-pink) url('/ledger-icon.png?v=brand-neon-v2') center/cover no-repeat!important;border-radius:5px!important;
+ background:var(--ledger-pink) var(--ledger-icon-url) center/cover no-repeat!important;border-radius:5px!important;
  box-shadow:none!important;width:25px;height:25px;
 }
 body.ledger-app .main-navigation{
@@ -585,3 +585,24 @@ body.ledger-app .ledger-account-name-error{grid-column:1/-1;margin:0;color:#b423
  body.ledger-app .ledger-account-name-row label{grid-column:1/-1}
  body.ledger-app .ledger-account-name-row button{grid-row:auto}
 }
+
+/* Persisted household brand palette selectors. Colors themselves are not
+   redefined here; all screens consume the three root CSS variables. */
+body.ledger-app .ledger-theme-settings{margin-bottom:18px}
+body.ledger-app .ledger-theme-settings>.lead{margin:0 0 18px;max-width:740px}
+body.ledger-app .ledger-theme-group{min-width:0;border:0;border-top:1px solid #e4e9ed;margin:16px 0 0;padding:14px 0 0}
+body.ledger-app .ledger-theme-group legend{float:left;width:100%;padding:0 0 10px;font-size:15px;font-weight:760;color:#26394a}
+body.ledger-app .ledger-theme-swatches{clear:both;display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));gap:10px}
+body.ledger-app .ledger-theme-choice{position:relative;display:flex;align-items:center;gap:9px;min-height:52px;min-width:0;padding:7px 9px;border:1px solid #dae2e9;border-radius:11px;background:#fff;cursor:pointer;line-height:1.25}
+body.ledger-app .ledger-theme-choice input{position:absolute;width:1px;height:1px;opacity:0}
+body.ledger-app .ledger-theme-dot{height:30px;width:30px;flex:none;border-radius:50%;background:var(--ledger-swatch);border:2px solid #fff;box-shadow:0 0 0 1px #8999a3}
+body.ledger-app .ledger-theme-name{font-size:12px;color:#243648;font-weight:650;overflow-wrap:break-word}
+body.ledger-app .ledger-theme-choice:has(input:checked){border-color:#667d8e;background:#f5f8fa}
+body.ledger-app .ledger-theme-choice input:checked+.ledger-theme-dot{box-shadow:0 0 0 3px #354e62}
+body.ledger-app .ledger-theme-choice input:focus-visible+.ledger-theme-dot{outline:3px solid #175dad;outline-offset:4px}
+body.ledger-app .ledger-theme-choice:has(input:disabled){opacity:.65;cursor:wait}
+body.ledger-app .ledger-theme-feedback{min-height:20px;margin:10px 0 0;color:#263f53;font-size:13px;font-weight:650}
+@media(max-width:430px){body.ledger-app .ledger-theme-swatches{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+body.ledger-app .ledger-theme-choice{gap:6px;padding:7px 6px;min-height:53px}
+body.ledger-app .ledger-theme-dot{height:26px;width:26px}
+body.ledger-app .ledger-theme-name{font-size:11px}}
