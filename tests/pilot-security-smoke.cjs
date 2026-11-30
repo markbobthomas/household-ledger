@@ -140,6 +140,10 @@ function post(route,body={},cookie='',extra={}){
   assert.equal((await get('/api/ledger?source=browser',false)).status,401,'Query parameters do not bypass authentication');
   const link=await get('/bank-connect',true);assert.equal(link.status,200);assert.match(link.body,/Connect new accounts/,'Plaid authorization available on same website');
   assert.equal((await get('/pilot/data-source.js',true)).status,200);
+  assert.equal((await get('/ledger-budget.css',true)).status,200,
+   'Full Budget stylesheet is authenticated and available');
+  assert.equal((await get('/ledger-budget.css',false)).status,303,
+   'Lite share recipients cannot use a CSS route to access Full Ledger');
   assert.equal((await get('/modern.css',true)).status,404,
    'Retired stylesheet is not served from private Ledger');
   assert.doesNotMatch(ledger.body,/modern[.]css/,
