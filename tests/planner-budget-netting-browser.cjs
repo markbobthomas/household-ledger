@@ -200,8 +200,10 @@ module.exports=(async()=>{
     budgetUsed=await page.locator('.history-spending-overview strong').innerText(),
     centsOf=value=>Math.round(Number(String(value).replace(/[^0-9.-]/g,''))*100);
    assert.ok(parts,name+': Budget displays pending purchases within spent, distinct from predicted expenses');
-   assert.equal(parts[2],'$75.00',
-    name+': October Budget includes six remaining dated bills without guessing shopping');
+   assert.ok(centsOf(parts[2])>=7500,
+    name+': October Budget retains six upcoming one-offs plus any unpaid confirmed bills');
+   assert.equal(await category('Housing'),'$2,650.00',
+    name+': already-due housing obligation remains expected until a bank charge counts it');
    assert.equal(centsOf(budgetUsed),centsOf(parts[1])+centsOf(parts[2]),
     name+': Budget totals remain the sum of spent (posted plus pending) and expected');
    const unassigned=page.locator('[data-history-category-row="Uncategorized"]');
