@@ -21,6 +21,20 @@ function build(state,prepared){
  const monthRows=all.filter(r=>r.date.slice(0,7)===month);
  const prefs=ledger.predictions||{},targets=prefs.categoryMonthlyBudgets||{};
  const notes=prefs.transactionNotes||{};
+ const accountIds=new Set((state.accounts||[]).map(a=>String(a.id)));
+ const postedBills=all.flatMap(row=>{
+  const amount=Number(row.amount);
+  if(!accountIds.has(String(row.accountId))||row.pairedTransactionId||
+     !(row.type==='expense'||row.type==='transfer'&&row.cashDirection==='out')||
+     settlements.has(String(row.id))||row.accountingKind==='card_payment'||
+     row.accountingKind==='internal_transfer'&&row.type!=='transfer'||
+     !Number.isFinite(amount)||amount<=0)return [];
+  const matches=T.historicalScheduleMatches(row,ledger.accounts||[],prefs.futureRecurringRules||[])
+   .filter(r=>r.kind!=='movement'&&(r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out'));
+  return matches.length===1?[{row,rule:matches[0]}]:[];
+ });
+ const confirmedBills=new Map(postedBills.map(b=>[String(b.row.id),{...b,category:
+  model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
  const editableIdentity=(row,source)=>{
   const raw=state.transactions?.[String(row.id)];
   return raw&&Boolean(raw.pending)===(source==='pending')&&
@@ -37,7 +51,7 @@ function build(state,prepared){
  };
  let spentCents=0,pendingCents=0,expectedCents=0;
  for(const row of monthRows){
-  const measure=Accounting.reportingMeasures(row,settlements);
+  const measure=Accounting.reportingMeasures(row,settlements,confirmedBills.get(String(row.id)));
   const posted=measure.postedSpendingCents,pending=measure.provisionalPendingSpendingCents;
   if(!posted&&!pending)continue;
   spentCents+=posted;pendingCents+=pending;
@@ -57,13 +71,13 @@ function build(state,prepared){
      category:category.name});
    }
   }else if(posted){
-   const category=group(row.category||'Other');
+   const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
    category.spentCents+=posted;
    category.items.push({date:row.date,merchant,cents:posted,source:'posted',...refundInfo,
     ...editableIdentity(row,'posted'),lineIndex:null,category:category.name});
   }
   if(pending){
-   const category=group(row.category||'Other');
+   const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
    category.pendingCents+=pending;
    category.items.push({date:row.date,merchant,cents:pending,source:'pending',...refundInfo,
     ...editableIdentity(row,'pending'),lineIndex:null,category:category.name});
@@ -75,18 +89,6 @@ function build(state,prepared){
    .map(r=>[String(r.id),r]));
   const additions=new Map((prefs.futureTransactionAdds||[])
    .map(r=>[String(r.id),r]));
-  const accountIds=new Set((state.accounts||[]).map(a=>String(a.id)));
-  const postedBills=all.flatMap(row=>{
-   const amount=Number(row.amount);
-   if(!accountIds.has(String(row.accountId))||row.pairedTransactionId||
-      !(row.type==='expense'||row.type==='transfer'&&row.cashDirection==='out')||
-      settlements.has(String(row.id))||row.accountingKind==='card_payment'||
-      row.accountingKind==='internal_transfer'&&row.type!=='transfer'||
-      !Number.isFinite(amount)||amount<=0)return [];
-   const matches=T.historicalScheduleMatches(row,ledger.accounts||[],prefs.futureRecurringRules||[])
-    .filter(r=>r.kind!=='movement'&&(r.type==='expense'||r.type==='transfer'&&r.cashDirection==='out'));
-   return matches.length===1?[{row,rule:matches[0]}]:[];
-  });
   const seen=new Set();
   for(const event of projection.events||[]){
    if(event.transferGroupId||event.date<=asOf||event.date.slice(0,7)!==month)continue;
