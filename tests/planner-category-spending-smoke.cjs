@@ -107,3 +107,34 @@ assert.equal(totals.usedCents,24000);
 assert.equal(totals.totalBudgetCents,20000);
 assert.equal(totals.totalBudgetPercent,120);
 assert.equal(Accounting.cardActivityCents(byId('bill')),0,'Purchase-only reports exclude categorized outward transfers');
+
+
+// A fictional mortgage is bank-coded as a generic external transfer. It only
+// becomes Budget spending after an unambiguous owner-confirmed recurring match.
+const externalBill={id:'fictional-external-bill',date:'2026-10-12',amount:2345,
+ accountId:'checking',accountType:'checking',type:'transfer',
+ accountingKind:'internal_transfer',cashDirection:'out',category:'Transfer',pending:true};
+const confirmedBill={rule:{id:'fictional-mortgage',kind:'event',type:'expense',
+ accountId:'checking',category:'Housing'},category:'Housing'};
+assert.equal(Accounting.reportingMeasures(externalBill,new Set()).provisionalPendingSpendingCents,0,
+ 'An unmatched pending external transfer must not silently become an expense');
+assert.equal(Accounting.reportingMeasures(externalBill,new Set(),confirmedBill).provisionalPendingSpendingCents,234500,
+ 'A uniquely confirmed pending mortgage is provisional Budget spending');
+assert.equal(Accounting.reportingMeasures({...externalBill,pending:false},new Set(),confirmedBill).postedSpendingCents,234500,
+ 'The same mortgage counts once when posted, without modifying the bank source');
+assert.equal(Accounting.reportingMeasures({...externalBill,pairedTransactionId:'internal-peer'},new Set(),confirmedBill).provisionalPendingSpendingCents,0,
+ 'A linked household transfer never becomes a mortgage expense');
+assert.equal(Accounting.reportingMeasures(externalBill,new Set(['fictional-external-bill']),confirmedBill).provisionalPendingSpendingCents,0,
+ 'Verified card settlements remain excluded even with an obsolete bill link');
+assert.equal(Accounting.reportingMeasures(externalBill,new Set(),{
+ rule:{...confirmedBill.rule,accountId:'other-account'}}).provisionalPendingSpendingCents,0,
+ 'A saved bill from another account cannot reclassify an unrelated transfer');
+const confirmedMap=new Map([[externalBill.id,confirmedBill]]);
+const confirmedTotals=ctx.budgetAggregation([externalBill],[],{Housing:2345},1,new Set(),confirmedMap);
+assert.equal(confirmedTotals.pendingCents,234500);
+assert.equal(confirmedTotals.postedCents,0);
+assert.equal(confirmedTotals.usedCents,234500);
+assert.equal(ctx.budgetAggregation([{...externalBill,pending:false}],[],
+ {Housing:2345},1,new Set(),confirmedMap).postedCents,234500,
+ 'An actual confirmed mortgage replaces the provisional amount rather than doubling it');
+console.log('PASS confirmed external mortgage transfers bridge pending and posted Budget amounts');
