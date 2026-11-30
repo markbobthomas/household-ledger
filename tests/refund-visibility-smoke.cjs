@@ -201,7 +201,7 @@ const liteCash={
  ledgerAdjustments:{predictions:{transactionNotes:{},categoryMonthlyBudgets:{Shopping:180}}}
 };
 const liteView=Budget.build(liteCash,{asOf:'2026-11-28'});
-assert.equal(liteView.rows.flatMap(g=>g.items).find(x=>x.id==='checking-purchase')?.refundStatus,
+assert.equal(liteView.rows.flatMap(g=>g.items).find(x=>x.id===bankOnly.get('checking-purchase').id)?.refundStatus,
  'refunded','Lite Budget must show the same independently bank-reconciled refund');
 
 console.log('PASS refund status: bank-only checking/card, full/partial, ambiguous, pending, cross-account, net budget, Lite');
