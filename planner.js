@@ -408,7 +408,11 @@ function cardStatementPreview(s,bundle,cardId){
      p.autopayEnabled?'Planned '+escapeHTML(dayLabel(p.withdrawalDate))+' · '+escapeHTML(p.fromName):
      'No autopay · no withdrawal planned')+'</strong></div>'+
    (p.alreadyPaid&&Math.abs(p.actualPaymentAmount-p.amount)>.011?
-    '<p class="card-preview-caveat">Posted payment differs from the estimate. Review any remaining balance on the card.</p>':'')+
+    '<p class="card-preview-caveat">'+
+     (p.confirmed&&p.method==='statement'&&p.actualPaymentAmount<p.amount-.011?
+      'The recorded payment is below the entered issued statement amount. Check with the issuer whether a balance remains.':
+      'The recorded bank payment differs from Ledger’s planned amount. This is informational, not an unpaid bill.')+
+    '</p>':'')+
    (!p.alreadyPaid&&p.lastPostedPayment?
     '<p class="card-preview-caveat">Last actual card payment: '+
      escapeHTML(dayLabel(p.lastPostedPayment.date))+' · '+cash(p.lastPostedPayment.amount)+
@@ -1798,10 +1802,10 @@ function billsStatementsPage(bundle,s){
    accountId+'|'+p.periodEnd]===reviewAction.signature),
   reviewPanel=reviewAction?
    '<section class="bills-payment-reconciliation" data-card-payment-reconciliation>'+
-    '<strong>'+(paymentReviewed?'Reviewed payment difference':'Review payment difference')+'</strong>'+
+    '<strong>'+(paymentReviewed?'Issued balance reminder dismissed':'Check issued statement payment')+'</strong>'+
     '<p>'+(!paymentReviewed?
-     'Ledger found a difference from the planned amount. These are possible explanations, not confirmed additional payments.':
-     'Review acknowledged. Bank records and future payment estimates were not changed.')+'</p>'+
+     'A recorded payment is below the entered issued statement amount. Check with the card issuer whether anything remains due. This is not a request to approve the bank transaction.':
+     'Reminder dismissed. The bank payment and future estimates remain unchanged.')+'</p>'+
     (!paymentReviewed?
      (reviewAction.suggestions?.length?
       '<div class="bills-payment-suggestions">'+reviewAction.suggestions.map(item=>
@@ -1811,12 +1815,12 @@ function billsStatementsPage(bundle,s){
         ' · '+escapeHTML(item.side)+(item.pending?' · Pending':' · Posted')+
         '</small><small>'+escapeHTML(item.reason)+'</small></span>'+
         '<strong>'+cash(item.amount)+'</strong></div>').join('')+'</div>':
-      '<p>No separate payment matching the difference was found in nearby checking or card records. The original estimate may simply have been different from what was due.</p>')+
-     '<p>Check the issuer statement before assuming this amount is still owed. Ledger will not book these suggestions as payments.</p>':'')+
+      '<p>No other nearby payment record was identified. This does not establish that a balance is owed.</p>')+
+     '<p>Only the issuer can confirm any remaining balance. Ledger does not create or modify bank payments from these suggestions.</p>':'')+
     '<button type="button" class="btn" data-card-payment-review-toggle="1"'+
       ' data-review-card-id="'+escapeHTML(accountId)+'"'+
       ' data-review-period="'+escapeHTML(p.periodEnd)+'">'+
-      (paymentReviewed?'Reopen review':'Mark reviewed — keep bank payment')+'</button>'+
+      (paymentReviewed?'Show reminder again':'Dismiss balance reminder')+'</button>'+
    '</section>':'',
   details='<div class="bills-statement-detail">'+
    '<div><span>Posted net charges</span><strong>'+cash(posted)+'</strong></div>'+
@@ -1824,7 +1828,7 @@ function billsStatementsPage(bundle,s){
     '<div><span>Predicted net charges</span><strong>'+cash(forecast)+'</strong></div>'+
     '<div><span>Estimated statement</span><strong>'+cash(statementAmount)+'</strong></div>'+
     '<div><span>Payment due</span><strong>'+escapeHTML(dayLabel(p.dueDate))+'</strong></div>'+
-    '<div><span>Expected card payment</span><strong>'+
+    '<div><span>Ledger planned payment</span><strong>'+
      (p.autopayEnabled?cash(p.amount):'No autopay')+'</strong></div>'+
     '<div><span>Payment status</span><strong>'+
      (p.alreadyPaid?(p.paymentStatus==='pending'?'Received · pending':'Posted'):'Not yet recorded')+'</strong></div>'+
@@ -1832,13 +1836,16 @@ function billsStatementsPage(bundle,s){
      '<div><span>Bank-recorded payment</span><strong>'+cash(p.actualPaymentAmount)+'</strong></div>'+
      '<div><span>Bank payment date</span><strong>'+escapeHTML(dayLabel(p.actualPaymentDate))+'</strong></div>':'')+
     (p.alreadyPaid&&Math.abs(Number(p.actualPaymentAmount)-Number(p.amount))>.011?
-     '<div data-bills-payment-difference><span>Difference from estimate</span><strong>'+
+     '<div data-bills-payment-difference><span>Difference from plan</span><strong>'+
       cash(Math.abs(Number(p.amount)-Number(p.actualPaymentAmount)))+
       (Number(p.actualPaymentAmount)<Number(p.amount)?' less':' more')+'</strong></div>':'')
    )+
   '</div>'+
   (!historical&&p.alreadyPaid&&Math.abs(Number(p.actualPaymentAmount)-Number(p.amount))>.011?
-   '<p class="bills-payment-review-help">Ledger compares the bank-recorded payment with a planned estimate. A difference does not necessarily mean an unpaid balance. Check the card issuer statement and current balance to confirm whether anything else is due.</p>':'')+
+   '<p class="bills-payment-review-help">'+
+    (p.confirmed&&p.method==='statement'&&Number(p.actualPaymentAmount)<Number(p.amount)-.011?
+     'The recorded payment is lower than the entered issued statement amount. Check with the issuer whether any balance remains; Ledger never changes the bank payment.':
+     'The bank-recorded payment is the actual payment. This difference is between Ledger’s plan and reality, not an unpaid bill or a decision requiring approval.')+'</p>':'')+
   reviewPanel,
 
   cycle='<details class="bills-statement-cycle" data-bills-statement="'+
