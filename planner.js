@@ -3252,10 +3252,12 @@ function reviewQueue(bundle,s){
   legacySeries=migration.approvedOnly?[]:migration.legacySeries||[],
   findOwner=auto=>recommendations.find(r=>(r.activeLegacyStreams||[]).includes(auto.seriesKey)),
   legacyItems=legacySeries.map(auto=>({auto,owner:findOwner(auto)})),
-  decisionsNeeded=legacyItems.filter(({owner})=>!owner||owner.status==='pending').length,
+  legacyPending=legacyItems.filter(({owner})=>!owner||owner.status==='pending'),
+  legacyIgnored=legacyItems.filter(({owner})=>owner?.status==='ignored'),
+  decisionsNeeded=legacyPending.length,
   pending=recommendations.filter(r=>r.status==='pending'&&!r.activeLegacyStreams?.length),
   ignored=recommendations.filter(r=>r.status==='ignored'&&!r.activeLegacyStreams?.length);
- return {recommendations,legacyItems,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,
+ return {recommendations,legacyItems,legacyPending,legacyIgnored,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,
   categoryIssues,categoryCount,
   outstanding:decisionsNeeded+pending.length+overdue.length+categoryCount};
 }
@@ -3336,8 +3338,8 @@ function sortedReviewRows(items,dateOf,nameOf,amountOf){
  });
 }
 function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
- // Reuse the count's exact queue, including distinct unsaved legacy streams.
- const {recommendations,legacyItems,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,categoryIssues,categoryCount}=queue;
+ // Count only decisions still required; retain ignored legacy evidence for undo.
+ const {recommendations,legacyItems,legacyPending,legacyIgnored,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,categoryIssues,categoryCount}=queue;
  const paneCounts={categories:categoryCount,payments:overdue.length,
   earlier:decisionsNeeded,suggestions:pending.length};
  if(!['all','categories','payments','earlier','suggestions'].includes(reviewPane))reviewPane='all';
@@ -3548,15 +3550,20 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
   (legacyItems.length?
    '<section class="panel legacy-repeating-panel" data-active-legacy-estimates>'+
     '<div class="section-title"><h2>Earlier estimates to confirm</h2>'+
-     '<strong class="legacy-estimate-count" data-legacy-estimate-count="'+legacyItems.length+'">'+
-      legacyItems.length+' UNSAVED</strong></div>'+
+     '<strong class="legacy-estimate-count" data-legacy-estimate-count="'+decisionsNeeded+'">'+
+      decisionsNeeded+' TO REVIEW</strong></div>'+
     '<p class="lead">These '+legacyItems.length+' repeating payment'+
       (legacyItems.length===1?' is':'s are')+
       ' already affecting your projected balance without an approved prediction. '+
       (decisionsNeeded?decisionsNeeded+' still need'+(decisionsNeeded===1?'s':'')+' a decision. ':
        'All have review decisions. ')+
       'Ignoring one does not remove it from the forecast until the final switch below.</p>'+
-    '<div class="legacy-estimate-list">'+reviewLegacy(legacyItems).map(legacyCard).join('')+'</div>'+
+    '<div class="legacy-estimate-list">'+reviewLegacy(legacyPending).map(legacyCard).join('')+'</div>'+
+    (legacyIgnored.length?
+     '<details class="ignored-legacy-estimates"><summary>Ignored earlier estimates ('+
+      legacyIgnored.length+')</summary>'+
+      '<p class="audit-footnote">These are excluded from Things to check counts but still affect your projected balance until you switch to saved predictions only.</p>'+
+      '<div class="ignored-repeating-items">'+reviewLegacy(legacyIgnored).map(legacyCard).join('')+'</div></details>':'')+
     '<div class="recurrence-transition"><p class="lead">'+
       (decisionsNeeded?'Review or ignore the highlighted payment'+(decisionsNeeded===1?'':'s')+
        ' before switching.':'You can now turn off the older automatic estimates.')+

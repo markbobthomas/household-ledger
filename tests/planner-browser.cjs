@@ -1985,6 +1985,22 @@ module.exports=(async()=>{
    await page.locator('.attention-link[data-view="reviews"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    assert.equal(await page.locator('.review-intro h2').innerText(),'Things to check');
+   const activeLegacyCounter=page.locator('[data-legacy-estimate-count]');
+   if(await activeLegacyCounter.count()){
+    const listedCount=await page.locator('.legacy-estimate-list > .review-candidate').count();
+    assert.equal(Number(await activeLegacyCounter.getAttribute('data-legacy-estimate-count')),
+     listedCount,'Earlier estimate count excludes ignored items in collapsed archive');
+    assert.match(await activeLegacyCounter.innerText(),/TO REVIEW/,
+     'Ignored legacy estimates are not labeled as new tasks');
+    const archive=page.locator('.ignored-legacy-estimates');
+    if(await archive.count()){
+     const archivedCount=await archive.locator('.review-candidate').count();
+     assert.equal(await archive.locator('summary').innerText(),
+      'Ignored earlier estimates ('+archivedCount+')',
+      'Archived estimates remain accessible and have a separate accurate count');
+     assert.equal(await archive.locator('details').count(),0);
+    }
+   }
    const reviewTitleSize=await page.locator('.reviews-page .review-intro h2')
     .evaluate(el=>getComputedStyle(el).fontSize);
    assert.equal(reviewTitleSize,mobile?'18px':'20px',
