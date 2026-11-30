@@ -139,7 +139,10 @@ function initialKind(t,account){
  // assigns a generic TRANSFER_OUT personal-finance category. Card settlements
  // reduce card debt (incoming credit); outgoing card transfers need explicit
  // transfer-language evidence, not a provider label alone.
- if(transferText.test(name)||(!isCard&&/^(?:TRANSFER_IN|TRANSFER_OUT)$/.test(primary)))
+ // A bank-provided TRANSFER_IN label alone is not proof of a household
+ // transfer. Cross-account matching runs first; otherwise an exact unique
+ // prior purchase may identify an ordinary merchant credit.
+ if(transferText.test(name)||(!isCard&&primary==='TRANSFER_OUT'))
   return 'internal_transfer';
  // A generic TRANSFER_IN bank label on a card merchant credit is not
  // proof that it came from another household account. Let a verified
@@ -153,7 +156,7 @@ function initialKind(t,account){
  return 'unclassified';
 }
 function cleanedRefundMerchant(name){
- const label=norm(name).replace(/^(?:refund|reversal|return|returned|credit|purchase return)\s*[:#-]?\s*/,'')
+ const label=norm(name).replace(/^(?:(?:merchant|purchase|return)\s+credit|refund(?:ed)?|reversal|return(?:ed)?|credit(?:\s+from)?|purchase return)\s*[:#-]?\s*/,'')
   .replace(/\s*(?:refund|return|reversal)$/,'').trim();
  // Amazon card debits and credits frequently use different bank statement
  // descriptors (AMZN Mktp, Amazon.com, Amazon Marketplace, etc.). Normalize
@@ -298,15 +301,16 @@ function reconcile(state){
  // been credited. A single real purchase cannot justify more refund dollars
  // than were spent, even when multiple partial credits arrive separately.
  const creditedCents=new Map();
- // A bank credit may have no literal 'refund' in its merchant description.
- // Identify it only against a UNIQUE same-card posted purchase by merchant
- // within 120 days; a generic adjustment without return evidence remains
- // unclassified and cannot silently lower the next card payment.
- for(const t of output.filter(r=>r.accountingKind==='unclassified_card_credit'&&
-  iso(r.date)).sort((a,b)=>a.date.localeCompare(b.date)||
+ // A bank credit needs no 'refund' text. Reconcile a unique earlier
+ // same-account merchant purchase on cards, checking or savings.
+ // Payment/transfer pairing runs first and excludes those entries here.
+ for(const t of output.filter(r=>
+  ['unclassified_card_credit','unclassified_credit'].includes(r.accountingKind)&&
+  r.cashDirection==='in'&&!r.pairedTransactionId&&iso(r.date))
+  .sort((a,b)=>a.date.localeCompare(b.date)||
   String(a.id).localeCompare(String(b.id)))){
   const original=cleanedRefundMerchant(t.merchant),creditCents=Math.round(Number(t.amount)*100);
-  // Reconcile only earlier purchases on the SAME card and merchant.
+  // Reconcile only earlier purchases on the SAME account and merchant.
   // A positive credit exceeding an original purchase (or its uncredited
   // remainder) is not proof of that merchant's refund.
   const merchantPurchases=original&&creditCents>0?purchases.filter(p=>

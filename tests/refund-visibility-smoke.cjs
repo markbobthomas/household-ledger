@@ -133,4 +133,75 @@ const sameMonth=require('../accounting.js').budgetAttributedRows(overrideRows,
 assert.equal(sameMonth.filter(t=>t.id===refund.id).length,1);
 assert.equal(sameMonth.reduce((sum,t)=>sum+t.spendingAmount,0),0);
 
-console.log('PASS refund status: full/partial, ambiguous, pending, cross-account, net budget, Lite');
+// Ordinary incoming Plaid credits must reconcile against a unique same-account
+// merchant purchase even without the word "refund", Amazon order proof,
+// or a high-confidence provider purchase category. Checking and credit cards
+// use the same logic, including bank TRANSFER_IN labels.
+const ordinary=M.migrate({});
+const checkingCategory={primary:'TRANSFER_IN',detailed:'TRANSFER_IN_ACCOUNT_TRANSFER',
+ confidence_level:'LOW'};
+M.applyPlaidSync(ordinary,{itemId:'ordinary-credit-fixture',accounts:[
+ {account_id:'checking-ordinary',type:'depository',subtype:'checking',name:'Fictional Checking'},
+ {account_id:'card-ordinary',type:'credit',subtype:'credit card',name:'Fictional Card'},
+ {account_id:'card-other',type:'credit',subtype:'credit card',name:'Fictional Second Card'}
+],added:[
+ tx('checking-purchase','AMZN Mktp US*Fictional',33.08,'2026-11-12',{accountId:'checking-ordinary'}),
+ {...tx('checking-refund','Amazon.com',33.08,'2026-11-22',{refund:true,accountId:'checking-ordinary'}),
+  personal_finance_category:checkingCategory},
+ tx('card-original','Veed.io',15,'2026-11-10',{accountId:'card-ordinary'}),
+ tx('card-plain-credit','Veed.io',15,'2026-11-22',{refund:true,accountId:'card-ordinary'}),
+ tx('card-other-purchase','Veed.io',12,'2026-11-10',{accountId:'card-other'}),
+ tx('checking-unrelated-credit','Other Unrelated Merchant',33.08,'2026-11-22',
+  {refund:true,accountId:'checking-ordinary'}),
+ tx('checking-duplicate-a','Fictional Merchant',19,'2026-11-06',{accountId:'checking-ordinary'}),
+ tx('checking-duplicate-b','Fictional Merchant',19,'2026-11-07',{accountId:'checking-ordinary'}),
+ tx('checking-duplicate-credit','Fictional Merchant',19,'2026-11-22',
+  {refund:true,accountId:'checking-ordinary'}),
+ tx('checking-future-original','Fictional Future Shop',8,'2026-11-25',{accountId:'checking-ordinary'}),
+ tx('checking-early-credit','Fictional Future Shop',8,'2026-11-20',
+  {refund:true,accountId:'checking-ordinary'}),
+ tx('card-payment','Payment Thank You',99,'2026-11-22',
+  {refund:true,accountId:'card-ordinary'})
+],modified:[],removed:[],nextCursor:'ordinary-fixture'});
+const unchangedOrdinary=JSON.stringify(ordinary.transactions);
+const bankOnly=new Map(M.records(ordinary).map(t=>[t.source.providerTransactionId,t]));
+assert.equal(bankOnly.get('checking-purchase').refundStatus,'refunded',
+ 'An unlabeled incoming checking credit with bank TRANSFER_IN metadata is a matching refund');
+assert.equal(bankOnly.get('checking-refund').refundOfTransactionId,bankOnly.get('checking-purchase').id);
+assert.equal(bankOnly.get('checking-refund').spendingAmount,-33.08,
+ 'Verified checking refund must net spending');
+assert.equal(bankOnly.get('card-original').refundStatus,'refunded',
+ 'Same-card same-merchant matching works without refund keywords');
+assert.equal(bankOnly.get('card-plain-credit').refundOfTransactionId,bankOnly.get('card-original').id);
+assert.equal(bankOnly.get('card-other-purchase').refundStatus,undefined,
+ 'Identical merchant on another account cannot receive this refund');
+assert.equal(bankOnly.get('checking-unrelated-credit').type,'transfer',
+ 'Unmatched incoming cash credit is not assumed to be a refund');
+assert.equal(bankOnly.get('checking-duplicate-a').refundStatus,undefined,
+ 'Equal-dollar repeated purchases require review');
+assert.equal(bankOnly.get('checking-duplicate-b').refundStatus,undefined);
+assert.equal(bankOnly.get('checking-duplicate-credit').refundOfTransactionId,undefined);
+assert.equal(bankOnly.get('checking-early-credit').refundOfTransactionId,undefined,
+ 'A credit before the purchase is not a refund match');
+assert.notEqual(bankOnly.get('card-payment').type,'refund',
+ 'A card payment is not a merchant refund, even without a checking counterpart');
+assert.equal(JSON.stringify(ordinary.transactions),unchangedOrdinary,
+ 'Derived bank refunds cannot modify source data');
+const liteCash={
+ items:[{id:'ordinary-credit-fixture'}],
+ accounts:[{id:'checking-ordinary',itemId:'ordinary-credit-fixture',type:'depository',
+  subtype:'checking',name:'Fictional Checking',current:700,available:700}],
+ transactions:Object.fromEntries(
+  Object.values(ordinary.transactions)
+   .filter(t=>t.accountId==='checking-ordinary').map(t=>[t.id,{
+    id:t.id,accountId:t.accountId,itemId:'ordinary-credit-fixture',
+    name:t.description,merchant:t.merchant,amount:t.source.plaidAmount,
+    date:t.date,pending:t.pending,category:t.source.personalFinanceCategory||null
+   }])),
+ ledgerAdjustments:{predictions:{transactionNotes:{},categoryMonthlyBudgets:{Shopping:180}}}
+};
+const liteView=Budget.build(liteCash,{asOf:'2026-11-28'});
+assert.equal(liteView.rows.flatMap(g=>g.items).find(x=>x.id===bankOnly.get('checking-purchase').id)?.refundStatus,
+ 'refunded','Lite Budget must show the same independently bank-reconciled refund');
+
+console.log('PASS refund status: bank-only checking/card, full/partial, ambiguous, pending, cross-account, net budget, Lite');
