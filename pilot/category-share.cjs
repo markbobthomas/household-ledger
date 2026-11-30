@@ -18,7 +18,7 @@ function snapshot(state){
  const ledger=model.migrate({transactions:rows,accounts:accounts.map(a=>({
   id:a.id,name:a.name,type:a.type,subtype:a.subtype,itemId:a.itemId
  })),...Object.fromEntries(['categoryOverrides','predictions','reviews','learning',
-  'customCategories','amazonAllocations','categoryAutomation'].filter(k=>adjustments[k]!==undefined)
+  'customCategories','amazonAllocations','amazonRefunds','categoryAutomation'].filter(k=>adjustments[k]!==undefined)
   .map(k=>[k,adjustments[k]])),
   humanConfirmedCategoryIds:Object.keys(adjustments.categoryOverrides||{}).filter(id=>
    require('./category-ai-automation.cjs').confirmed(adjustments,id))});
