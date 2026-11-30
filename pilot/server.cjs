@@ -1046,7 +1046,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Categorization screen unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   // Full Ledger's signed-in owner can switch to Lite without creating or
@@ -1153,7 +1153,8 @@ async function start(port=Number(env.PORT||8788)){
     '/ledger-icon-192.png':'image/png',
     '/ledger-icon-512.png':'image/png',
     '/lite.webmanifest':'application/manifest+json',
-    '/brand-palette.css':'text/css; charset=utf-8'
+    '/brand-palette.css':'text/css; charset=utf-8',
+    '/ledger-presentation.js':'text/javascript; charset=utf-8'
    };
    if(req.method==='GET'&&Object.hasOwn(publicBrandTypes,requestPath)){
     let bytes;
@@ -1164,6 +1165,8 @@ async function start(port=Number(env.PORT||8788)){
       bytes=require('../scripts/brand-icons.cjs').renderIcon(requestPath.slice(1),theme);
      else if(requestPath==='/lite.webmanifest')
       bytes=require('../scripts/brand-icons.cjs').renderLiteManifest(theme);
+     else if(requestPath==='/ledger-presentation.js')
+      bytes=await fs.readFile(path.resolve(__dirname,'..','ledger-presentation.js'));
      else {
       const baseline=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)),'utf8');
       bytes=Buffer.from(baseline+'\n:root{'+Object.entries(theme).map(([key,color])=>
@@ -1201,7 +1204,7 @@ async function start(port=Number(env.PORT||8788)){
    catch{return respond(503,{error:'Categorization sharing unavailable'})}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+    'Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(page);
   }
   if(req.method==='GET'&&requestPath==='/ai-review'){
@@ -1246,7 +1249,7 @@ async function start(port=Number(env.PORT||8788)){
   }
   if(req.method==='GET'&&requestPath==='/bank-connect'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; frame-src https://*.plaid.com; connect-src 'self' https://*.plaid.com; img-src 'self' data:; form-action 'self'"});return res.end(await html())}
   const staticPath=requestPath.slice(1);
-  const allowed=/^(?:index[.]html|modern[.]css|planner[.]css|ledger-interface[.]css|theme-colors[.]js|(?:planner|demo-data|forecast|forecast-ledger|accounting|categorization|ledger-data|account-forecast|payment-obligations|planner-intelligence|planner-backtest|planner-transactions|planner-history|planner-recurrence|planner-core|planner-summary|planner-coverage|bank-feed|cashflow|recurring|reviews)[.]js|sandbox[/]sandbox-ui[.]js|pilot[/](?:data-source|category-ai-ui)[.]js|manifest[.]webmanifest|ledger-icon[.]png)$/;
+  const allowed=/^(?:index[.]html|modern[.]css|planner[.]css|ledger-interface[.]css|theme-colors[.]js|ledger-presentation[.]js|(?:planner|demo-data|forecast|forecast-ledger|accounting|categorization|ledger-data|account-forecast|payment-obligations|planner-intelligence|planner-backtest|planner-transactions|planner-history|planner-recurrence|planner-core|planner-summary|planner-coverage|bank-feed|cashflow|recurring|reviews)[.]js|sandbox[/]sandbox-ui[.]js|pilot[/](?:data-source|category-ai-ui)[.]js|manifest[.]webmanifest|ledger-icon[.]png)$/;
   if(req.method==='GET'&&(requestPath==='/'||allowed.test(staticPath))){
    const name=staticPath||'index.html';
    let body;
