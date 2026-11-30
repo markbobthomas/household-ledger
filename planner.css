@@ -5208,7 +5208,7 @@ a:hover{color:var(--ledger-green-ink)}
 }
 .planner-page .ledger-transaction-row:hover,
 .planner-page .ledger-transaction-row:focus-visible{
- background:#f0f7f2!important;
+ background:var(--ledger-transaction-hover)!important;
 }
 .planner-page .ledger-transaction-row[aria-expanded="true"]{
  background:#edf6ef!important;
@@ -7229,10 +7229,10 @@ a:hover{color:var(--ledger-green-ink)}
 }
 .history-page [data-history-category-insights] button.history-budget-detail-main:hover,
 .history-page [data-history-category-insights] button.history-budget-detail-main:focus-visible{
- background:var(--ledger-green-soft,#ecf6ee);
+ background:var(--ledger-transaction-hover);
 }
 .history-page [data-history-category-insights] button.history-budget-detail-main:focus-visible{
- outline:2px solid var(--ledger-green-ink);outline-offset:-2px;
+ outline:3px solid var(--ledger-transaction-focus);outline-offset:-2px;
 }
 .history-page [data-history-category-insights] .history-budget-detail-name{
  min-width:0;display:block;font-size:13px!important;line-height:1.35;
