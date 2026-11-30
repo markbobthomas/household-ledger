@@ -41,6 +41,35 @@ module.exports=(async()=>{
    }
    assert.equal(await page.evaluate(()=>window.HouseholdPlannerWorkStats().forecastBuilds),before,
     'Saving colors must not trigger a new forecast calculation');
+   // The original Full Budget stylesheet contained more-specific dark-green
+   // fills. Check actual browser computed colors for category and total meters.
+   const liveStyle=await page.evaluate(()=>{
+    const root=document.createElement('section');
+    root.className='history-page';root.innerHTML=
+     '<div data-history-category-insights><div class="history-budget-track"><span class="history-budget-fill"></span></div>'+
+     '<div class="history-budget-track over"><span class="history-budget-fill"></span></div></div>'+
+     '<div class="history-budget-summary-track"><span></span></div>'+
+     '<div class="history-budget-summary-track over"><span></span></div>';
+    document.body.appendChild(root);
+    const color=selector=>getComputedStyle(root.querySelector(selector)).backgroundColor;
+    const colors=[
+     color('.history-budget-track:not(.over) .history-budget-fill'),
+     color('.history-budget-track.over .history-budget-fill'),
+     color('.history-budget-summary-track:not(.over)>span'),
+     color('.history-budget-summary-track.over>span')
+    ];
+    root.remove();
+    return {colors,icon:new URL(document.querySelector('link[rel="icon"]').href).searchParams.get('v'),
+     apple:new URL(document.querySelector('link[rel="apple-touch-icon"]').href).searchParams.get('v'),
+     manifest:new URL(document.querySelector('link[rel="manifest"]').href).searchParams.get('v')};
+   });
+   assert.deepEqual(liveStyle.colors,['rgb(19, 44, 34)','rgb(244, 156, 204)',
+    'rgb(19, 44, 34)','rgb(244, 156, 204)'],
+    'Full Budget individual/overall bars must use exact selected green/pink');
+   assert.equal(liveStyle.icon,'palette-v2-f49ccc-132c22');
+   assert.equal(liveStyle.apple,liveStyle.icon);
+   assert.equal(liveStyle.manifest,liveStyle.icon);
+
    const maxWidth=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));
    assert.ok(maxWidth.width<=maxWidth.viewport+3,'Swatches must not overflow '+JSON.stringify(maxWidth));
    await page.reload({waitUntil:'load'});
