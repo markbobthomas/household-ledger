@@ -515,7 +515,19 @@ module.exports=(async()=>{
     }
     await route.fulfill({response,body:js+'\n('+pendingStatementFixture.toString()+')();'});
    });
-   await page.evaluate(()=>localStorage.clear());
+   await page.evaluate(()=>{
+    localStorage.clear();
+    // Demo bank records come from the page fixture, whereas card payment
+    // preferences are read from the saved sample settings on reload.
+    localStorage.setItem('household-planner-sample-settings-v1',JSON.stringify({
+     recurringForecastMode:'approved-only',futureRecurringRules:[],futureTransactionAdds:[],
+     paymentRules:{'pending-ui-card':{
+      billingStartDate:'2026-09-19',billingEndDate:'2026-10-18',
+      closingDay:18,nextPaymentDate:'2026-10-20',nextDueDate:'2026-10-20',
+      fromAccountId:'pending-ui-cash',method:'fixed',fixedAmount:420,autopayEnabled:true
+     }}
+    }));
+   });
    await page.reload({waitUntil:'load'});
    await page.locator('.planner-nav-primary [data-view="schedules"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
