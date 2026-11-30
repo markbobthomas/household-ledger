@@ -11,7 +11,12 @@ const Categorization=root.HouseholdCategorization||(typeof require==='function'?
 const dataModel=()=>root.HouseholdLedgerData||
  (typeof require==='function'?require('../ledger-data.js'):null);
 let host=null,live=false,loading=false,writeQueue=Promise.resolve(),loadedAccount=null,lastError='',lastErrorKind='bank',serverRevision='';
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;','"':'&#39;'}[c]));
+// Share sanitized HTML escaping with the rest of Ledger; remain safe in isolated harnesses.
+const esc=(root.HouseholdLedgerPresentation||(typeof require==='function'?
+ require('../ledger-presentation.js'):null))?.escapeHTML||
+ (v=>String(v??'').replace(/[&<>\"']/g,c=>({
+  '&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'
+ })[c]));
 const BankFeed=root.HouseholdBankFeed||(typeof require==='function'?require('../bank-feed.js'):null);
 const today=()=>{
  if(typeof BankFeed?.localDate==='function')return BankFeed.localDate();
