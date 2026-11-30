@@ -80,11 +80,16 @@ function record(t,account){
  const {incoming,transfer,type}=Accounting.classifyPlaidSource({
   amount,merchant:name,description:originalName,pfc
  },account,Categorization);
- const row={id:String(t.id),date:t.date,merchant:name,description:originalName,amount:Math.abs(amount),
+ // Ledger's effective activity date is when the bank first reported the
+ // pending charge. Preserve Plaid's posted date separately for auditability.
+ const ledgerDate=/^\d{4}-\d{2}-\d{2}$/.test(String(t.firstPendingDate||''))?
+  t.firstPendingDate:t.date;
+ const row={id:String(t.id),date:ledgerDate,merchant:name,description:originalName,amount:Math.abs(amount),
   type,account:account.name,accountId:account.id,pending:!!t.pending,category:'Other',
   ...(transfer?{cashDirection:incoming?'in':'out'}:{}),personal_finance_category:pfc,
   source:{provider:'plaid',verified:true,itemId:account.itemId||'connected-bank-item',
-   providerTransactionId:String(t.id),accountId:account.id,plaidAmount:amount,personalFinanceCategory:pfc,
+   providerTransactionId:String(t.id),accountId:account.id,plaidAmount:amount,
+   bankDate:t.date,firstPendingDate:t.firstPendingDate||null,personalFinanceCategory:pfc,
    categoryConfidence:pfc?.confidence_level==='VERY_HIGH'?.99:pfc?.confidence_level==='HIGH'?.93:0}};
  const classification=Categorization?.classify(row);
  if(!transfer&&classification?.category&&classification.category!=='Other'){
