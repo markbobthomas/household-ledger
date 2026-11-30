@@ -27,7 +27,7 @@ let audit=M.accountingView(s);
 assert.equal(audit.accounts.length,6);
 assert.equal(audit.summary.matchedTransfers,3);
 assert.equal(audit.summary.unmatchedTransfers,1);
-assert.equal(audit.summary.spending,155.2,'68.2+93+14-20, excluding pending');
+assert.equal(audit.summary.spending,186.2,'68.2+93+14+31 pending bank purchase minus 20 refund');
 assert.equal(audit.summary.income,2400);
 assert.ok(audit.issues.some(i=>i.status==='unmatched'));
 assert.ok(audit.issues.some(i=>i.status==='needs-review'));
