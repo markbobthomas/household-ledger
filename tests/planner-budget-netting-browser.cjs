@@ -183,8 +183,8 @@ module.exports=(async()=>{
    assert.equal(await category('Uncategorized'),'$100.00',
     name+': Unassigned includes the provisional bank purchase and expected forecast');
    const provisional=await page.locator('[data-history-category-row="Uncategorized"]').innerText();
-   assert.match(provisional,/1 transaction\b/,
-    name+': A provisional purchase remains counted as a Budget transaction');
+   assert.match(provisional,/View 2 transactions · 1 expected/,
+    name+': the Lite-style transaction count includes one bank purchase and one expected expense');
    assert.doesNotMatch(provisional,/\bpending\b/i,
     name+': Budget no longer labels purchases as pending');
    assert.doesNotMatch(await page.locator('[data-history-category-row="Shopping"]').innerText(),
