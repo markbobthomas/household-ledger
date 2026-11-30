@@ -45,7 +45,7 @@ const amazon='https://www.amazon.com/cpe/yourpayments/transactions';
    scripts.push({url:tab.url,files:opts.files,args:opts.args});
    if(opts.files)return [{result:true}];
    if(tab.url===amazon){
-    if(!opts.args||typeof opts.args[0]==='boolean')return [{result:{complete:true,rows:[{
+    if(!opts.args||typeof opts.args[0]==='boolean')return [{result:{complete:true,refunds:[],rows:[{
      transactionDate:'2026-11-22',amountCents:2950,orderId:id,
      kind:'charge',productScope:'order',titles:[]
     }]}}];
