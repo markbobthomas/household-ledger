@@ -1478,9 +1478,13 @@ const pendingBudgetCents=(row,settlements,bill)=>reportMeasures(row,settlements,
 const purchaseReportCents=(row,settlements)=>reportMeasures(row,settlements).purchaseCents;
 const cardActivityCents=row=>window.HouseholdAccounting.cardActivityCents(row);
 function budgetAggregation(rows,predictions,budgets,months,settlements,confirmedBills){
- const postedCents=rows.reduce((n,r)=>n+categorySpendingCents(r,settlements,confirmedBills?.get(String(r.id))),0),
-  pendingCents=rows.reduce((n,r)=>n+pendingBudgetCents(r,settlements,confirmedBills?.get(String(r.id))),0),
-  expectedCents=predictions.reduce((n,r)=>n+r.cents,0);
+ let postedCents=0,pendingCents=0;
+ for(const row of rows){
+  const measure=reportMeasures(row,settlements,confirmedBills?.get(String(row.id)));
+  postedCents+=measure.postedSpendingCents;
+  pendingCents+=measure.provisionalPendingSpendingCents;
+ }
+ const expectedCents=predictions.reduce((n,r)=>n+r.cents,0);
  return presentation.budgetLedgerTotals({postedCents,pendingCents,expectedCents},budgets,months);
 }
 function statementHeading(period,total,count,kind){
