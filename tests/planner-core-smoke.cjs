@@ -445,8 +445,10 @@ assert(!paidMovement.ledger.some(e=>e.recurringRuleId==='bank-transfer-plan'&&
 assert(paidMovement.ledger.some(e=>e.recurringRuleId==='bank-transfer-plan'&&
  e.date==='2026-12-24'),'The next linked movement still respects the initial bank-holiday adjustment');
 const depositNotYetPosted=futurePay([{...earlyPay,pending:true}]);
-assert(depositNotYetPosted.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
- 'A pending deposit must never be mistaken for cash already in the current balance');
+assert(!depositNotYetPosted.ledger.some(e=>e.ruleId==='wage-a'&&e.date==='2026-11-27'),
+ 'A bank-recorded pending paycheck replaces the later expected paycheck');
+assert(depositNotYetPosted.ledger.some(e=>e.bankObservedPending&&e.type==='income'&&e.date===onPayday.asOf),
+ 'A pending deposit missing from available bank cash is recognized exactly once on its observed day');
 
 // The bank can make a Friday paycheck AVAILABLE on Wednesday while still
 // labeling the original ACH as pending. Its CURRENT balance has not changed;
