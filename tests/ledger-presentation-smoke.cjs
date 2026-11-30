@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict'),P=require('../ledger-presentation.js');
+assert.equal(P.escapeHTML('Tom\'s "Market" & <Coffee>'),'Tom&#39;s &quot;Market&quot; &amp; &lt;Coffee&gt;');
+assert.equal(P.notePreview('Possible Amazon: Folding\n  chair'),'Folding chair');
+assert.equal(P.accountName({id:'card',name:'Visa',mask:'1234'},
+ {card:'Family purchases'},{mask:true}),'Family purchases');
+assert.equal(P.accountName({id:'card',name:'Visa',mask:'1234'}, {},{mask:true}),'Visa ••1234');
+assert.equal(P.budgetTargetCents({Food:45.321},'Food',3),13596);
+assert.equal(P.budgetTargetCents({Food:''},'Food'),null);
+assert.equal(P.budgetTargetCents({Food:-1},'Food'),null);
+assert.equal(P.budgetUsedCents({cents:2500,pendingCents:800,expectedCents:700}),4000);
+assert.equal(P.budgetUsedCents({spentCents:-300,expectedCents:100}),-200);
+assert.equal(P.budgetOver({name:'Food',spentCents:3000,pendingCents:2000},{Food:49.99}),true);
+assert.equal(P.budgetFillPercent(200,0),100);
+assert.equal(P.budgetFillPercent(0,0),0);
+assert.equal(P.budgetFillPercent(7000,4500),100);
+assert.deepEqual(P.sortBudgetCategories([
+ {name:'Zebra'},{name:'Income'},{name:'Housing'},{name:'Transfer'},{name:'Dining'}
+],['Housing','Dining']).map(r=>r.name),['Housing','Dining','Zebra']);
+assert.deepEqual(P.budgetTargetsTotal({Food:120,Dining:'',Income:1000,Transfer:500,Other:0}),
+ {budgetSet:true,totalBudgetCents:12000});
+assert.deepEqual(P.transactionDisplay({id:'x',merchant:'Amazon',
+ editableNote:'Possible Amazon: Garden hose',accountLabel:'Visa',source:'pending'}),
+ {merchant:'Amazon',note:'Garden hose',source:'Pending',account:'Visa',editable:true});
+console.log('PASS shared Full/Lite presentation');
