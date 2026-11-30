@@ -12,6 +12,9 @@ const row={transactionDate:today,amountCents:4737,orderId:id,kind:'charge',
  productScope:'order',titles:['Fictional wooden utensil holder']};
 assert.equal(P.parsePayment('Payment charged on November 27, 2026 $47.37 Order # '+id).row.amountCents,4737);
 assert.equal(P.parsePayment('Refund November 27, 2026 $47.37 Order # '+id).reason,'not-settled-charge');
+assert.equal(P.parseRefund('Nov 22, 2026 · AMZN Mktp US Order #'+id+' +$33.08 Refunded').row.amountCents,3308);
+assert.equal(P.parseRefund('Nov 22, 2026 · AMZN Mktp US Order #'+id+' +$33.08 Refund initiated').reason,'not-credited-refund');
+assert.equal(P.parseRefund('Nov 22, 2026 · AMZN Mktp US Order #'+id+' +$33.08 +$1.00 Refunded').reason,'missing-or-ambiguous-refund-amount');
 assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 $2.00 Order # '+id).reason,'missing-or-ambiguous-amount');
 assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' '+id).row.orderId,id);
 assert.equal(P.parsePayment('Payment November 27, 2026 $47.37 Order # '+id+' 999-2222222-3333333').reason,'missing-or-ambiguous-order');
@@ -23,6 +26,11 @@ const notChecked={...unreadable,detailStatus:'not-checked'};
 assert.equal(V.validate({payments:[unreadable,notChecked]},now).length,1,
  'Incomplete payment metadata is allowed only for safe diagnosis');
 assert.equal(V.validate({payments:[{...row,detailStatus:'read'}]},now)[0].detailStatus,'read');
+const credited={...row,kind:'refund',status:'credited',amountCents:3308,
+ titles:[],detailStatus:'not-checked'};
+assert.equal(V.validate({payments:[row,credited]},now).length,2);
+assert.equal(V.validate({payments:[credited,credited]},now).length,1);
+assert.throws(()=>V.validate({payments:[{...credited,status:'initiated'}]},now));
 
 const paymentsFixture={querySelectorAll:()=>[
  {textContent:'Payment charged on November 06, 2026 $47.37 Order # '+id,querySelectorAll:()=>[]},
@@ -47,6 +55,10 @@ const report=P.scanPayments({body:{innerText:visiblePage},
  querySelectorAll:()=>partialCards});
 assert.equal(report.visibleCharges,31,'Visible charge count must not be just DOM cards');
 assert.equal(report.rows.length,31,'All visible charges must be recovered');
+assert.equal(report.refunds.length,1,'Visible credited returns must be read as independent evidence');
+assert.equal(report.refunds[0].amountCents,6078);
+assert.equal(report.refunds[0].status,'credited');
+assert.equal(report.visibleRefunds,1);
 assert.equal(report.complete,true);
 assert.equal(report.unparsedVisibleCharges,0);
 assert(report.rows.some(r=>r.amountCents===6078&&r.transactionDate==='2026-11-06'),
@@ -243,6 +255,33 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
    'bank:'+JSON.stringify([pendingTx.accountId,'fictional-posted-replacement'])],pendingNote,
    'Provider-supplied pending-to-posted replacement carries its Note');
   assert(!migration.predictions.transactionNotes[pendingKey]);
+  // A second extension scan with a merchant-credited return must update
+  // the original purchase badge, not create a fake bank transaction or
+  // prematurely net the credited amount out of the card statement.
+  const merchantCredit=await req(route,'POST',{payments:[credited]},headers);
+  assert.equal(merchantCredit.status,200,JSON.stringify(merchantCredit.data));
+  assert.equal(merchantCredit.data.refundRows,1);
+  assert.equal(merchantCredit.data.refundsMatched,1);
+  assert.equal(merchantCredit.data.refundsSaved,1);
+  const refundSaved=decrypt(file);
+  assert.deepEqual(refundSaved.transactions,initial.transactions,
+   'Amazon return evidence cannot invent or modify bank transactions');
+  assert.equal(refundSaved.ledgerAdjustments.amazonRefunds[tx.id].amountCents,3308);
+  const publicLedger=await req('/api/ledger','GET',undefined,headers);
+  assert.equal(publicLedger.status,200);
+  assert.equal(publicLedger.data.adjustments.amazonRefunds[tx.id].amountCents,3308);
+  assert.equal(publicLedger.data.adjustments.amazonRefunds[tx.id].orderId,undefined,
+   'Only safe per-purchase refund badge metadata leaves the private importer');
+  const records=require('../pilot/data-source.js').prepare(publicLedger.data).state;
+  const visible=require('../ledger-data.js').records(records);
+  const purchase=visible.find(t=>t.id===tx.id);
+  assert.equal(purchase.refundStatus,'amazon-credited');
+  assert.equal(purchase.refundedAmountCents,3308);
+  assert.equal(purchase.spendingAmount,47.37,
+   'Amazon evidence alone cannot reduce bank-confirmed spending');
+  const repeatCredit=await req(route,'POST',{payments:[credited]},headers);
+  assert.equal(repeatCredit.status,200);
+  assert.equal(repeatCredit.data.refundsSaved,0,'Replayed Amazon evidence must be idempotent');
   const secondPending=await req(route,'POST',{payments:[pendingRow]},headers);
   assert.equal(secondPending.data.savedNotes,0,'Pending sync is idempotent');
   assert.equal(secondPending.data.unmatchedBankCharges,0,
