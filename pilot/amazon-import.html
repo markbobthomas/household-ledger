@@ -1,27 +1,28 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<link rel="icon" type="image/png" sizes="180x180" href="/ledger-icon.png?v=pink-house-mint-1">
-<link rel="apple-touch-icon" sizes="180x180" href="/ledger-icon.png?v=pink-house-mint-1">
+<link rel="icon" type="image/png" sizes="180x180" href="/ledger-icon.png?v=brand-neon-v2">
+<link rel="apple-touch-icon" sizes="180x180" href="/ledger-icon.png?v=brand-neon-v2">
 <title>Amazon purchases · Ledger</title>
+<link rel="stylesheet" href="/brand-palette.css?v=brand-neon-v2">
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#202827;background:#f7f9f7;color-scheme:light}
 *{box-sizing:border-box}body{margin:0}main{max-width:720px;margin:22px auto;padding:0 16px 40px}
-a{color:#18594c}h1{font-size:1.65rem;letter-spacing:-.04em;margin:14px 0 6px}
+a{color:var(--ledger-green-ink)}h1{font-size:1.65rem;letter-spacing:-.04em;margin:14px 0 6px}
 h1.ledger-page-brand{display:flex;align-items:center;gap:10px}
 .ledger-page-brand img{width:31px;height:31px;border-radius:9px;flex:none}h2{font-size:1.06rem;margin:0 0 8px}
 p{line-height:1.48;margin:8px 0 12px}.muted,small{color:#536960;font-size:.9rem}
 .panel{background:#fff;border:1px solid #dde5df;border-radius:13px;padding:20px;margin:15px 0}
 button,.button{font:inherit;cursor:pointer;border:1px solid #becbc2;padding:11px 15px;background:white;border-radius:9px}
-button.primary,.button.primary{background:#175e51;color:white;border-color:#175e51}
+button.primary,.button.primary{background:var(--ledger-green-ink);color:white;border-color:var(--ledger-green-ink)}
 button.quick{padding:9px 13px;font-size:.95rem}
 button:disabled{opacity:.55;cursor:default}.button{text-decoration:none;display:inline-block;text-align:center}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #82b5a0;outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ledger-green-ink);outline-offset:2px}
 input[type=file]{width:100%;padding:14px;border:1px dashed #98b4a5;border-radius:9px;background:#f7faf7}
 input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin-right:7px}
 .checkline{display:block;font-weight:400;margin:14px 0;line-height:1.48}
 .actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}#message,#review-message{min-height:24px;font-weight:600}
-.error{color:#a12f38}.ok{color:#175e51}summary{cursor:pointer}
+.error{color:#a12f38}.ok{color:var(--ledger-green-ink)}summary{cursor:pointer}
 #cloud-api-key{flex:1;min-width:155px;max-width:100%;min-height:42px;padding:10px 11px;border:1px solid #93a6b8;border-radius:5px}
 #amazon-cloud li{margin:9px 0;line-height:1.5}
 #cloud-setup-steps{margin:16px 0}
@@ -35,7 +36,7 @@ input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin-right:7
 #cloud-api-key{font-size:16px}
 #cloud-setup-steps .button{margin:4px 0 6px}
 #cloud-profile-help{margin:12px 0 0;font-size:.92rem}
-#cloud-profile-help summary{padding:8px 0;font-weight:600;color:#18594c}
+#cloud-profile-help summary{padding:8px 0;font-weight:600;color:var(--ledger-green-ink)}
 #cloud-profile-help p{margin:8px 0 10px}
 #cloud-activity{margin-top:10px;font-size:.9rem}
 #cloud-activity summary{color:#526071;padding:8px 0}
@@ -64,7 +65,7 @@ button.primary:hover:not(:disabled),.button.primary:hover{background:#0e478a;bor
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #256fc7;outline-offset:2px}
 input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:#fff}
 .stat{background:#f1f4f7;border-radius:5px}
-.ok{color:#206945}.error{color:#aa2731}
+.ok{color:var(--ledger-green-ink)}.error{color:#aa2731}
 #amazon-manual-address{width:100%;max-width:100%;min-height:44px;padding:11px 12px;border:1px solid #8d9eaf;border-radius:5px;font:inherit;font-size:16px;margin:6px 0 12px;background:#fff;color:#15202c}
 
 /* Two independently expandable browser installation guides. */
@@ -84,7 +85,7 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
 </style></head>
 <body><main>
 <a href="/">← Ledger</a>
-<h1 class="ledger-page-brand"><img src="/ledger-icon.png?v=pink-house-mint-1" width="31" height="31" alt="" aria-hidden="true">Amazon purchases</h1>
+<h1 class="ledger-page-brand"><img src="/ledger-icon.png?v=brand-neon-v2" width="31" height="31" alt="" aria-hidden="true">Amazon purchases</h1>
 <p class="muted">Choose the browser you want to use. Each guide expands independently and has its own ready-to-install extension ZIP. Chrome on a computer is the better-supported extension environment; Orion on iPhone remains experimental. Desktop Chrome has completed a signed-in household scan successfully; Orion iPhone integration is paused.</p>
 <section class="panel" id="browser-sync-setup" aria-label="Amazon browser extension installation">
  <h2>Install Amazon payment sync</h2>
