@@ -46,7 +46,7 @@ try{
  const saved=JSON.parse(localStorage.getItem(DEMO_SETTINGS)||'{}');
  if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
   const keys=['primaryAccountId','plannerRoutineDecisions','paymentRules','cardPaymentReviewAcks','cashCushion','lowAlertThreshold','warnBelow',
-    'futureTransactionEdits','futureTransactionAdds','futureSeriesEdits','futureRecurringRules','scheduleCategories','deletedCategories','categoryMonthlyBudgets','categoryDisplayOrder','accountNicknames','themeColors','futureRecurrenceExclusions','overdueReviewDismissals','mortgageReviewDismissals','historyPatternDecisions','mortgageCoverageRules','coverageAssignments','repeatingRecommendations','repeatingRecommendationDecisions','recurringForecastMode','transactionNotes'];
+    'futureTransactionEdits','futureTransactionAdds','futureSeriesEdits','futureRecurringRules','scheduleCategories','deletedCategories','categoryMonthlyBudgets','categoryDisplayOrder','accountNicknames','themeColors','futureRecurrenceExclusions','overdueReviewDismissals','mortgageReviewDismissals','historyPatternDecisions','mortgageCoverageRules','coverageAssignments','repeatingRecommendations','repeatingRecommendationDecisions','recurringForecastMode','transactionNotes','categoryReviewDismissals'];
   for(const key of keys)if(saved[key]!==undefined)demoState.predictions[key]=saved[key];
   if(saved.categoryOverrides&&typeof saved.categoryOverrides==='object'&&!Array.isArray(saved.categoryOverrides))
    demoState.categoryOverrides=saved.categoryOverrides;
@@ -137,6 +137,13 @@ let reviewLastSave=null;
 const reviewCategorySelected=new Set();
 let reviewBulkSaving=false;
 const reviewCategoryKey=(kind,id)=>JSON.stringify([String(kind),String(id)]);
+// Bank transaction identity includes the originating account; forecast plan IDs
+// remain scoped by their type. Private dismissal metadata never alters a bank
+// category, accounting kind, or cash projection.
+function reviewCategoryDecisionKey(item){
+ return JSON.stringify([String(item.kind),String(item.id),
+  item.kind==='transaction'?String(item.accountId||''):'']);
+}
 let historyBudgetMessage='',historyBudgetBusy=false,historyCategoryOrderBusy=false,
  historyCategoryDrag=null,historyCategoryNotice='',latestCategorySave=null;
 // Session-only selection of visible bank records; never stored with bank data or forecasts.
@@ -163,6 +170,7 @@ function savePlanning(){
     mortgageCoverageRules:p.mortgageCoverageRules,coverageAssignments:p.coverageAssignments,
     repeatingRecommendations:p.repeatingRecommendations,repeatingRecommendationDecisions:p.repeatingRecommendationDecisions,
     recurringForecastMode:p.recurringForecastMode,transactionNotes:p.transactionNotes,
+    categoryReviewDismissals:p.categoryReviewDismissals,
     categoryOverrides:demoState.categoryOverrides||{},learning:demoState.learning||{},
     reviews:demoState.reviews||{}}));
   return true;
@@ -218,7 +226,8 @@ function forecastFor(s){
  // Budgets are reporting preferences and never change forecast projections.
  const {categoryMonthlyBudgets:_reportOnly,categoryDisplayOrder:_displayOrder,
   transactionNotes:_annotations,cardPaymentReviewAcks:_cardReviewsOnly,
-   accountNicknames:_displayOnlyNames,themeColors:_visualTheme,...forecastPrefs}=prefs;
+   accountNicknames:_displayOnlyNames,themeColors:_visualTheme,
+   categoryReviewDismissals:_dismissalOnly,...forecastPrefs}=prefs;
  // The live bank adapter replaces the source state on every refresh. Saved
  // user choices edit the predictions object in place, so compare its CONTENT,
  // not just its identity. A new as-of day, balance, account, override or
@@ -3308,7 +3317,17 @@ function reviewQueue(bundle,s){
   // suppressing a different billing cycle if a key is ever reused.
   overdue=allOverdue.filter(item=>dismissals[item.key]!==item.expectedDate),
   ignoredOverdue=allOverdue.filter(item=>dismissals[item.key]===item.expectedDate);
- const categoryIssues=model.categoryReviewQueue(state()),
+ const allCategoryIssues=model.categoryReviewQueue(state()),
+  dismissCategory=state().predictions?.categoryReviewDismissals||{},
+  activeCategory=item=>dismissCategory[reviewCategoryDecisionKey(item)]!=='dismissed',
+  categoryIssues={
+   transactions:allCategoryIssues.transactions.filter(activeCategory),
+   plans:allCategoryIssues.plans.filter(activeCategory)
+  },
+  ignoredCategoryIssues={
+   transactions:allCategoryIssues.transactions.filter(item=>!activeCategory(item)),
+   plans:allCategoryIssues.plans.filter(item=>!activeCategory(item))
+  },
   categoryCount=categoryIssues.transactions.length+categoryIssues.plans.length,
   migration=bundle?.recurrenceMigration||{approvedOnly:false,legacySeries:[]},
   legacySeries=migration.approvedOnly?[]:migration.legacySeries||[],
@@ -3326,7 +3345,7 @@ function reviewQueue(bundle,s){
   pending=recommendations.filter(r=>r.status==='pending'&&!r.activeLegacyStreams?.length),
   ignored=recommendations.filter(r=>['ignored','excluded'].includes(r.status)&&!r.activeLegacyStreams?.length);
  return {recommendations,legacyItems,legacyPending,legacyIgnored,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,
-  categoryIssues,categoryCount,
+  categoryIssues,ignoredCategoryIssues,categoryCount,
   outstanding:decisionsNeeded+pending.length+overdue.length+categoryCount};
 }
 function updateReviewTabCount(queue){
@@ -3407,10 +3426,12 @@ function sortedReviewRows(items,dateOf,nameOf,amountOf){
 }
 function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
  // Count only decisions still required; retain ignored legacy evidence for undo.
- const {recommendations,legacyItems,legacyPending,legacyIgnored,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,categoryIssues,categoryCount}=queue;
+ const {recommendations,legacyItems,legacyPending,legacyIgnored,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,categoryIssues,ignoredCategoryIssues,categoryCount}=queue;
  const paneCounts={categories:categoryCount,payments:overdue.length,
   earlier:decisionsNeeded,suggestions:pending.length},
-  excludedCount=legacyIgnored.length+ignored.length+ignoredOverdue.length;
+  dismissedCategories=[...ignoredCategoryIssues.plans,...ignoredCategoryIssues.transactions],
+  excludedCount=legacyIgnored.length+ignored.length+ignoredOverdue.length+
+   dismissedCategories.length;
  if(!['all','categories','payments','earlier','suggestions'].includes(reviewPane))reviewPane='all';
  const pane=id=>'<div class="review-tab-pane" data-review-pane="'+id+
   '"'+(reviewPane==='all'||reviewPane===id?'':' hidden')+'>';
@@ -3522,7 +3543,9 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
       .slice(0,3).map(c=>'<button type="button" class="review-category-chip" data-review-quick-category="'+
        escapeHTML(c)+'" aria-label="Save '+escapeHTML(c)+' category">'+
        escapeHTML(c)+'</button>').join('')+
-     '<button type="button" class="review-skip" data-review-skip>Skip for now</button></div>'))+
+     '<button type="button" class="review-skip" data-review-skip>Skip for now</button>'+
+     '<button type="button" class="review-dismiss" data-review-dismiss-category="'+
+      escapeHTML(reviewCategoryDecisionKey(item))+'">Dismiss</button></div>'))+
     '</div>';
   };
  // A refreshed bank sync or resolved item must not leave a stale bulk choice.
@@ -3573,7 +3596,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
    '<span data-review-count-ignored> · Ignored/excluded '+excludedCount+' (not counted)</span>'+
    (reviewSkipped.size?' · Skipped for now '+reviewSkipped.size+' (still counted)':'')+
   '</p>'+
-  '<p class="review-action-guide">Only unresolved items count. Skipping a category is temporary; ignored and previously excluded recurrences do not count.</p>'+
+  '<p class="review-action-guide">Dismissed category reviews and ignored recurring suggestions never count. Skip for now is temporary.</p>'+
   ((bundle?.missingMortgages||[]).length?
    '<section class="panel review-risk-banner"><strong>Possible missing mortgage</strong>'+
    '<p>Ledger found mortgage evidence that needs checking before relying on the projected low.</p>'+
@@ -3682,6 +3705,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
      '<select data-review-bulk-category aria-label="Category for selected items"'+
       (reviewCategorySelected.size?'':' disabled')+'>'+categoryOptions()+'</select>'+
      '<button type="button" class="btn primary" data-review-bulk-apply disabled>Apply to selected</button>'+
+     '<button type="button" class="btn" data-review-bulk-dismiss disabled>Dismiss selected</button>'+
      '<button type="button" class="btn" data-review-bulk-clear'+
       (reviewCategorySelected.size?'':' disabled')+'>Clear</button>'+
     '</div>'+
