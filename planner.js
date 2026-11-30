@@ -657,7 +657,7 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
     includePending:true,matches:bundle?.budgetBillMatches}),seen=new Set(),
   linkedForecastIds=new Set((bundle?.budgetBillMatches||[])
    .map(m=>String(m.eventId||'')));
- return futureRows(bundle,s).flatMap(row=>{
+ const forecast=futureRows(bundle,s).flatMap(row=>{
   if(row.kind!=='event'||!['expense','refund'].includes(row.type)||
    linkedForecastIds.has(String(row.id))||
    !months.has(row.date.slice(0,7))||
@@ -675,9 +675,24 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
    additions.get(String(row.id))?.category;
   let name=model.canonicalCategory(state(),sourceCategory)||'Other';
   if(['Income','Transfer'].includes(name))name='Other';
-  return [{name,cents:window.HouseholdAccounting.forecastSpendingCents(row),
+  return [{id:row.id,name,cents:window.HouseholdAccounting.forecastSpendingCents(row),
    date:row.date,merchant:row.merchant,key:row.key}];
  });
+ const byBank=new Map(postedBills.map(b=>[String(b.row.id),b]));
+ const countedBankIds=new Set(posted.filter(r=>{
+  const bill=byBank.get(String(r.id));
+  return categorySpendingCents(r,settlements,bill)>0||
+   pendingBudgetCents(r,settlements,bill)>0;
+ }).map(r=>String(r.id)));
+ const gaps=T.budgetObligationGaps({
+  asOf:s.asOf,months,accountId,accounts:activeAccounts(s),
+  bankRows:posted,countedBankIds,projected:forecast,
+  predictions:state().predictions||{},billMatches:bundle?.budgetBillMatches||[]
+ });
+ return forecast.concat(gaps.map(g=>({
+  ...g,name:['Income','Transfer'].includes(g.name)?'Other':
+   model.canonicalCategory(state(),g.name)||'Other'
+ })));
 }
 function cadenceOption(cadence){
  return {'weekly':'weekly','every 2 weeks':'biweekly',biweekly:'biweekly',
