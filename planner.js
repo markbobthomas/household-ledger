@@ -1417,14 +1417,14 @@ function cardStatementPeriod(accountId,when){
 }
 // One accounting contract for Budget, Activity, Merchants, Purchase Sizes
 // and Summary. Classification remains read-only; no new forecast computation.
-const reportMeasures=(row,settlements)=>window.HouseholdAccounting.reportingMeasures(row,settlements);
-const categorySpendingCents=(row,settlements)=>reportMeasures(row,settlements).postedSpendingCents;
-const pendingBudgetCents=(row,settlements)=>reportMeasures(row,settlements).provisionalPendingSpendingCents;
+const reportMeasures=(row,settlements,bill)=>window.HouseholdAccounting.reportingMeasures(row,settlements,bill);
+const categorySpendingCents=(row,settlements,bill)=>reportMeasures(row,settlements,bill).postedSpendingCents;
+const pendingBudgetCents=(row,settlements,bill)=>reportMeasures(row,settlements,bill).provisionalPendingSpendingCents;
 const purchaseReportCents=(row,settlements)=>reportMeasures(row,settlements).purchaseCents;
 const cardActivityCents=row=>window.HouseholdAccounting.cardActivityCents(row);
-function budgetAggregation(rows,predictions,budgets,months,settlements){
- const postedCents=rows.reduce((n,r)=>n+categorySpendingCents(r,settlements),0),
-  pendingCents=rows.reduce((n,r)=>n+pendingBudgetCents(r,settlements),0),
+function budgetAggregation(rows,predictions,budgets,months,settlements,confirmedBills){
+ const postedCents=rows.reduce((n,r)=>n+categorySpendingCents(r,settlements,confirmedBills?.get(String(r.id))),0),
+  pendingCents=rows.reduce((n,r)=>n+pendingBudgetCents(r,settlements,confirmedBills?.get(String(r.id))),0),
   expectedCents=predictions.reduce((n,r)=>n+r.cents,0),
   targets=Object.entries(budgets).filter(([name,value])=>
    !['Income','Transfer'].includes(name)&&value!==null&&value!==''&&
@@ -2210,13 +2210,15 @@ function historyInsights(rows,view,options={}){
    options.budgets:{},periodMonths=Math.max(1,Number(options.months)||1),
    allAccounts=options.allAccounts!==false,
    predictions=options.predictedExpenses||[],
-   totals=budgetAggregation(rows,predictions,budgets,periodMonths,options.cardSettlementIds),
+   confirmedBills=options.confirmedBills||new Map(),
+   totals=budgetAggregation(rows,predictions,budgets,periodMonths,options.cardSettlementIds,confirmedBills),
    {postedCents,pendingCents,expectedCents,usedCents,totalBudgetCents,totalBudgetPercent}=totals,
    pendingCount=purchases.filter(r=>pendingBudgetCents(r,options.cardSettlementIds)!==0).length;
   const groups=new Map();
   for(const r of purchases){
-   const posted=categorySpendingCents(r,options.cardSettlementIds),
-    provisional=pendingBudgetCents(r,options.cardSettlementIds),
+   const bill=confirmedBills.get(String(r.id)),
+    posted=categorySpendingCents(r,options.cardSettlementIds,bill),
+    provisional=pendingBudgetCents(r,options.cardSettlementIds,bill),
     lines=r.amazonAllocation?.lines,
     valid=posted>0&&Array.isArray(lines)&&lines.length&&
      lines.every(line=>Number.isSafeInteger(line.cents)&&line.cents>0&&
@@ -2228,7 +2230,7 @@ function historyInsights(rows,view,options={}){
     part.cents+=line.cents;part.titles.push(line.title);
     portions.set(line.category,part);
    }
-   else portions.set(String(r.category||'Other'),{cents:posted,titles:[]});
+   else portions.set(String(bill?.category||r.category||'Other'),{cents:posted,titles:[]});
    for(const [category,part] of portions){
     const g=groups.get(category)||{name:category,cents:0,count:0,pendingCents:0,pendingCount:0,
      expectedCents:0,expectedCount:0,items:[]};
@@ -2523,12 +2525,15 @@ function financialRecapPage(bundle,s){
   settlements=window.HouseholdPlannerHistory.budgetCardSettlementIds(posted),
   current=posted.filter(r=>selectedMonths.has(r.date.slice(0,7))&&
    (historyAccount==='all'||window.HouseholdPlannerHistory.accountOf(r,activeAccounts(s))===historyAccount)),
-  spendingCents=current.reduce((total,r)=>total+categorySpendingCents(r,settlements),0),
+  confirmedBills=new Map(postedScheduledBills(posted,s,settlements,{includePending:true})
+   .map(b=>[String(b.row.id),b])),
+  spendingCents=current.reduce((total,r)=>total+
+   categorySpendingCents(r,settlements,confirmedBills.get(String(r.id))),0),
   incomeCents=current.reduce((total,r)=>total+reportMeasures(r,settlements).postedIncomeCents,0),
   budgets=state().predictions?.categoryMonthlyBudgets||{},
   totals=budgetAggregation(current,
    forecastBudgetExpenses(bundle,s,posted,settlements,selectedMonths,historyAccount),
-   budgets,selectedMonths.size,settlements),
+   budgets,selectedMonths.size,settlements,confirmedBills),
   {budgetSet,totalBudgetCents:periodBudgetCents,expectedCents:budgetExpectedCents}=totals,
   hasProjection=Boolean(bundle?.projection),
   rules=new Map((state().predictions?.futureRecurringRules||[])
