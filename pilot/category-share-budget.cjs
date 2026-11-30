@@ -69,7 +69,7 @@ function build(state,prepared){
     ...editableIdentity(row,'pending'),lineIndex:null,category:category.name});
   }
  }
- const projection=prepared?.bundle?.projection;
+ const projection=prepared?.bundle?.projection,includedForecast=[];
  if(projection){
   const rules=new Map((prefs.futureRecurringRules||[]).filter(r=>r.kind!=='movement')
    .map(r=>[String(r.id),r]));
@@ -107,6 +107,7 @@ function build(state,prepared){
    const name=rule?.category||event.category||additions.get(id)?.category||'Other',
     category=['Income','Transfer'].includes(name)?'Other':name;
    const entry=group(category);
+   includedForecast.push({id,type,kind:event.kind});
    entry.expectedCents+=cents;expectedCents+=cents;
    entry.items.push({date:event.date,
     merchant:String(event.merchant||event.description||rule?.merchant||
@@ -123,7 +124,7 @@ function build(state,prepared){
    const x=Accounting.reportingMeasures(r,settlements);
    return x.postedSpendingCents>0||x.provisionalPendingSpendingCents>0;
   }).map(r=>String(r.id))),
-  projected:projection?.events||[],predictions:prefs
+  projected:includedForecast,predictions:prefs
  });
  for(const item of missing){
   const entry=group(item.name);
