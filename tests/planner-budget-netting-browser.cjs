@@ -247,7 +247,13 @@ module.exports=(async()=>{
     name+': Full Budget transaction panel includes category editing');
    assert.equal(await page.locator('.transaction-note-form [name="note"]').count(),1,
     name+': Full Budget transaction panel includes note editing');
-   await page.locator('.transaction-detail-close').click();
+   await page.locator('.transaction-note-form [name="note"]').fill('Updated fictional Budget Note');
+   await page.locator('.transaction-note-form [type="submit"]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await edit.first().innerText(),/Updated fictional Budget Note/,
+    name+': saving through Full detail immediately refreshes the Budget note preview');
+   assert.equal(await details.locator('[data-budget-note-preview]').count(),1,
+    name+': the updated note stays on the same expanded Budget transaction row');
    const firstCard=page.locator('[data-history-category-row="Uncategorized"]');
    assert.equal(await firstCard.locator('.history-budget-card-head').count(),1,
     name+': Full Budget uses Lite-style heading with amount, not a compressed table');
