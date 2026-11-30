@@ -126,7 +126,8 @@ function build(state,prepared){
    const name=rule?.category||event.category||additions.get(id)?.category||'Other',
     category=['Income','Transfer'].includes(name)?'Other':name;
    const entry=group(category);
-   includedForecast.push({id,type,kind:event.kind});
+   includedForecast.push({id,type,kind:event.kind,date:event.date,
+    accountId:event.accountId,recurringRuleId:event.recurringRuleId,amount:event.amount});
    entry.expectedCents+=cents;expectedCents+=cents;
    entry.items.push({date:event.date,
     merchant:String(event.merchant||event.description||rule?.merchant||
