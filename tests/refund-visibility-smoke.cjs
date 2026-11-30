@@ -64,4 +64,35 @@ const entries=budget.rows.flatMap(g=>g.items);
 assert.equal(entries.find(t=>t.id==='full')?.refundStatus,'refunded');
 assert.equal(entries.find(t=>t.id==='partial')?.refundedAmountCents,3500);
 assert.equal(entries.find(t=>t.id==='full-credit')?.refundStatus,'refund-credit');
+// Amazon's retail debit/credit descriptor aliases must still reconcile only
+// when a single same-card, equal-dollar source purchase is proven.
+const amazonState=M.migrate({});
+M.applyPlaidSync(amazonState,{itemId:'amazon-fixture',accounts:[
+ {account_id:'credit-a',type:'credit',subtype:'credit card',name:'Fictional Visa A'},
+ {account_id:'credit-b',type:'credit',subtype:'credit card',name:'Fictional Visa B'}
+],added:[
+ tx('amazon-unique','AMZN Mktp US*ORDER',47,'2026-11-02',{accountId:'credit-a'}),
+ tx('amazon-unique-credit','Amazon.com*RETURN',47,'2026-11-09',{refund:true,accountId:'credit-a'}),
+ tx('amazon-duplicate-a','AMZN Mktp US*ONE',29,'2026-11-02',{accountId:'credit-a'}),
+ tx('amazon-duplicate-b','Amazon Marketplace*Two',29,'2026-11-03',{accountId:'credit-a'}),
+ tx('amazon-ambiguous-credit','Amazon.com*UNKNOWN',29,'2026-11-10',{refund:true,accountId:'credit-a'}),
+ tx('amazon-another-card','AMZN Mktp US*OTHER',47,'2026-11-02',{accountId:'credit-b'}),
+ tx('amazon-other-card-credit','Amazon.com*OTHER',18,'2026-11-10',{refund:true,accountId:'credit-b'})
+],modified:[],removed:[],nextCursor:'amazon-fixture'});
+const amazonOriginal=JSON.stringify(amazonState.transactions);
+const amazonRows=new Map(M.records(amazonState).map(t=>[t.source.providerTransactionId,t]));
+assert.equal(amazonRows.get('amazon-unique').refundStatus,'refunded',
+ 'Same-account Amazon descriptor variants link only a unique equal-amount refund');
+assert.equal(amazonRows.get('amazon-unique-credit').refundOfTransactionId,
+ amazonRows.get('amazon-unique').id);
+assert.equal(amazonRows.get('amazon-duplicate-a').refundStatus,undefined,
+ 'Repeated equal-amount Amazon charges cannot be arbitrarily chosen');
+assert.equal(amazonRows.get('amazon-duplicate-b').refundStatus,undefined);
+assert.equal(amazonRows.get('amazon-ambiguous-credit').type,'transfer',
+ 'Ambiguous generic card credits remain visible for Review, not false refunds');
+assert.equal(amazonRows.get('amazon-another-card').refundStatus,undefined,
+ 'A refund never jumps between cards');
+assert.equal(amazonRows.get('amazon-other-card-credit').refundOfTransactionId,undefined);
+assert.equal(JSON.stringify(amazonState.transactions),amazonOriginal,
+ 'Amazon alias reconciliation must not rewrite bank source rows');
 console.log('PASS refund status: full/partial, ambiguous, pending, cross-account, net budget, Lite');
