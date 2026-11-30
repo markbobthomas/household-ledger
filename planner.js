@@ -2330,17 +2330,17 @@ function historyInsights(rows,view,options={}){
   const budgetField=g=>{
    const raw=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN,
     set=Number.isFinite(raw)&&raw>=0,
-    value=set?Math.round(raw*100)/100:null;
-   // Budget rows are for comparing spent + expected against the selected
-   // calendar months, not editing. The cap remains monthly; the overage is
-   // measured against that cap multiplied by the selected month count.
-   const overCents=set?Math.max(0,budgetUsedCents(g)-
-    Math.round(value*100)*periodMonths):0;
+    value=set?Math.round(raw*100)/100:null,
+    overCents=set?Math.max(0,budgetUsedCents(g)-
+     Math.round(value*100)*periodMonths):0;
+   // A single inline sentence, matching Lite's "of $100 budget · Over $..."
+   // instead of the inherited stacked/absolutely positioned report fields.
    return '<span class="history-budget-target" data-history-budget-display="'+
     escapeHTML(g.name)+'" data-budget-monthly="'+(set?value.toFixed(2):'')+
     '" aria-label="Monthly budget for '+escapeHTML(g.name)+': '+
     (set?escapeHTML(cash(value)):'not set')+'">'+
     (set?cash(value):'—')+'</span>'+
+    '<span class="history-budget-word">'+(set?'budget':'budget not set')+'</span>'+
     (overCents>0?'<small class="history-budget-difference over" data-budget-overage-cents="'+
      overCents+'" title="'+escapeHTML('Over by '+cash(overCents/100)+
       (periodMonths>1?' across '+periodMonths+' selected months':' this month')+
@@ -2492,40 +2492,45 @@ function historyInsights(rows,view,options={}){
    '</details>'+
    (values.length?'<div class="history-category-table"><div class="history-category-columns">'+
      '<span>Category</span><span>Spent + expected</span><span>Budget / month</span></div>'+
-    '<div class="history-category-legend">'+values.map(g=>
-     '<div class="history-category-item" data-history-category-row="'+escapeHTML(g.name)+'">'+
-     '<div class="history-budget-card-head">'+
-     '<div class="history-category-label-cell">'+
-     '<button type="button" class="history-category-drag-handle" data-history-category-handle="'+
-      escapeHTML(g.name)+'" aria-label="Reorder '+escapeHTML(g.name)+
-      '. Drag, or use up and down arrow keys" title="Drag to reorder" aria-keyshortcuts="ArrowUp ArrowDown">'+
-      '<span aria-hidden="true">⠿</span></button>'+
-     '<button type="button" class="history-category-drill" data-history-drill-category="'+
-      escapeHTML(g.name)+'" title="Show category expenses" aria-expanded="false"'+
-      ((g.items||[]).length?'':' disabled')+'>'+
-     '<span class="history-category-name">'+escapeHTML(categoryLabel(g.name))+
-      '<small>'+(g.count+(g.pendingCount||0))+' transaction'+
-       (g.count+(g.pendingCount||0)===1?'':'s')+
-       (g.expectedCount?' · '+g.expectedCount+' expected':'')+
-       ((g.items||[]).length?' · View '+g.items.length+' item'+(g.items.length===1?'':'s'):'')+
-       '</small></span></button></div>'+
-     '<strong class="history-category-actual history-budget-card-used'+(budgetOver(g)?' over':'')+
-       '" data-budget-marker title="'+escapeHTML(
-        cash((g.cents+(g.pendingCents||0))/100)+' bank recorded · '+
-        cash((g.expectedCents||0)/100)+' expected')+'">'+
-       (budgetOver(g)?'<span class="history-budget-boom" role="img" aria-label="Over budget">💥</span>':'')+
-       cash(budgetUsedCents(g)/100)+'</strong></div>'+
-     '<div class="history-budget-card-meta">'+
-      '<div class="history-category-budget">'+
-       (Number.isFinite(Number(budgets[g.name]))&&Object.hasOwn(budgets,g.name)?'of ':'')+
-       budgetField(g)+
-       (Number.isFinite(Number(budgets[g.name]))&&Object.hasOwn(budgets,g.name)?
-        ' monthly budget'+(periodMonths>1?' · '+periodMonths+' months selected':''):'')+
-      '</div>'+
-      '<span class="history-budget-card-components">'+
-       cash((g.cents+(g.pendingCents||0))/100)+' bank recorded'+
-       ((g.expectedCents||0)?' · '+cash(g.expectedCents/100)+' expected':'')+'</span>'+
-     '</div>'+budgetBar(g)+budgetDetails(g)+'</div>').join('')+
+    '<div class="history-category-legend">'+values.map(g=>{
+     const count=(g.items||[]).length,
+      assigned=Object.hasOwn(budgets,g.name)&&Number.isFinite(Number(budgets[g.name]))&&
+       Number(budgets[g.name])>=0,
+      over=budgetOver(g);
+     return '<div class="history-category-item'+(over?' over':'')+
+      '" data-history-category-row="'+escapeHTML(g.name)+'">'+
+       '<div class="history-budget-card-head">'+
+        '<div class="history-category-label-cell">'+
+         '<button type="button" class="history-category-drag-handle" data-history-category-handle="'+
+          escapeHTML(g.name)+'" aria-label="Reorder '+escapeHTML(g.name)+
+          '. Drag, or use up and down arrow keys" title="Drag to reorder" aria-keyshortcuts="ArrowUp ArrowDown">'+
+          '<span aria-hidden="true">⠿</span></button>'+
+         '<span class="history-category-name">'+escapeHTML(categoryLabel(g.name))+'</span>'+
+        '</div>'+
+        '<strong class="history-category-actual history-budget-card-used'+(over?' over':'')+
+         '" data-budget-marker title="'+escapeHTML(
+          cash((g.cents+(g.pendingCents||0))/100)+' bank recorded · '+
+          cash((g.expectedCents||0)/100)+' expected')+'">'+
+         (over?'<span class="history-budget-boom" role="img" aria-label="Over budget">💥</span>':'')+
+         cash(budgetUsedCents(g)/100)+'</strong>'+
+       '</div>'+
+       '<div class="history-budget-card-meta">'+
+        '<div class="history-category-budget" data-has-budget="'+String(assigned)+'">'+
+         (assigned?'<span class="history-budget-of">of</span>':'')+budgetField(g)+
+        '</div>'+
+        ((g.expectedCents||0)?'<span class="history-budget-card-components">'+
+         cash((g.cents+(g.pendingCents||0))/100)+' bank recorded · '+
+         cash(g.expectedCents/100)+' expected</span>':'')+
+       '</div>'+
+       budgetBar(g)+
+       '<button type="button" class="history-category-drill" data-history-drill-category="'+
+        escapeHTML(g.name)+'" title="View category transactions" aria-expanded="false"'+
+        (count?'':' disabled')+'>'+
+        '<span class="history-budget-toggle-icon" aria-hidden="true">▶</span>'+
+        (count?'View '+count+' transaction'+(count===1?'':'s'):'No transactions')+
+       '</button>'+
+       budgetDetails(g)+'</div>';
+    }).join('')+
     '</div></div>':'<p class="history-insight-empty">No purchases or saved budgets in this period.</p>')+
    '</section>';
  }
