@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-11-29 — Matched refund purchase-month Budget attribution (PR #930, release pending):** The owner chose to reverse uniquely linked credits in the source purchase's category and original calendar month even when the credit has a different owner-chosen category. Shared read-only attribution for Full Budget, Lite Budget, and Spending recap preserves bank dates and Activity/card/forecast cash flows, handles partial itemized reversals, and leaves ambiguous/unmatched refunds on the existing review path. Fictional core regression and desktop/iPhone Budget expectation updates are in PR #930. Banking/forecast CI passed for initial code head; browser CI and merge remain pending. **Next:** verify exact final head checks, merge, then independently verify Render live deployment; inspect actual private records only via authorized service, not public repo.
+**2026-11-29 — Purchase-month refund Budget correction MERGED, CI verified:** [PR #930](https://github.com/markbobthomas/household-ledger/pull/930) merged as `89f440d3b66b9425f33a6f8fa79acf280e3a06fd`. Exact tested PR head `00b75b2b4cb752373a5e36cb4f97ae5768d08f29` passed [banking/forecast CI #46358052340](https://github.com/markbobthomas/household-ledger/actions/runs/46358052340) and [desktop Chromium/iPhone WebKit #46358052347](https://github.com/markbobthomas/household-ledger/actions/runs/46358052347). Full Budget, Lite and Spending recap attribute verified refunds to original purchase month/category; bank-recorded dates, Activity, card statements and forecasts are unchanged. Private Render live SHA is **unverified**: the app /healthz was inaccessible externally and the Render workspace has not been confirmed. **Next:** independently verify Render deploy, then confirm the owner's observed budget after refresh without exposing real transaction details in the public repository.
 
 **2026-11-29 — Amazon refund alias CI and public release VERIFIED:** The exact PR #925 tested head `ae26d277f247b2f27602f070da1b263e60a6c88c` passed [core banking/forecast CI #46355374622](https://github.com/markbobthomas/household-ledger/actions/runs/46355374622) and [desktop/iPhone browser CI #46355374560](https://github.com/markbobthomas/household-ledger/actions/runs/46355374560). [GitHub Pages publish #46355568859](https://github.com/markbobthomas/household-ledger/actions/runs/46355568859) passed for merged PR #925 SHA `85ef95d152c1dab378dd5bb77b2a9662fee02434`. Subsequent handoff [PR #927](https://github.com/markbobthomas/household-ledger/pull/927) was merged. **Private Render live commit remains unverified**, and an Amazon-confirmed refund still cannot be inferred if the bank did not send the credit. **Next:** independently verify private Render deployment, review the actual card credit and original purchase, then address Amazon refund evidence ingestion in [issue #926](https://github.com/markbobthomas/household-ledger/issues/926).
 
@@ -96,6 +96,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Verified purchase-month refund attribution release
+
+PR #930 merged after the exact source head passed banking/forecast and Chromium/iPhone WebKit checks. Source purchase/category linking is shared by Full, Lite and recap. Actual bank records, payment timing, cash projections and unmatched credit safety were not changed. Private Render runtime remains separately unverified; confirm actual user Budget only after live SHA validation.
 
 ### 2026-11-29 — Attribute verified merchant refunds back to original Budget purchase
 
