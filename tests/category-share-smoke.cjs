@@ -28,6 +28,7 @@ const fixture={categoryShare:{hash:legacyHash,expiresAt:Date.now()+5*24*60*60*10
   type:'depository',subtype:'checking',current:100,available:100}],
  transactions:{[tx.id]:tx},lastSync:'2026-11-10T11:00:00Z',
  ledgerAdjustments:{predictions:{
+  accountNicknames:{'fake-checking':'Household Checking'},
   transactionNotes:{['bank:'+JSON.stringify(['fake-checking','fictional-purchase'])]:'Amazon: Fictional water bottle'},
   futureRecurringRules:[{id:'future-1',merchant:'Fictional recurring bill',
    accountId:'fake-checking',type:'expense',frequency:'monthly',
@@ -106,7 +107,7 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   for(const row of initialBudget.data().rows)
    assert.equal((row.items||[]).reduce((sum,x)=>sum+x.cents,0),row.usedCents,
     'Every expandable category reconciles to its displayed cents');
-  assert.equal(entries.find(x=>x.id===tx.id)?.accountLabel,'Fictional Checking','Budget reveals only the source account display label');
+  assert.equal(entries.find(x=>x.id===tx.id)?.accountLabel,'Household Checking','Budget reveals only the source account display label');
   assert.equal(initialBudget.body.includes('fake-checking'),false,'Budget excludes account IDs');
   assert.equal(initialBudget.body.includes('available'),false,'Budget excludes bank balances');
   assert.equal(initialBudget.body.includes('dummy-token-not-connected'),false,'Budget excludes provider credentials');
@@ -118,7 +119,7 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   assert.ok(initial.items.some(x=>x.id==='fictional-purchase'&&x.kind==='transaction'));
   assert.ok(initial.items.some(x=>x.id==='future-1'&&x.kind==='schedule'));
   assert.equal(initial.items.find(x=>x.id==='fictional-purchase').note,'Amazon: Fictional water bottle');
-  assert.equal(list.body.includes('Fictional Checking'),false,'Account names must not be disclosed');
+  assert.equal(list.body.includes('Household Checking'),false,'Account names must not be disclosed');
   assert.equal(list.body.includes('dummy-token-not-connected'),false,'Plaid tokens must not be disclosed');
   assert.equal(list.body.includes('available'),false,'Bank balances are never shared');
   assert.ok(initial.categories.includes('Groceries'));

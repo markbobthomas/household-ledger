@@ -51,7 +51,10 @@ function build(state,prepared){
   model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
  const accountLabel=row=>{
   const account=(ledger.accounts||[]).find(a=>String(a.id)===String(row.accountId));
-  return String(account?.name||row.account||'Account unavailable').slice(0,140);
+  const nickname=prefs.accountNicknames?.[String(row.accountId)];
+  if(typeof nickname==='string'&&nickname.trim())return nickname.trim().slice(0,140);
+  const raw=(state.accounts||[]).find(a=>String(a.id)===String(row.accountId));
+  return String(raw?.name||account?.name||row.account||'Account unavailable').concat(raw?.mask?' ••'+raw.mask:'').slice(0,140);
  };
  const editableIdentity=(row,source)=>{
   const raw=state.transactions?.[String(row.id)];
