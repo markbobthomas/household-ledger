@@ -106,7 +106,9 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   for(const row of initialBudget.data().rows)
    assert.equal((row.items||[]).reduce((sum,x)=>sum+x.cents,0),row.usedCents,
     'Every expandable category reconciles to its displayed cents');
-  assert.equal(initialBudget.body.includes('Fictional Checking'),false,'Budget does not reveal accounts');
+  assert.equal(entries.find(x=>x.id===tx.id)?.accountLabel,'Fictional Checking','Budget reveals only the source account display label');
+  assert.equal(initialBudget.body.includes('fake-checking'),false,'Budget excludes account IDs');
+  assert.equal(initialBudget.body.includes('available'),false,'Budget excludes bank balances');
   assert.equal(initialBudget.body.includes('dummy-token-not-connected'),false,'Budget excludes provider credentials');
   assert.equal((await req('/api/share/budget','POST',{},shared)).status,403,
    'Shared link never writes budget targets');
