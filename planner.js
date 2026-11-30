@@ -3143,6 +3143,41 @@ function historyPage(bundle,s){
 function legacyReviewKey(seriesKey){
  return 'legacy-estimate|'+encodeURIComponent(String(seriesKey));
 }
+// Earlier review decisions predate the current suggestion catalog. Respect
+// those explicit exclusions without modifying forecasts or bank records.
+// A single excluded paycheck phase must not hide the employer's other phase.
+function previouslyExcludedReview(r,prefs){
+ const account=String(r?.accountId||''),type=String(r?.type||''),
+  merchant=String(r?.merchant||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),
+  amount=Math.round(Number(r?.amount||0)*100);
+ if(!account||!type||!merchant)return '';
+ const same=(a,t,m)=>String(a)===account&&String(t)===type&&
+  String(m||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()===merchant,
+  fields=key=>String(key).split('|').map(x=>{
+   try{return decodeURIComponent(x)}catch{return x}
+  });
+ const excluded=Object.entries(prefs?.futureRecurrenceExclusions||{}).some(([key,entry])=>{
+  if(entry?.seriesKey||entry?.phaseDate||entry?.manualRuleId)return false;
+  if(entry&&same(entry.accountId,entry.type,entry.merchant))return true;
+  const parts=fields(key);
+  return parts.length===3&&same(parts[0],parts[1],parts[2]);
+ });
+ if(excluded)return 'Auto-predict is off for this merchant';
+ const dismissed=Object.entries(prefs?.historyPatternDecisions||{}).some(([key,decision])=>{
+  if(decision!=='dismissed')return false;
+  const parts=fields(key);
+  return parts.length===4&&same(parts[0],parts[1],parts[2])&&
+   Math.abs(Number(parts[3])-amount)<=1;
+ });
+ if(dismissed)return 'Dismissed in an earlier recurring review';
+ const rejected=Object.entries(prefs?.plannerRoutineDecisions||{}).some(([key,decision])=>{
+  if(decision?.status!=='excluded')return false;
+  const parts=fields(key);
+  return parts.length===3&&same(parts[1],parts[0],parts[2])&&
+   Math.abs(Number(decision.amount||0)*100-amount)<=1;
+ });
+ return rejected?'Excluded in an earlier recurring review':'';
+}
 function repeatedRecommendations(bundle,s){
  const prefs=state().predictions||{},history=window.HouseholdPlannerHistory,
   accounts=activeAccounts(s),actual=bundle?.rows||[],rules=prefs.futureRecurringRules||[],
@@ -3249,10 +3284,13 @@ function repeatedRecommendations(bundle,s){
   // a same-merchant schedule exists. Require an explicit review decision.
   const ignoredLegacy=activeLegacyStreams.length&&activeLegacyStreams.every(seriesKey=>
    decisions[legacyReviewKey(seriesKey)]==='ignored');
-  const status=activeLegacyStreams.length?
-   (decisions[r.key]==='ignored'||ignoredLegacy?'ignored':'pending'):
-   matches.length?'scheduled':decisions[r.key]==='ignored'?'ignored':'pending';
-  return {...r,status,activeLegacyStreams,ruleId:matches.length===1?matches[0].id:null};
+  const priorExclusion=previouslyExcludedReview(r,prefs),
+   declined=decisions[r.key]==='ignored'||ignoredLegacy;
+  const status=priorExclusion?'excluded':activeLegacyStreams.length?
+   (declined?'ignored':'pending'):matches.length?'scheduled':
+   declined?'ignored':'pending';
+  return {...r,status,priorExclusion,activeLegacyStreams,
+   ruleId:matches.length===1?matches[0].id:null};
  }).sort((a,b)=>({pending:0,ignored:1,scheduled:2}[a.status]??3)-
   ({pending:0,ignored:1,scheduled:2}[b.status]??3)||
   b.occurrences-a.occurrences||String(b.lastDate).localeCompare(String(a.lastDate)));
@@ -3278,14 +3316,15 @@ function reviewQueue(bundle,s){
   decisions=state().predictions?.repeatingRecommendationDecisions||{},
   legacyItems=legacySeries.map(auto=>{
    const owner=findOwner(auto);
-   const ignored=decisions[legacyReviewKey(auto.seriesKey)]==='ignored'||owner?.status==='ignored';
-   return {auto,owner,status:ignored?'ignored':'pending'};
+   const excluded=owner?.status==='excluded',
+    ignored=decisions[legacyReviewKey(auto.seriesKey)]==='ignored'||owner?.status==='ignored';
+   return {auto,owner,status:excluded?'excluded':ignored?'ignored':'pending'};
   }),
   legacyPending=legacyItems.filter(item=>item.status==='pending'),
-  legacyIgnored=legacyItems.filter(item=>item.status==='ignored'),
+  legacyIgnored=legacyItems.filter(item=>item.status==='ignored'||item.status==='excluded'),
   decisionsNeeded=legacyPending.length,
   pending=recommendations.filter(r=>r.status==='pending'&&!r.activeLegacyStreams?.length),
-  ignored=recommendations.filter(r=>r.status==='ignored'&&!r.activeLegacyStreams?.length);
+  ignored=recommendations.filter(r=>['ignored','excluded'].includes(r.status)&&!r.activeLegacyStreams?.length);
  return {recommendations,legacyItems,legacyPending,legacyIgnored,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,
   categoryIssues,categoryCount,
   outstanding:decisionsNeeded+pending.length+overdue.length+categoryCount};
@@ -3370,7 +3409,8 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
  // Count only decisions still required; retain ignored legacy evidence for undo.
  const {recommendations,legacyItems,legacyPending,legacyIgnored,decisionsNeeded,pending,ignored,overdue,ignoredOverdue,categoryIssues,categoryCount}=queue;
  const paneCounts={categories:categoryCount,payments:overdue.length,
-  earlier:decisionsNeeded,suggestions:pending.length};
+  earlier:decisionsNeeded,suggestions:pending.length},
+  excludedCount=legacyIgnored.length+ignored.length+ignoredOverdue.length;
  if(!['all','categories','payments','earlier','suggestions'].includes(reviewPane))reviewPane='all';
  const pane=id=>'<div class="review-tab-pane" data-review-pane="'+id+
   '"'+(reviewPane==='all'||reviewPane===id?'':' hidden')+'>';
@@ -3380,6 +3420,8 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
    String(recurringDraft?.reviewLegacyKey||'')===String(legacyKey);
  const controls=(r,legacyKey='',ignored=r?.status==='ignored')=>!r?
   '<span class="review-legacy-missing">Identify this payment in Transactions</span>':
+  r.status==='excluded'?'<span class="review-legacy-missing">'+
+   escapeHTML(r.priorExclusion||'Previously excluded')+'</span>':
   ignored?
    '<button type="button" class="btn" data-unignore-recommendation="'+escapeHTML(r.key)+'"'+
     (legacyKey?' data-review-legacy="'+escapeHTML(legacyKey)+'"':'')+'>Undo ignore</button>':
@@ -3395,7 +3437,8 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
    date=nextDate||r?.nextDate||s.asOf,
    value=amount??r?.amount,
    isLegacy=Boolean(legacy),
-   isIgnored=statusOverride==='ignored'||r?.status==='ignored';
+   isIgnored=statusOverride==='ignored'||statusOverride==='excluded'||
+    r?.status==='ignored'||r?.status==='excluded';
   return '<article class="review-candidate review-inline-row'+(isLegacy?' legacy-estimate-row':'')+
    (isOpen?' review-row-expanded':'')+'"'+
    (isLegacy?' data-legacy-estimate="'+escapeHTML(key)+'"':'')+
@@ -3495,13 +3538,14 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
  const normalCard=r=>row(r);
  const legacyCard=({auto,owner,status})=>{
   const account=activeAccounts(s).find(a=>String(a.id)===String(auto.accountId)),
-   ignoredByUser=status==='ignored';
+   ignoredByUser=status==='ignored',excluded=status==='excluded';
   return row(owner,{legacy:auto,accountName:account?.name||owner?.accountName,
    merchant:auto.merchant||'Unidentified payment',
    frequency:auto.cadence||owner?.frequency,
    nextDate:auto.date,amount:auto.amount,
    kind:auto.type==='income'?'Deposit':'Withdrawal',statusOverride:status,
-   statusText:ignoredByUser?'Ignored, but still included in your forecast':
+   statusText:excluded?'Excluded in an earlier review or History setting':
+    ignoredByUser?'Ignored, but still included in your forecast':
     'Needs a decision — currently included in your forecast'});
  };
  return '<div class="planner-page reviews-page">'+
@@ -3521,7 +3565,15 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
      ['categories','Categories',paneCounts.categories]].map(([key,label,count])=>
       '<option value="'+key+'"'+(reviewPane===key?' selected':'')+'>'+label+' ('+count+')</option>').join('')+
    '</select></label></div>'+
-  '<p class="review-action-guide">Forecast questions appear first. Choose a category to save; skipping is temporary.</p>'+
+  '<p class="review-count-audit" data-review-count-breakdown>'+
+   '<span data-review-count-categories>Categories '+categoryCount+'</span> · '+
+   '<span data-review-count-earlier>Older forecasts '+decisionsNeeded+'</span> · '+
+   '<span data-review-count-suggestions>Suggestions '+pending.length+'</span> · '+
+   '<span data-review-count-payments>Payments '+overdue.length+'</span>'+
+   '<span data-review-count-ignored> · Ignored/excluded '+excludedCount+' (not counted)</span>'+
+   (reviewSkipped.size?' · Skipped for now '+reviewSkipped.size+' (still counted)':'')+
+  '</p>'+
+  '<p class="review-action-guide">Only unresolved items count. Skipping a category is temporary; ignored and previously excluded recurrences do not count.</p>'+
   ((bundle?.missingMortgages||[]).length?
    '<section class="panel review-risk-banner"><strong>Possible missing mortgage</strong>'+
    '<p>Ledger found mortgage evidence that needs checking before relying on the projected low.</p>'+
