@@ -377,7 +377,7 @@ function cardStatementPreview(s,bundle,cardId){
    '<div class="card-preview-line"><span>Payment due date</span><strong>'+
     escapeHTML(dateLong(p.dueDate))+'</strong></div>'+
    '<div class="card-preview-line"><span>Payment status</span><strong>'+
-    (p.alreadyPaid?'Actual posted '+escapeHTML(dayLabel(p.actualPaymentDate))+' · '+cash(p.actualPaymentAmount):
+    (p.alreadyPaid?(p.paymentStatus==='pending'?'Received · pending ':'Actual posted ')+escapeHTML(dayLabel(p.actualPaymentDate))+' · '+cash(p.actualPaymentAmount):
      p.autopayEnabled?'Planned '+escapeHTML(dayLabel(p.withdrawalDate))+' · '+escapeHTML(p.fromName):
      'No autopay · no withdrawal planned')+'</strong></div>'+
    (p.alreadyPaid&&Math.abs(p.actualPaymentAmount-p.amount)>.011?
@@ -1799,9 +1799,10 @@ function billsStatementsPage(bundle,s){
     '<div><span>Expected card payment</span><strong>'+
      (p.autopayEnabled?cash(p.amount):'No autopay')+'</strong></div>'+
     '<div><span>Payment status</span><strong>'+
-     (p.alreadyPaid?'Posted':'Not confirmed')+'</strong></div>'+
+     (p.alreadyPaid?(p.paymentStatus==='pending'?'Received · pending':'Posted'):'Not yet recorded')+'</strong></div>'+
     (p.alreadyPaid&&Number(p.actualPaymentAmount)>0?
-     '<div><span>Bank-recorded payment</span><strong>'+cash(p.actualPaymentAmount)+'</strong></div>':'')+
+     '<div><span>Bank-recorded payment</span><strong>'+cash(p.actualPaymentAmount)+'</strong></div>'+
+     '<div><span>Bank payment date</span><strong>'+escapeHTML(dayLabel(p.actualPaymentDate))+'</strong></div>':'')+
     (p.alreadyPaid&&Math.abs(Number(p.actualPaymentAmount)-Number(p.amount))>.011?
      '<div data-bills-payment-difference><span>Difference from estimate</span><strong>'+
       cash(Math.abs(Number(p.amount)-Number(p.actualPaymentAmount)))+
