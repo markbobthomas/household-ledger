@@ -1181,12 +1181,13 @@ function postedCoverage(generated,rules,records,accounts,asOf){
      byId.get(m.ruleId)?.merchant||'Predicted payment')}))});
  }
  pairs.sort((a,b)=>a.score-b.score||a.tie.localeCompare(b.tie));
- const usedItems=new Set(),usedPosted=new Set();
+ const usedItems=new Set(),usedPosted=new Set(),assigned=[];
  // Two independent named debits can cover two equally plausible recurring
  // estimates, while one debit against two bills remains a Review conflict.
  const resolvedBanks=new Set();
  for(const pair of completePostedAssignments(pairs,new Set([...unresolved].map(String)))){
   usedItems.add(pair.index);usedPosted.add(pair.p);unresolved.delete(pair.p);
+  assigned.push(pair);
   resolvedBanks.add(String(posted[pair.p].id));
  }
  // The earlier ambiguity notice is no longer actionable after a complete
@@ -1195,7 +1196,7 @@ function postedCoverage(generated,rules,records,accounts,asOf){
   if(resolvedBanks.has(String(review[i].bankId)))review.splice(i,1);
  for(const pair of pairs){
   if(unresolved.has(pair.p)||usedItems.has(pair.index)||usedPosted.has(pair.p))continue;
-  usedItems.add(pair.index);usedPosted.add(pair.p);
+  usedItems.add(pair.index);usedPosted.add(pair.p);assigned.push(pair);
  }
  const n=(generated.events||[]).length;
  return {
@@ -1203,6 +1204,10 @@ function postedCoverage(generated,rules,records,accounts,asOf){
   plans:(generated.plans||[]).filter((_,i)=>!usedItems.has(n+i)),
   // These posted facts already settled other obligations; never reuse them.
   matchedBankIds:[...usedPosted].map(p=>String(posted[p].id)),
+  matchedBillLinks:assigned.filter(pair=>items[pair.index]?.kind==='event')
+   .map(pair=>({bankId:String(posted[pair.p].id),
+    ruleId:String(items[pair.index].id),eventId:String(items[pair.index].item.id),
+    status:'posted'})),
   review
  };
 }
