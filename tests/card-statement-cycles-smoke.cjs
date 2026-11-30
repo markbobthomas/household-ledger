@@ -440,7 +440,9 @@ assert.equal(firstCard(pending).length,0,'Available-balance reserved pending car
 assert.equal(pending.pendingPaymentMatches.length,1,'Pending debit is provisional, never reported as posted');
 assert.equal(pending.payments.statements[0].alreadyPaid,false);
 const unreserved=calculate('2026-11-03',pendingBank);
-assert.equal(firstCard(unreserved).length,1,'Pending debit without a bank available hold still needs a reserve');
+assert.equal(firstCard(unreserved).length,0,'A pending card debit replaces the old expected due-date item');
+assert.ok(unreserved.ledger.some(e=>e.bankObservedPending&&e.amount===700),
+ 'The observed debit still reserves cash exactly once when the bank available balance lacks the hold');
 assert.equal(firstCard(calculate('2026-11-03',[])).length,1,
  'If pending debit disappears without posting, card prediction returns');
 const ignored={...duePrefs,overdueReviewDismissals:{
