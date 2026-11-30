@@ -7155,7 +7155,7 @@ a:hover{color:var(--ledger-green-ink)}
  text-decoration:none!important;
 }
 .history-page .history-category-item .history-category-name{
- display:block;min-width:0;font-size:16px;font-weight:760;line-height:1.35;
+ display:block;min-width:0;font-size:18px;font-weight:760;line-height:1.35;
  color:var(--ledger-green-ink);overflow-wrap:anywhere;
 }
 .history-page .history-category-item .history-category-name small{
@@ -7220,7 +7220,7 @@ a:hover{color:var(--ledger-green-ink)}
  transform:none!important;text-align:right;
 }
 .history-page .history-category-item .history-budget-target{
- font-size:13px!important;font-weight:720!important;
+ font-size:15px!important;font-weight:720!important;
  color:var(--ledger-green-ink);white-space:nowrap;
 }
 .history-page .history-category-item .history-budget-difference{
