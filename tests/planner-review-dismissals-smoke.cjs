@@ -22,6 +22,7 @@ const preferences={predictions:{
 const context={
  legacyReviewKey:seriesKey=>'legacy-estimate|'+encodeURIComponent(String(seriesKey)),
  state:()=>preferences,
+ reviewCategoryDecisionKey:item=>JSON.stringify([String(item.kind),String(item.id),item.kind==='transaction'?String(item.accountId||''):'']),
  repeatedRecommendations:()=>recommendations,
  model:{categoryReviewQueue:()=>({transactions:[{}],plans:[{}]})}
 };
@@ -65,4 +66,33 @@ bundle.recurrenceMigration.approvedOnly=true;
 q=queue();
 assert.equal(q.legacyItems.length,0,'Saved-predictions-only mode has no legacy action queue');
 assert.equal(q.outstanding,6,'Switching modes does not re-count ignored legacy history');
-console.log('PASS ignored suggestions, dismissed alerts and legacy estimates never inflate Things to check; undo restores one task');
+
+// Category dismissal is a distinct persisted choice, not temporary Skip for now.
+// A category-heavy queue with 19 previously dismissed transactions must not
+// turn into 19 outstanding tasks after reload or bank-refresh recomputation.
+const makeIssue=i=>({kind:'transaction',id:'fictional-'+i,accountId:'demo',category:'Other'});
+let backlog=Array.from({length:19},(_,i)=>makeIssue(i));
+context.model.categoryReviewQueue=()=>({transactions:backlog,plans:[]});
+recommendations=[{key:'ordinary-pending',status:'pending',activeLegacyStreams:[]}];
+bundle.recurrenceMigration.approvedOnly=true;
+bundle.overduePayments=[{key:'active',expectedDate:'2026-11-28'}];
+preferences.predictions.overdueReviewDismissals={};
+const catKey=context.reviewCategoryDecisionKey;
+preferences.predictions.categoryReviewDismissals=Object.fromEntries(
+ backlog.map(item=>[catKey(item),'dismissed']));
+q=queue();
+assert.equal(q.categoryCount,0,'All 19 saved dismissals are excluded from category backlog');
+assert.equal(q.ignoredCategoryIssues.transactions.length,19,
+ 'Dismissed categories remain accessible in an archive');
+assert.equal(q.outstanding,2,'Only one suggestion and one payment remain actionable');
+delete preferences.predictions.categoryReviewDismissals[catKey(backlog[4])];
+q=queue();
+assert.equal(q.categoryCount,1,'Undo one category dismissal restores exactly one task');
+assert.equal(q.outstanding,3);
+preferences.predictions.categoryReviewDismissals[catKey(backlog[4])]='dismissed';
+backlog=[...backlog,{kind:'transaction',id:'fictional-0',accountId:'separate-account',category:'Other'}];
+q=queue();
+assert.equal(q.categoryCount,1,
+ 'A same-ID bank transaction on another account is never suppressed by dismissal');
+assert.equal(q.outstanding,3);
+console.log('PASS ignored suggestions, category dismissals, dismissed alerts and legacy estimates never inflate Things to check; undo restores one task');

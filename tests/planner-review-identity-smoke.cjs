@@ -14,6 +14,7 @@ const saved=(key,merchant,amount,frequency='monthly',id='old')=>({
 let candidates=[],prefs={predictions:{}};
 const context={
  state:()=>prefs,activeAccounts:()=>accounts,
+ reviewCategoryDecisionKey:item=>JSON.stringify([String(item.kind),String(item.id),item.kind==='transaction'?String(item.accountId||''):'']),
  window:{
   HouseholdPlannerHistory:{
    recommendedRepeating:()=>candidates,guessFrequency:()=>null
