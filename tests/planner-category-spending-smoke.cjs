@@ -114,7 +114,7 @@ assert.equal(Accounting.cardActivityCents(byId('bill')),0,'Purchase-only reports
 const externalBill={id:'fictional-external-bill',date:'2026-10-12',amount:2345,
  accountId:'checking',accountType:'checking',type:'transfer',
  accountingKind:'internal_transfer',cashDirection:'out',category:'Transfer',pending:true};
-const confirmedBill={rule:{id:'fictional-mortgage',kind:'event',type:'expense',
+const confirmedBill={verified:true,rule:{id:'fictional-mortgage',kind:'event',type:'expense',
  accountId:'checking',category:'Housing'},category:'Housing'};
 assert.equal(Accounting.reportingMeasures(externalBill,new Set()).provisionalPendingSpendingCents,0,
  'An unmatched pending external transfer must not silently become an expense');
