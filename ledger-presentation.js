@@ -81,6 +81,14 @@
    budgetSet,totalBudgetPercent:totalBudgetCents>0?
     Math.max(0,usedCents/totalBudgetCents*100):null};
  };
+ // Keep the bank merchant visible when one Amazon payment contains several
+ // item-level budget allocations; item titles are context, not merchants.
+ const budgetMerchantLabel=(merchant,product='')=>{
+  const bank=String(merchant||'Purchase').trim()||'Purchase',
+   item=String(product||'').trim();
+  return item&&item.toLocaleLowerCase('en-US')!==bank.toLocaleLowerCase('en-US')?
+   bank+' · '+item:bank;
+ };
  const sourceLabel=source=>source==='expected'?'Expected':
   source==='pending'?'Pending':'Posted';
  const transactionDisplay=r=>({merchant:String(r?.merchant||r?.name||'Purchase'),
@@ -89,5 +97,5 @@
   editable:r?.source!=='expected'&&Boolean(r?.id)});
  return {escapeHTML,notePreview,accountName,budgetTargetCents,budgetUsedCents,
   budgetOver,budgetFillPercent,sortBudgetCategories,budgetTargetsTotal,
-  budgetLedgerTotals,budgetParts,sourceLabel,transactionDisplay};
+  budgetLedgerTotals,budgetParts,budgetMerchantLabel,sourceLabel,transactionDisplay};
 });
