@@ -167,8 +167,8 @@ function post(route,body={},cookie='',extra={}){
   const brandSheet=await get('/brand-palette.css',false);
   assert.equal(brandSheet.status,200,'Brand CSS is accessible to shared Lite/signed-out');
   assert.match(brandSheet.headers['content-type'],/text\/css/);
-  assert.match(brandSheet.body,/--ledger-pink:#ff0a9f;/);
-  assert.match(brandSheet.body,/--ledger-green:#8bdcab;/);
+  assert.match(brandSheet.body,/--ledger-pink:#e7afc0;/);
+  assert.match(brandSheet.body,/--ledger-green:#406e56;/);
   assert.equal((await get('/ledger-icon.png',false)).status,200,
     'House icon is accessible to unsigned shared Lite users');
   assert.equal((await get('/ledger-icon-192.png',false)).status,200);
