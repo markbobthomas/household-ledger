@@ -357,13 +357,15 @@ function reconcile(state){
     t.reconciliationStatus='needs-review';
   }
  }
- // Owner decisions are stored apart from immutable Plaid facts. Only an
- // unpaired, genuinely uncertain incoming bank credit can use this override;
- // unique paired settlements always win and cannot become earned income.
+ // Owner decisions are stored apart from immutable Plaid facts. A unique
+ // verified linked settlement or proven refund always wins. Unmatched card
+ // credits may be marked merchant refunds or card payments, but never income.
  const kindDecisions=state?.reviews?.transactionKinds||{};
- for(const t of output)if(t.accountingKind==='unclassified_credit'&&!t.pairedTransactionId){
-  const approved=kindDecisions[t.id];
-  if(['income','refund','transfer'].includes(approved)){
+ for(const t of output)if(
+  ['unclassified_credit','unclassified_card_credit'].includes(t.accountingKind)&&
+  !t.pairedTransactionId&&t.cashDirection==='in'){
+  const approved=kindDecisions[t.id],isCard=t.accountingKind==='unclassified_card_credit';
+  if((isCard?['refund','card_payment','transfer']:['income','refund','transfer']).includes(approved)){
    t.accountingKind=approved==='transfer'?'confirmed_transfer':approved;
    t.reconciliationStatus='confirmed';
    t.classificationConfidence='Owner confirmed';
@@ -371,7 +373,7 @@ function reconcile(state){
  }
  for(const t of output){
   if(['card_payment','internal_transfer'].includes(t.accountingKind)){
-   if(t.reconciliationStatus!=='matched'){
+   if(t.reconciliationStatus!=='matched'&&t.reconciliationStatus!=='confirmed'){
     t.reconciliationStatus=(byRow.get(t.id)||[]).length?'ambiguous':'unmatched';
     t.classificationConfidence=t.reconciliationStatus==='ambiguous'?'Needs review':'Description';
    }
