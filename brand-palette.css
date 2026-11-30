@@ -1,12 +1,12 @@
-/* LEDGER BRAND PALETTE — the only two editable pink/green brand values.
-   All UI accent shades and the PNG home-screen icon derive from these.
-   To update either color, edit one hex value below. On the private Ledger
-   server, icons follow this file automatically; static/GitHub Pages copies
-   regenerate with `node scripts/brand-icons.cjs --write`.
- */
+/* Static/offline fallback palette. Signed-in theme choices are kept in encrypted
+   preferences. The private server supplies the selected CSS variables and icon
+   colors to every Ledger and Lite page; these source values remain the stable
+   baseline for committed static/PWA fallback artwork. */
 :root{
   --ledger-pink:#ff0a9f;
   --ledger-green:#8bdcab;
+  --ledger-accent:#b3a0cb; /* Reserved third theme color: intentionally unused. */
+  --ledger-icon-url:url('/ledger-icon.png?v=theme-choices-v1');
   --ledger-pink-ink:color-mix(in srgb,var(--ledger-pink) 63%,#15202c);
   --ledger-green-ink:color-mix(in srgb,var(--ledger-green) 27%,#15202c);
   --ledger-pink-soft:color-mix(in srgb,var(--ledger-pink) 12%,white);
