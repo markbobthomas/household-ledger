@@ -505,7 +505,10 @@ async function showBudget(expandedCategories=[]){
         finally{busy=false;save.disabled=false;cancel.disabled=false}
        };
        actions.append(save,cancel,feedback);
-       form.append(categoryLabel,select,noteLabel,note,actions);
+       const account=document.createElement('p');account.className='muted';
+       account.textContent='Account / card: '+(tx.accountLabel||'Account unavailable');
+       account.dataset.budgetAccount='';
+       form.append(account,categoryLabel,select,noteLabel,note,actions);
        // A native select can immediately open its picker when focused on iOS.
        // Show both editable fields without selecting one until the user taps it.
        row.append(form);
