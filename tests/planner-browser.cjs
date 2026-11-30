@@ -2342,6 +2342,41 @@ module.exports=(async()=>{
      'Review suggestions open the same shared editor');
     await page.locator('.transaction-detail-close').click();
    }
+   // Persisting an Ignore must decrease the *top badge*, survive a reload,
+   // and remain reversible. Earlier estimates and new suggestions share the
+   // exact same active count, even after the bank samples change.
+   await page.locator('[data-review-focus]').selectOption('all');
+   const pendingLegacy=page.locator('.legacy-estimate-list [data-ignore-recommendation]');
+   const pendingSuggestion=page.locator('.recommended-repeating [data-ignore-recommendation]');
+   const ignoreAction=await pendingLegacy.count()?pendingLegacy.first():pendingSuggestion.first();
+   if(await ignoreAction.count()){
+    const key=await ignoreAction.getAttribute('data-ignore-recommendation'),
+     series=await ignoreAction.getAttribute('data-review-legacy'),
+     before=Number(await page.locator('.topbar [data-review-tab-count]').innerText());
+    assert.ok(before>0,'An active suggestion is represented by the top badge');
+    await ignoreAction.click();
+    await page.waitForFunction(expected=>
+     Number(document.querySelector('.topbar [data-review-tab-count]')?.textContent||0)===expected,
+     before-1,{timeout:30000});
+    const decision=await page.evaluate(()=>JSON.parse(localStorage.getItem(
+     'household-planner-sample-settings-v1')||'{}').repeatingRecommendationDecisions||{});
+    assert.equal(decision[series?'legacy-estimate|'+encodeURIComponent(series):key],'ignored',
+     'Ignore is stored using the stable stream identity when available');
+    await page.reload({waitUntil:'load'});
+    await page.locator('.attention-link[data-view="reviews"]').click();
+    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+    assert.equal(Number(await page.locator('.topbar [data-review-tab-count]').innerText()),before-1,
+     'Ignored suggestion remains out of the badge across a browser reload');
+    const archive=page.locator(series?'.ignored-legacy-estimates':'.ignored-repeating');
+    assert.equal(await archive.count(),1,'Ignored suggestions are retained for Undo');
+    await archive.locator('summary').click();
+    const restoreButton=archive.locator('[data-unignore-recommendation="'+key+'"]').first();
+    assert.equal(await restoreButton.count(),1);
+    await restoreButton.click();
+    await page.waitForFunction(expected=>
+     Number(document.querySelector('.topbar [data-review-tab-count]')?.textContent||0)===expected,
+     before,{timeout:30000});
+   }
    // Deleting an assigned built-in category should not require reassignment.
    // An existing fictional merchant correction is already Subscriptions.
    await page.locator('.planner-nav-primary [data-view="history"]').click();
