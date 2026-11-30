@@ -6990,6 +6990,10 @@ a:hover{color:var(--ledger-green-ink)}
  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
  gap:10px;margin:4px 0 12px;padding:8px 0;border-bottom:1px solid #e5e9e5;
 }
+.reviews-page .review-count-audit{
+ margin:-5px 0 9px;font-size:12px;line-height:1.55;color:var(--muted,#65766b);
+ overflow-wrap:anywhere;
+}
 .reviews-page .review-queue-controls strong{font-size:15px}
 .reviews-page .review-queue-controls label{display:flex;gap:8px;align-items:center;font-size:13px;min-width:0}
 .reviews-page .review-queue-controls select{width:min(62vw,230px);min-height:40px;max-width:100%;font-size:14px}
