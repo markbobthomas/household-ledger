@@ -60,7 +60,7 @@ assert.deepEqual(visa[0].predictedTransactions.map(x=>x.merchant),['Subscription
 const detail=plan.paymentDetails.find(x=>x.cardId==='visa'&&x.withdrawalDate==='2026-12-12');
 assert.equal(detail.calculated,270);
 assert.equal(detail.scheduledPaymentDate,'2026-12-12');
-assert.deepEqual(detail.postedTransactions.map(x=>x.id),['visa-grocery','visa-gas','visa-refund','visa-pending']);
+assert.deepEqual(detail.postedTransactions.map(x=>x.id),['visa-grocery','visa-gas','visa-pending','visa-refund']);
 assert.deepEqual(detail.predictedTransactions.map(x=>x.amount),[20,30]);
 assert.equal(detail.calculated,detail.postedTransactions.reduce((v,t)=>v+(t.type==='refund'?-t.amount:t.amount),0)+
  detail.predictedTransactions.reduce((v,t)=>v+(t.type==='refund'?-t.amount:t.amount),0));
