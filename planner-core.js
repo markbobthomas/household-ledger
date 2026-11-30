@@ -758,11 +758,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  const knownBankById=new Map(rows.filter(t=>t?.id).map(t=>[String(t.id),t]));
  const reconciliableRows=rows.filter(t=>t&&t.id&&!priorBankMatches.has(String(t.id))&&
   valid(t.date)&&t.date<=asOf&&t.date>=add(asOf,-90)&&Number(t.amount)>0&&
-  // An unposted credit is settlement evidence only when its available-cash
-  // impact is independently verified by bank-reported balance arithmetic.
-  (!t.pending||bankCashDirection(t)==='out'||
-   pendingCreditsAvailable.has(String(
-    tools.accountRef(t.accountId||t.account,accounts))))&&
+  // Pending and posted are equally real bank activity for matching.
+  // Bank available/current evidence governs only whether the observed cash
+  // should be added to the opening forecast; it does not create a second bill.
   bankCashDirection(t)&&
   cashIds.has(String(tools.accountRef(t.accountId||t.account,accounts))));
  const pairs=[];
