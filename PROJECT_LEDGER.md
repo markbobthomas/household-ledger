@@ -132,3 +132,7 @@ Older 2026-11-28 Amazon/TinyFish records and mobile experiment history are prese
 
 ### Shared transaction recurring disclosure
 Bank history and forecast transaction editors now keep recurring controls collapsed by default using the same native disclosure. Ordinary transaction fields and occurrence actions remain visible. Dedicated repeating-plan editors remain unchanged. No forecast or bank accounting logic changed.
+
+
+### Lite expanded transaction account
+Show the source account/card display name inside expanded editable Budget transactions, including pending and split charges. Read-only label; no account identifiers or balance data added, and no accounting changes.
