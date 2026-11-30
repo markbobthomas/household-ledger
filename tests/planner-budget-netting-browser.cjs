@@ -493,21 +493,21 @@ module.exports=(async()=>{
      window.createHouseholdLedgerDemo=function(){
       const data=original();
       data.accounts=[
-       {id:'pending-ui-cash',name:'Fictional Checking',type:'checking',current:3000,available:3000},
-       {id:'pending-ui-card',name:'Fictional Visa',type:'credit',current:1000}
+       {id:'demo-checking',name:'Fictional Checking',type:'checking',current:3000,available:3000},
+       {id:'demo-visa',name:'Fictional Visa',type:'credit',current:1000}
       ];
       data.transactions=[{
        id:'bank-pending-statement',date:'2026-10-19',merchant:'Fictional Visa Credit Card Payment',
-       accountId:'pending-ui-cash',account:'Fictional Checking',amount:420,
+       accountId:'demo-checking',account:'Fictional Checking',amount:420,
        type:'transfer',accountingKind:'card_payment',cashDirection:'out',
        pending:true,demo:true
       }];
       data.predictions={
        recurringForecastMode:'approved-only',futureRecurringRules:[],futureTransactionAdds:[],
-       paymentRules:{'pending-ui-card':{
+       paymentRules:{'demo-visa':{
         billingStartDate:'2026-09-19',billingEndDate:'2026-10-18',
         closingDay:18,nextPaymentDate:'2026-10-20',nextDueDate:'2026-10-20',
-        fromAccountId:'pending-ui-cash',method:'fixed',fixedAmount:420,autopayEnabled:true
+        fromAccountId:'demo-checking',method:'fixed',fixedAmount:420,autopayEnabled:true
        }}
       };
       return data;
@@ -521,10 +521,10 @@ module.exports=(async()=>{
     // preferences are read from the saved sample settings on reload.
     localStorage.setItem('household-planner-sample-settings-v1',JSON.stringify({
      recurringForecastMode:'approved-only',futureRecurringRules:[],futureTransactionAdds:[],
-     paymentRules:{'pending-ui-card':{
+     paymentRules:{'demo-visa':{
       billingStartDate:'2026-09-19',billingEndDate:'2026-10-18',
       closingDay:18,nextPaymentDate:'2026-10-20',nextDueDate:'2026-10-20',
-      fromAccountId:'pending-ui-cash',method:'fixed',fixedAmount:420,autopayEnabled:true
+      fromAccountId:'demo-checking',method:'fixed',fixedAmount:420,autopayEnabled:true
      }}
     }));
    });
