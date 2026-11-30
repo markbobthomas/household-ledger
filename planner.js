@@ -601,10 +601,18 @@ function forecastCashBills(bundle,s,accountId=''){
 // Summary reports recurring or explicitly scheduled expenses on ALL accounts.
 // It excludes cash-to-card settlements, internal transfers, and unplanned shopping.
 // Never infer a bill from its category or merchant text alone.
-function postedScheduledBills(posted,s,settlements,{includePending=false}={}){
+function postedScheduledBills(posted,s,settlements,{includePending=false,matches=[]}={}){
  const accounts=activeAccounts(s),byId=new Map(accounts.map(a=>[String(a.id),a])),
   rules=state().predictions?.futureRecurringRules||[],
-  T=window.HouseholdPlannerTransactions;
+  T=window.HouseholdPlannerTransactions,
+  canonical=new Map();
+ for(const match of matches||[]){
+  const id=String(match.bankId||''),rule=rules.find(r=>String(r.id)===String(match.ruleId));
+  if(!id||!rule||rule.kind==='movement'||!(rule.type==='expense'||
+     rule.type==='transfer'&&rule.cashDirection==='out'))continue;
+  if(!canonical.has(id))canonical.set(id,new Set());
+  canonical.get(id).add(String(rule.id));
+ }
  return posted.flatMap(row=>{
   const account=byId.get(T.accountRef(row.accountId||row.account,accounts)),
    amount=Number(row.amount);
@@ -619,11 +627,17 @@ function postedScheduledBills(posted,s,settlements,{includePending=false}={}){
      !Number.isFinite(amount)||amount<=0)return [];
   // Only a uniquely matched saved expense schedule confirms historic bills;
   // other posted expenses, including card purchases, remain in Spending.
-  const matches=T.historicalScheduleMatches(row,accounts,rules)
+  const matching=T.historicalScheduleMatches(row,accounts,rules)
    .filter(rule=>rule.kind!=='movement'&&
-    (rule.type==='expense'||rule.type==='transfer'&&rule.cashDirection==='out'));
-  if(matches.length!==1)return [];
-  const rule=matches[0];
+    (rule.type==='expense'||rule.type==='transfer'&&rule.cashDirection==='out')),
+   verified=canonical.get(String(row.id)),
+   verifiedRules=verified?.size===1?rules.filter(r=>verified.has(String(r.id))&&
+    String(r.originalAccountId||r.accountId||r.fromAccountId)===String(account.id)):[];
+  if(verified?.size>1||verifiedRules.length>1||
+     verifiedRules.length&&matching.length&&
+     matching.some(r=>String(r.id)!==String(verifiedRules[0].id)))return [];
+  const rule=verifiedRules[0]|| (matching.length===1?matching[0]:null);
+  if(!rule)return [];
   return [{row,amount,rule,category:
    model.canonicalCategory(state(),rule.category||row.category)||'Other'}];
  });
@@ -639,9 +653,13 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
    .map(a=>[String(a.id),a])),
   eventCategories=new Map((bundle.projection.events||[])
    .filter(e=>!e.transferGroupId).map(e=>[String(e.id),e.category])),
-  postedBills=postedScheduledBills(posted,s,settlements,{includePending:true}),seen=new Set();
+  postedBills=postedScheduledBills(posted,s,settlements,{
+    includePending:true,matches:bundle?.budgetBillMatches}),seen=new Set(),
+  linkedForecastIds=new Set((bundle?.budgetBillMatches||[])
+   .map(m=>String(m.eventId||'')));
  return futureRows(bundle,s).flatMap(row=>{
   if(row.kind!=='event'||!['expense','refund'].includes(row.type)||
+   linkedForecastIds.has(String(row.id))||
    !months.has(row.date.slice(0,7))||
    (accountId!=='all'&&String(row.accountId)!==String(accountId))||
    seen.has(row.key))return [];
@@ -2526,7 +2544,8 @@ function financialRecapPage(bundle,s){
   settlements=window.HouseholdPlannerHistory.budgetCardSettlementIds(posted),
   current=posted.filter(r=>selectedMonths.has(r.date.slice(0,7))&&
    (historyAccount==='all'||window.HouseholdPlannerHistory.accountOf(r,activeAccounts(s))===historyAccount)),
-  confirmedBills=new Map(postedScheduledBills(posted,s,settlements,{includePending:true})
+  confirmedBills=new Map(postedScheduledBills(posted,s,settlements,{
+    includePending:true,matches:bundle?.budgetBillMatches})
    .map(b=>[String(b.row.id),b])),
   spendingCents=current.reduce((total,r)=>total+
    categorySpendingCents(r,settlements,confirmedBills.get(String(r.id))),0),
@@ -2556,7 +2575,7 @@ function financialRecapPage(bundle,s){
    row.kind==='event'&&row.type==='expense'&&
    (historyAccount==='all'||String(row.accountId)===historyAccount)&&
    (rules.has(String(row.recurringRuleId))||scheduledOneOffIds.has(String(row.id)))):[],
-  postedBills=postedScheduledBills(current,s,settlements),
+  postedBills=postedScheduledBills(current,s,settlements,{matches:bundle?.budgetBillMatches}),
   // A posted bill may arrive early. Suppress only a future occurrence of the
   // SAME confirmed rule inside its configured matching window; never drop an
   // independent twice-monthly payment or merge different payees by amount.
@@ -2782,7 +2801,8 @@ function historyPage(bundle,s){
  // Reuse these identities for pending and posted Budget outflows only.
  const budgetConfirmedBills=displayView==='categories'?
   (historyDataCache.confirmedBills||(historyDataCache.confirmedBills=new Map(
-   postedScheduledBills(records,s,budgetCardSettlements,{includePending:true})
+   postedScheduledBills(records,s,budgetCardSettlements,{
+    includePending:true,matches:bundle?.budgetBillMatches})
     .map(b=>[String(b.row.id),b])))):null;
  const filtered=records.filter(t=>{
   if(!historySelectedMonths.has(t.date.slice(0,7)))return false;
