@@ -7,8 +7,8 @@ const brand=require('../scripts/brand-icons.cjs');
 assert.deepEqual(brand.palette(),{pink:'#ff0a9f',green:'#8bdcab'});
 assert.equal(brand.verifyIcons(),true,'All sizes and Lite manifest match the one CSS palette');
 const css=fs.readFileSync(path.join(root,'brand-palette.css'),'utf8');
-assert.equal((css.match(/--ledger-pink:\\s*#[a-fA-F0-9]{6}/g)||[]).length,1);
-assert.equal((css.match(/--ledger-green:\\s*#[a-fA-F0-9]{6}/g)||[]).length,1);
+assert.equal((css.match(/--ledger-pink:\s*#[a-fA-F0-9]{6}/g)||[]).length,1);
+assert.equal((css.match(/--ledger-green:\s*#[a-fA-F0-9]{6}/g)||[]).length,1);
 for(const file of ['index.html','pilot/category-share.html','pilot/login.html',
                    'pilot/ai-review.html','pilot/amazon-import.html','pilot/index.html']){
  const source=fs.readFileSync(path.join(root,file),'utf8');
@@ -16,13 +16,13 @@ for(const file of ['index.html','pilot/category-share.html','pilot/login.html',
  assert.doesNotMatch(source,/#f02e8c|#f42584|#ff1493/i,file+' must not hardcode another pink');
 }
 const styles=fs.readFileSync(path.join(root,'ledger-interface.css'),'utf8');
-assert.match(styles,/--budget-over-pink:var\\(--ledger-pink\\)/);
-assert.match(styles,/history-budget-fill\\{background:var\\(--ledger-green\\)!important\\}/);
-assert.match(styles,/background:var\\(--ledger-pink\\)!important/);
-assert.match(styles,/topbar h1::before\\{\\s*background:var\\(--ledger-pink\\) url\\('/);
+assert.match(styles,/--budget-over-pink:var\(--ledger-pink\)/);
+assert.match(styles,/history-budget-fill\{background:var\(--ledger-green\)!important\}/);
+assert.match(styles,/background:var\(--ledger-pink\)!important/);
+assert.match(styles,/topbar h1::before\{\s*background:var\(--ledger-pink\) url\('/);
 const lite=fs.readFileSync(path.join(root,'pilot/category-share.html'),'utf8');
-assert.match(lite,/--lite-budget-under:var\\(--ledger-green\\)/);
-assert.match(lite,/--lite-budget-over:var\\(--ledger-pink\\)/);
+assert.match(lite,/--lite-budget-under:var\(--ledger-green\)/);
+assert.match(lite,/--lite-budget-over:var\(--ledger-pink\)/);
 assert.equal(JSON.parse(fs.readFileSync(path.join(root,'lite.webmanifest'),'utf8')).theme_color,brand.palette().pink);
 for(const [name,size] of [['ledger-icon.png',180],['ledger-icon-192.png',192],['ledger-icon-512.png',512]]){
  const bytes=brand.renderIcon(name);
