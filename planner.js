@@ -2580,7 +2580,8 @@ function financialRecapPage(bundle,s){
  const billCategories=[...groupBills].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),
   spendCategories=new Map();
  for(const row of current){
-  const cents=categorySpendingCents(row,settlements);
+  const bill=confirmedBills.get(String(row.id)),
+   cents=categorySpendingCents(row,settlements,bill);
   if(!cents)continue;
   const lines=row.amazonAllocation?.lines,
    valid=cents>0&&Array.isArray(lines)&&lines.length&&
@@ -2590,7 +2591,7 @@ function financialRecapPage(bundle,s){
    spendCategories.set(category,(spendCategories.get(category)||0)+line.cents);
   }
   else{
-   const category=model.canonicalCategory(state(),row.category)||'Other';
+   const category=model.canonicalCategory(state(),bill?.category||row.category)||'Other';
    spendCategories.set(category,(spendCategories.get(category)||0)+cents);
   }
  }
@@ -2776,6 +2777,12 @@ function historyPage(bundle,s){
  // Use complete posted, cross-account history to recognize a bank-coded card
  // payment even when the Budget is filtered to one account or calendar month.
  const budgetCardSettlements=historyDataCache.settlements||(historyDataCache.settlements=window.HouseholdPlannerHistory.budgetCardSettlementIds(records));
+ // A uniquely confirmed bill can be bank-coded as an external transfer.
+ // Reuse these identities for pending and posted Budget outflows only.
+ const budgetConfirmedBills=displayView==='categories'?
+  (historyDataCache.confirmedBills||(historyDataCache.confirmedBills=new Map(
+   postedScheduledBills(records,s,budgetCardSettlements,{includePending:true})
+    .map(b=>[String(b.row.id),b])))):null;
  const filtered=records.filter(t=>{
   if(!historySelectedMonths.has(t.date.slice(0,7)))return false;
   if(displayView==='list'&&historyPurchaseDrill&&
@@ -2856,6 +2863,7 @@ function historyPage(bundle,s){
    forecastBudgetExpenses(bundle,s,records,budgetCardSettlements,historySelectedMonths,historyAccount):[],
   insight=displayView!=='list'?historyInsights(filtered,displayView,{
    predictedExpenses:expectedExpenses,
+   confirmedBills:budgetConfirmedBills,
    budgets:state().predictions?.categoryMonthlyBudgets||{},
    categoryOrder:state().predictions?.categoryDisplayOrder||[],
    cardSettlementIds:budgetCardSettlements,
