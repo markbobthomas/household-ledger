@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-11-29 — Single-source neon pink + mint green (validation pending):** `brand-palette.css` now holds the only editable pink `#FF0A9F` and green `#8BDCAB` values across Full Ledger, Lite, login, AI Analysis, Amazon import and bank connections. Full and Lite Budget under/over bars use the same accents (fixing former blue/red full overrides); derived accessible shades use `color-mix()`. House icons at 180/192/512 px and Lite manifest colors derive from the same two CSS values, including private runtime serving; no banking, forecasting, sharing or authorization changes. PR/CI/Render status pending.
+
 **2026-11-29 — Pink house + Budget-green dollar icon VERIFIED LIVE:** [PR #910](https://github.com/markbobthomas/household-ledger/pull/910) merged as `680ce3b6978cd1ffd75947ae7c7c43e0e0953870`; tested head `f6d382f3d985a56e5e7c51dac11c756fe5ad1b5b` passed mandatory core banking/forecast CI [#46317946143](https://github.com/markbobthomas/household-ledger/actions/runs/46317946143) and desktop Chromium/iPhone WebKit CI [#46317946078](https://github.com/markbobthomas/household-ledger/actions/runs/46317946078). Private Render deploy `dep-dc6af5dbedkc73fijqrg` independently confirmed **live** for the exact merge commit at 2026-11-29 22:31:41 UTC. Shared full/Lite glossy pink house logo and Home Screen/favicon PNGs at 180/192/512 pixels feature mint dollar `#8BDCAB`, with versioned URLs and the same art on login, analysis, Amazon import and bank connections. Lite shared links and private bank/forecast/accounting permissions are unchanged. Physical iPhone shortcut refresh has not been separately observed.
 
 **2026-11-29 — Pink bank Home Screen icon VERIFIED LIVE:** [PR #907](https://github.com/markbobthomas/household-ledger/pull/907) merged as `6b6aad299372eec994b1dd721c8e86e1c66640d2`; tested head `2a69c654ed85fe624671aba71cabc32b7f582c9b` passed core CI #46315486626 and Chromium/iPhone WebKit CI #46315486578. Existing Render deploy `dep-dc6a38jrjlhs739qfpbg` independently confirmed **live** for matching merge SHA at 22:06:05 UTC. Full Ledger and shared Lite use the hot-pink bank PNG (180/192/512), distinct install identities, and Lite's link-specific URL is preserved by omitting a fixed start URL. No bank state changed; a physical iPhone Home Screen install still requires real-device confirmation.
@@ -100,6 +102,10 @@ Older November 27–28 current-state entries were moved **verbatim** to [their d
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-11-29 — Shared editable pink and green, brighter neon pink
+
+One canonical `brand-palette.css` controls the brightened saturated pink and original mint green for all active interfaces, Budget bars, badges and branding. Derived darker text colors keep contrast; financial-danger red and neutral/blue navigation retain their separate meanings. Static home-screen PNGs are generated repeatably from the same CSS values; the bank server serves them dynamically from source, preserving signed-out Lite access and icon identity. See [brand-color maintenance](docs/BRAND_PALETTE.md). Core and desktop/iPhone browser checks required before merge.
 
 ### 2026-11-29 — Use house with Budget-green dollar sign everywhere
 
