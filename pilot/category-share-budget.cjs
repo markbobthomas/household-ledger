@@ -49,11 +49,15 @@ function build(state,prepared){
  });
  const confirmedBills=new Map(postedBills.map(b=>[String(b.row.id),{...b,category:
   model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
+ const accountLabel=row=>{
+  const account=(ledger.accounts||[]).find(a=>String(a.id)===String(row.accountId));
+  return String(account?.name||row.account||'Account unavailable').slice(0,140);
+ };
  const editableIdentity=(row,source)=>{
   const raw=state.transactions?.[String(row.id)];
   return raw&&Boolean(raw.pending)===(source==='pending')&&
    String(raw.accountId)===String(row.accountId)?{
-   id:String(row.id),editableNote:String(notes[keyFor(raw)]||'').slice(0,1000)}:{};
+   id:String(row.id),accountLabel:accountLabel(row),editableNote:String(notes[keyFor(raw)]||'').slice(0,1000)}:{};
  };
  const categories=model.categories(ledger).filter(c=>!['Income','Transfer','Savings'].includes(c));
  const grouped=new Map();
