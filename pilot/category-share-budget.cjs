@@ -73,36 +73,19 @@ function build(state,prepared){
   const posted=measure.postedSpendingCents,pending=measure.provisionalPendingSpendingCents;
   if(!posted&&!pending)continue;
   spentCents+=posted;pendingCents+=pending;
-  const parts=row.amazonAllocation?.lines,
-   valid=posted>0&&!row.pending&&Array.isArray(parts)&&parts.length&&
-    parts.every(l=>Number.isSafeInteger(l.cents)&&l.cents>0&&typeof l.category==='string')&&
-    parts.reduce((n,l)=>n+l.cents,0)===posted;
   const merchant=String(row.merchant||row.name||'Purchase').slice(0,140);
-   const refundInfo={refundStatus:row.refundStatus||null,
-    refundedAmountCents:row.refundedAmountCents||0};
-  if(posted<0&&Array.isArray(row.budgetRefundParts)){
-   for(const part of row.budgetRefundParts){
-    const category=group(part.category);
-    category.spentCents+=part.cents;
-    category.items.push({date:row.refundBankDate||row.date,merchant,
-     cents:part.cents,source:row.pending?'pending':'posted',...refundInfo,
-     ...editableIdentity(row,row.pending?'pending':'posted'),lineIndex:null,
-     category:category.name});
-   }
-  }else if(valid){
-   for(let lineIndex=0;lineIndex<parts.length;lineIndex++){
-    const line=parts[lineIndex],category=group(line.category);
-    category.spentCents+=line.cents;
-    category.items.push({date:row.date,merchant:String(line.title||merchant).slice(0,140),
-     cents:line.cents,source:'posted',...refundInfo,...editableIdentity(row,'posted'),lineIndex,
-     category:category.name});
-   }
-  }else if(posted){
-   const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
-   category.spentCents+=posted;
-   const source=row.pending?'pending':'posted';
-   category.items.push({date:row.refundBankDate||row.date,merchant,cents:posted,source,...refundInfo,
-    ...editableIdentity(row,source),lineIndex:null,category:category.name});
+  const refundInfo={refundStatus:row.refundStatus||null,
+   refundedAmountCents:row.refundedAmountCents||0};
+  const bankCategory=confirmedBills.get(String(row.id))?.category||row.category||'Other';
+  for(const part of Presentation.budgetParts(row,posted,bankCategory)){
+   if(!part.cents)continue; // Pending is added once in the source-aware path below.
+   const category=group(part.category),
+    source=row.pending?'pending':'posted',
+    title=part.lineIndex!==null?String(part.title||merchant).slice(0,140):merchant;
+   category.spentCents+=part.cents;
+   category.items.push({date:row.refundBankDate||row.date,merchant:title,
+    cents:part.cents,source,...refundInfo,...editableIdentity(row,source),
+    lineIndex:part.lineIndex,category:category.name});
   }
   if(pending){
    const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
