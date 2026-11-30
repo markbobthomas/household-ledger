@@ -483,6 +483,7 @@ const pendingNotAvailable=C.materialize({...pendingCashSnapshot,accounts:
  accounts.map(a=>a.id==='checking'?{...a,current:5000,available:5000}:a)},
  [pendingWage],{recurringForecastMode:'approved-only',
  futureRecurringRules:payRules},T,P,55,{weekendPolicy:'friday'});
+console.log('DEBUG_PENDING_NO_HOLD',JSON.stringify({ledger:pendingNotAvailable.ledger.filter(e=>e.type==='income').map(e=>({date:e.date,ruleId:e.ruleId,id:e.id,amount:e.amount,observed:e.bankObservedPending})).slice(0,6),recs:pendingNotAvailable.paymentReconciliations,bankMatches:pendingNotAvailable.budgetBillMatches}));
 assert(!pendingNotAvailable.ledger.some(e=>e.ruleId==='wage-a'&&
  e.date==='2026-11-27'),
  'An observed pending deposit replaces its later expected-date forecast');
