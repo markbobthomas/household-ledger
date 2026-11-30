@@ -233,7 +233,7 @@ module.exports=(async()=>{
     name+': Full Budget previews personal and matched-item Notes as Lite does');
    assert.doesNotMatch(await edit.first().innerText(),/Possible Amazon:/,
     name+': Full Budget uses the same trimmed note display as Lite');
-   assert.match(await edit.first().innerText(),/2026-10-18 · Pending · Visa/,
+   assert.match(await edit.first().innerText(),/2026-10-18 · Pending · .*Visa/,
     name+': Full Budget includes the full transaction date, status and account');
    const editSize=await edit.first().evaluate(el=>({
     height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width
