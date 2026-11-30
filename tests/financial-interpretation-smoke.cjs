@@ -188,6 +188,46 @@ assert.equal(Shared.recurrenceCadence(['2026-08-01','2026-09-01','2026-10-01'],'
 assert.equal(Shared.recurrenceCadence(['2026-08-02','2026-09-03','2026-10-02'],'coverage'),'monthly');
 assert.equal(Shared.recurrenceCadence(['2026-09-04','2026-09-18'],'forecast'),'biweekly');
 assert.equal(JSON.stringify(wageRows),source,'Recurrence evidence does not rewrite historical rows');
+// An unpaired card credit needs a distinct manual choice. Refunds reduce
+// spending, card payments and other credits do not, and income is prohibited.
+// All source transactions are fictional and remain untouched.
+const cardReview=M.migrate({accounts:[accounts[2]],transactions:[
+ bank('fictional-card-debit','2026-10-01','Fictional Gadgets',55,'expense','card',{
+  category:'Shopping',source:{provider:'plaid',plaidAmount:55,verified:true}}),
+ bank('fictional-card-credit','2026-10-12','Fictional Card Adjustment',25,'transfer','card',{
+  category:'Other',source:{provider:'plaid',plaidAmount:-25,verified:true}})
+]});
+const cardFacts=JSON.stringify(cardReview.transactions);
+const cardId='fictional-card-credit';
+const unreviewedCard=M.records(cardReview).find(t=>t.id===cardId);
+assert.equal(unreviewedCard.accountingKind,'unclassified_card_credit');
+assert.equal(unreviewedCard.earnedIncomeAmount,0);
+assert.ok(M.categoryReviewQueue(cardReview).transactions.some(t=>t.id===cardId&&
+ t.creditKind&&t.cardCredit),'Unidentified credit-card credit offers a card-specific review');
+for(const [decision,type,kind,spending] of [
+ ['refund','refund','refund',-25],
+ ['card_payment','transfer','card_payment',0],
+ ['transfer','transfer','confirmed_transfer',0]
+]){
+ cardReview.reviews.transactionKinds[cardId]=decision;
+ const result=M.records(cardReview).find(t=>t.id===cardId);
+ assert.equal(result.type,type,decision+' has expected financial type');
+ assert.equal(result.accountingKind,kind,decision+' has expected accounting kind');
+ assert.equal(result.reconciliationStatus,'confirmed',decision+' stays confirmed');
+ assert.equal(result.earnedIncomeAmount,0,'Card credit never creates household income');
+ assert.equal(result.spendingAmount,spending,decision+' does not fabricate spending');
+ assert.equal(Accounting.reportingMeasures(result).postedSpendingCents*1,spending*100);
+ assert.ok(!M.categoryReviewQueue(cardReview).transactions.some(t=>t.id===cardId&&t.creditKind),
+  'Confirmed card '+decision+' does not remain a credit review task');
+}
+cardReview.reviews.transactionKinds[cardId]='income';
+assert.equal(M.records(cardReview).find(t=>t.id===cardId).accountingKind,
+ 'unclassified_card_credit','Invalid card-income decisions never classify as payroll');
+delete cardReview.reviews.transactionKinds[cardId];
+assert.ok(M.categoryReviewQueue(cardReview).transactions.some(t=>t.id===cardId&&t.cardCredit),
+ 'Reset restores card review');
+assert.equal(JSON.stringify(cardReview.transactions),cardFacts,'No original card transaction is mutated');
+
 // Release 3: only independently verified, sourced financial callouts may
 // populate the top action guide; QA/QC remains a separate analysis pipeline.
 const Chat=require('../pilot/ai-chat.cjs');
