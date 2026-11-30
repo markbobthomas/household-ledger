@@ -904,15 +904,19 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    index=list.findIndex(x=>String(x.id)===id);
   if(index<0)continue;
   if(!pending||held||credited)list.splice(index,1);
-  else if(pair.item.kind==='movement')list[index]={...list[index],date:asOf,
-   amount:actualAmount,bankObservedPending:true,
+  else if(pair.item.kind==='movement')list[index]={...list[index],
+   id:'observed-pending|'+bankId,date:asOf,amount:actualAmount,
+   recurringRuleId:null,bankObservedPending:true,
    _bankPendingId:bankId,_pendingEstimated:true};
   else if(bankCashDirection(pair.bank)==='out'){
    list.splice(index,1);
    pendingDebitAdjustments.push({bankId,accountId:pair.item.account,
     amount:actualAmount,merchant:String(pair.bank.merchant||planned.merchant)});
-  }else list[index]={...list[index],date:asOf,amount:actualAmount,
-   bankObservedPending:true,_bankPendingId:bankId,_pendingEstimated:true};
+  }else list[index]={id:'observed-pending|'+bankId,kind:'event',
+   accountId:pair.item.account,date:asOf,amount:actualAmount,
+   type:planned.type,merchant:String(pair.bank.merchant||planned.merchant),
+   source:'bank-observed',bankObservedPending:true,
+   _bankPendingId:bankId};
   // A pending ACH isn't a posted card payment. Keep that distinction in
   // the statement summary even if its cash has been reserved by the bank.
   if(pair.item.cardId){
