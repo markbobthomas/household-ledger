@@ -38,6 +38,14 @@ const opts={snapshot:{asOf:date},chosen:accounts[0],accounts,days:60,
 }};
 const get=(result,id,key)=>result.rows.find(r=>r.id===id).cells.find(c=>c.month===key);
 const normal=C.analyze(opts);
+// Pending transactions are financially observed the same as posted for monthly
+// coverage; keeping their provider status must not mark a paid bill as missing.
+const pendingCoverage=C.analyze({...opts,bundle:{...opts.bundle,
+ rows:historic.map(row=>({...row,pending:true}))}});
+for(const month of ['2026-11','2026-12'])
+ for(const item of ['mortgage','income','other-bills'])
+  assert.equal(get(pendingCoverage,item,month).status,get(normal,item,month).status,
+   'Pending bank history retains '+item+' coverage in '+month);
 assert.equal(normal.months.length,3,'60 days spans partial October, all November, part of December');
 assert.deepEqual(normal.months.map(m=>m.full),[false,true,false]);
 for(const month of ['2026-11','2026-12']){
