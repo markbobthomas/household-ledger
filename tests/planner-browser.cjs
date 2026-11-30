@@ -1152,7 +1152,7 @@ module.exports=(async()=>{
     budgetGrid.amountRight<=budgetGrid.trackRight+1,
     'The Full Budget amount stays inside the readable category card');
    assert.ok(budgetGrid.trackTop>=budgetGrid.labelBottom,
-    'Both desktop and phone use Lite-style progress bars below the category heading');
+    'Both desktop and phone place the progress bar below the category heading');
    const checkOverall=async months=>{
     const rows=await page.locator('.history-category-item').evaluateAll(items=>
      items.map(item=>({
@@ -1221,7 +1221,7 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.history-category-columns').count(),0,
     'Full Budget uses readable Lite-style category cards instead of a cramped table');
    assert.equal(await budgetCategory.locator('[data-budget-marker]').count(),1,
-    'Actual spending is represented once in the prominent category card heading');
+    'Actual spending appears once in the prominent category card heading');
    assert.equal(await budgetCategory.locator('.history-budget-difference.over').count(),0,
     'Within-budget rows do not add an overage caption');
    await editBudget(categoryName,'275.50');
@@ -1341,7 +1341,7 @@ module.exports=(async()=>{
    assert.equal(await budgetCategoryCents(categoryName)-beforeOctober,9125,
     'Current-month Budget combines existing posted spending with future bill estimates');
    assert.match(await page.locator('[data-history-category-row="'+categoryName+'"] .history-budget-card-meta').innerText(),
-    /expected/, 'Full Budget identifies predicted purchases in its readable category breakdown');
+    /expected/, 'Full Budget identifies predicted spending beside actual spending');
    await chooseMonths(page,['2026-11']);
    assert.equal(await budgetCategoryCents(categoryName)-beforeNovember,12345,
     'Future Budget counts credit card expected charges, not the settlement');
@@ -1410,31 +1410,365 @@ module.exports=(async()=>{
     assert.ok(compact.tableWidth>compact.panelWidth*.8,
      'Budget categories use the panel width rather than a half-width chart legend at '+width);
     const dimensions=await budgetRow.evaluate(row=>{
-     const bounds=selector=>row.querySelector(selector)?.getBoundingClientRect(),
-      label=bounds('.history-category-drill'),
-      bar=bounds('[data-history-budget-bar]'),
-      amount=bounds('.history-category-actual'),
-      budget=bounds('.history-category-budget'),
-      meta=bounds('.history-budget-card-meta'),
+     const rect=selector=>row.querySelector(selector)?.getBoundingClientRect(),
+      label=rect('.history-category-drill'),
+      bar=rect('[data-history-budget-bar]'),
+      amount=rect('.history-category-actual'),
+      budget=rect('.history-category-budget'),
       card=row.getBoundingClientRect();
      return {labelBottom:label?.bottom,barTop:bar?.top,
       barWidth:bar?.width,barHeight:bar?.height,
       amountRight:amount?.right,amountTop:amount?.top,
-      cardRight:card.right,cardLeft:card.left,metaTop:meta?.top,
-      budgetRight:budget?.right,viewport:document.documentElement.scrollWidth};
+      cardRight:card.right,budgetRight:budget?.right,
+      viewport:document.documentElement.scrollWidth};
     });
     assert.ok(dimensions.barWidth>=(width<=650?100:200)&&
      dimensions.viewport<=width+3&&dimensions.barHeight>=8,
-     'Responsive Full Budget cards use a wide Lite-style bar with no overflow at '+
+     'Responsive Full Budget cards use a wide Lite-style bar without overflow at '+
       width+'px: '+JSON.stringify(dimensions));
     assert.ok(dimensions.barTop>=dimensions.labelBottom&&
      dimensions.amountTop<dimensions.barTop&&
      dimensions.amountRight<=dimensions.cardRight+1,
-     'Category amount sits above the progress bar in readable Lite-style layout at '+
+     'Category amount sits above the progress bar in the readable Lite layout at '+
       width+'px: '+JSON.stringify(dimensions));
     assert.ok(dimensions.budgetRight<=dimensions.cardRight+1,
      'Monthly target stays inside the category card on narrow screens at '+
       width+'px: '+JSON.stringify(dimensions));
+   }
+   await page.setViewportSize({width:mobile?390:1280,height:mobile?844:900});
+   await chooseAllMonths(page);
+   const firstCategory=page.locator('.history-category-item').filter({hasText:/[1-9][0-9]* transactions/}).first();
+   await firstCategory.locator('[data-history-drill-category]').click();
+   assert.equal(await page.locator('[data-history-view="categories"][aria-pressed="true"]').count(),1,
+    'Budget category drill-down stays in Budget rather than dropping expected or provisional items');
+   const categoryItems=firstCategory.locator('[data-history-budget-details]');
+   assert.equal(await categoryItems.isVisible(),true,
+    'Budget category opens its underlying spent and expected items');
+   assert.ok(await categoryItems.locator('[data-budget-source]').count()>0,
+    'Expanded category shows the transactions that make up its total');
+   // Posted bank purchases used to have no way to open the category editor
+   // from Budget, even when provisional pending purchases had a button.
+   const spentCategory=page.locator('.history-category-item')
+    .filter({has:page.locator('[data-budget-source="spent"]')}).first();
+   assert.ok(await spentCategory.count()>0,'Fixture contains a posted Budget purchase');
+   if(!await spentCategory.locator('[data-history-budget-details]').isVisible())
+    await spentCategory.locator('[data-history-drill-category]').click();
+   const postedRows=spentCategory.locator('[data-budget-source="spent"]');
+   assert.equal(await postedRows.locator('[data-history-plan][data-history-account]').count(),
+    await postedRows.count(),'Every posted Budget purchase opens the category editor');
+   const pendingRows=page.locator('[data-budget-source="pending"]');
+   assert.equal(await pendingRows.locator('[data-history-plan][data-history-account]').count(),
+    await pendingRows.count(),'Pending Budget purchases keep the same edit action');
+   await postedRows.first().locator('[data-history-plan]').click();
+   const categoryEditor=page.locator('.transaction-detail [data-actual-transaction-category]');
+   assert.equal(await categoryEditor.count(),1,
+    'Posted Budget action opens the existing category editor rather than a separate save path');
+   assert.ok(await categoryEditor.locator('option').count()>1,
+    'Posted Budget category editor offers alternative categories');
+   await page.locator('.transaction-detail-close').click();
+
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+    await page.locator('[data-history-view="sizes"]').click();
+   await verifyReportFilters(page,'Purchase sizes',mobile);
+   assert.equal(await page.locator('[data-history-size-insights]').count(),1);
+   assert.equal(await page.locator('[data-history-size-insights] > h2,[data-history-size-insights] > p').count(),0,
+    'Purchase size report has visual bands and totals without a duplicate title or explanatory paragraph');
+   assert.equal(await page.locator('[data-history-size-band]').count(),6);
+   const band=page.locator('[data-history-size-band]').filter({hasText:/[1-9][0-9]* purchases/}).first();
+   if(await band.count()){
+    const index=Number(await band.getAttribute('data-history-size-band'));
+    const ranges=[[0,25],[25,50],[50,100],[100,250],[250,500],[500,Infinity]];
+    await band.click();
+    const values=await page.locator('.history-actual-row').evaluateAll(rows=>rows.map(r=>({
+     n:Number(r.dataset.historySortAmount),kind:r.dataset.historyKind,caption:r.innerText
+    })));
+    assert.ok(values.length>0,'A nonempty purchase bucket opens matching bank records');
+    for(const value of values){
+     assert.ok(value.n>=ranges[index][0]&&value.n<ranges[index][1],
+      'The purchase drilldown must not include unrelated dollar amounts');
+     assert.doesNotMatch(value.caption,/· Pending ·/,'Pending items excluded from purchase drilldown');
+    }
+    await page.locator('[data-history-clear-size]').click();
+   }
+
+   // Merchant view: one intuitive calendar-month spend total per merchant,
+   // independent of the existing Category and Purchase Sizes analysis.
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+    await page.locator('[data-history-view="merchants"]').click();
+   await verifyReportFilters(page,'Merchants',mobile);
+   assert.equal(await page.locator('[data-history-merchant-insights]').count(),1);
+   assert.equal(await page.locator('[data-history-merchant-insights] > h2,'+
+    '[data-history-merchant-insights] > .history-insight-note').count(),0,
+    'Merchant report is readable from amounts, names and bars without instructional copy');
+   assert.equal(await page.locator('.history-list-surface').count(),0,
+    'Merchant analysis does not duplicate individual bank rows');
+   await chooseMonths(page,['2026-10']);
+   assert.deepEqual(await selectedMonths(page),['2026-10']);
+   const amazon=page.locator('[data-history-drill-merchant="amazon"]'),
+    costcoWarehouse=page.locator('[data-history-drill-merchant="costco warehouse"]'),
+    costcoGas=page.locator('[data-history-drill-merchant="costco gas"]');
+   assert.equal(await amazon.count(),1,'Amazon purchases are grouped into one merchant');
+   assert.equal(await amazon.locator('.history-merchant-amount').innerText(),'$77.91',
+    'Amazon is summed only for the current calendar month');
+   assert.match(await amazon.innerText(),/1 purchase/);
+   assert.equal(await costcoWarehouse.count(),1);
+   assert.equal(await costcoGas.count(),1,
+    'Costco warehouse and gas are distinct merchants');
+   const allCents=await page.locator('[data-history-drill-merchant]').evaluateAll(rows=>
+    rows.reduce((sum,row)=>sum+Number(row.dataset.historyMerchantCents||0),0));
+   const currency=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
+    .format(Math.abs(n)/100);
+   assert.equal(await page.locator('[data-history-merchant-total]').innerText(),
+    (allCents<0?'−':'')+currency(allCents),
+    'Period total equals sum of the individually grouped merchant net spends');
+
+   assert.equal(await page.locator('.history-merchant-search-label .visually-hidden').count(),1);
+   assert.equal(await page.locator('[data-history-merchant-search]').getAttribute('placeholder'),'Search merchants');
+   await page.locator('[data-history-merchant-search]').fill('Ama');
+   assert.equal(await page.locator('[data-history-drill-merchant]:visible').count(),1,
+    'Merchant search narrows visible rows');
+   assert.equal(await page.locator('[data-history-merchant-count]').innerText(),'1');
+   assert.equal(await page.locator('[data-history-merchant-total]').innerText(),'$77.91');
+   await page.locator('[data-history-merchant-search]').fill('nonesuchfictional');
+   assert.equal(await page.locator('[data-history-drill-merchant]:visible').count(),0);
+   assert.equal(await page.locator('[data-history-merchant-total]').innerText(),'$0.00');
+   await page.locator('[data-history-merchant-search]').fill('');
+   await chooseMonths(page,['2026-10','2026-09','2026-08']);
+   assert.ok((await amazon.innerText()).includes('purchases'),
+    'Expanding the calendar-month period aggregates more Amazon purchases');
+   await amazon.click();
+   assert.equal(await page.locator('.planner-nav-primary [data-view="activity"][aria-current="page"]').count(),1,
+    'Choosing a merchant drills into the existing Transactions page');
+   assert.ok(await page.locator('.history-actual-row').count()>1);
+   assert.ok(await page.locator('.history-actual-row').evaluateAll(rows=>rows.every(row=>
+    /Amazon/i.test(row.querySelector('.history-actual-description strong')?.textContent||''))),
+    'Merchant drilldown contains no unrelated transactions');
+   assert.deepEqual(await selectedMonths(page),['2026-08','2026-09','2026-10'],
+    'Merchant drilldown preserves the month selection');
+   assert.match(await page.locator('.history-active-filter').innerText(),/Merchant: Amazon/);
+   await page.locator('[data-history-clear-merchant]').click();
+   assert.equal(await page.locator('[data-history-view="merchants"][aria-pressed="true"]').count(),1,
+    'Back to Merchants returns to its grouped spend view');
+   for(const width of (mobile?[320,390]:[768,1280])){
+    await page.setViewportSize({width,height:mobile?844:900});
+    const size=await page.evaluate(()=>document.documentElement.scrollWidth);
+    assert.ok(size<=width+3,'Merchants layout fits '+width+'px viewport: '+size);
+    assert.equal(await page.locator('[data-history-view="merchants"]').isVisible(),true);
+   }
+   await page.setViewportSize({width:mobile?390:1280,height:mobile?844:900});
+   await page.locator('.planner-nav-primary [data-view="activity"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+
+   await chooseMonths(page,['2026-09']);
+   assert.deepEqual(await selectedMonths(page),['2026-09']);
+   const recordDates=await page.locator('.history-actual-row').evaluateAll(rows=>
+    rows.map(row=>row.dataset.historySortDate));
+   assert.ok(recordDates.every(date=>date.startsWith('2026-09')),
+    'A selected month restricts every line-item bank record');
+   await chooseAllMonths(page);
+   // Nonadjacent months must omit September instead of taking a continuous range.
+   await chooseMonths(page,['2026-10','2026-08']);
+   assert.deepEqual(await selectedMonths(page),['2026-08','2026-10']);
+   const nonadjacent=await page.locator('.history-actual-row').evaluateAll(rows=>
+    rows.map(row=>row.dataset.historySortDate.slice(0,7)));
+   assert.ok(nonadjacent.includes('2026-08')&&nonadjacent.includes('2026-10')&&
+    nonadjacent.every(month=>month==='2026-08'||month==='2026-10'),
+    'August and October selected, but September excluded');
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   assert.deepEqual(await selectedMonths(page),['2026-08','2026-10'],
+    'Checked months remain selected across all four reports');
+   await checkOverall(2);
+   const twoMonthRow=page.locator('[data-history-category-row="'+categoryName+'"]');
+   const twoMonthSpent=Number((await twoMonthRow.locator('.history-category-actual').innerText()).replace(/[^0-9.]/g,''));
+   const twoMonthWidth=Number.parseFloat(await twoMonthRow.locator('.history-budget-fill').evaluate(el=>el.style.width));
+   assert.ok(Math.abs(twoMonthWidth-Math.min(100,twoMonthSpent/(275.5*2)*100))<.02,
+    'Nonadjacent calendar months compare against exactly two monthly budgets');
+   await page.locator('.planner-nav-primary [data-view="activity"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await chooseAllMonths(page);
+   await page.reload({waitUntil:'load'});
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   assert.equal(await page.locator('[data-history-budget-display="'+categoryName+'"]')
+    .getAttribute('data-budget-monthly'),'275.50',
+    'A monthly target remains visible after reload');
+   assert.deepEqual(await selectedMonths(page),['2026-10'],
+    'Reload resets the view to the current calendar month');
+   const categoryAmount=async name=>Number((await page.locator(
+    '[data-history-category-row="'+name+'"] .history-category-actual').innerText())
+    .replace(/[^0-9.-]/g,''));
+   const utilitiesBefore=await categoryAmount('Utility'),
+    subscriptionsBefore=await categoryAmount('Subscriptions');
+
+   // A category edit teaches a merchant lesson, which Settings can forget
+    // without reverting the transaction's individual saved correction.
+    await page.locator('.planner-nav-primary [data-view="activity"]').click();
+    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+    const lessonRow=page.locator('.history-entry').filter({hasText:'Xfinity Internet'}).first();
+    assert.equal(await lessonRow.count(),1,'Fictional merchant exists for category learning');
+    await lessonRow.locator('[data-history-category]').selectOption('Subscriptions');
+    await page.waitForFunction(()=>Object.keys(JSON.parse(localStorage.getItem(
+     'household-planner-sample-settings-v1')||'{}').learning?.categoryRules||{}).length>0);
+    const categoryLesson=await page.evaluate(()=>JSON.parse(localStorage.getItem(
+     'household-planner-sample-settings-v1')||'{}'));
+    assert.ok(Object.values(categoryLesson.learning.categoryRules).some(rule=>
+     rule.merchant==='Xfinity Internet'&&rule.category==='Subscriptions'),
+     'A category correction stores its merchant lesson');
+    await page.locator('.planner-nav-primary [data-view="history"]').click();
+    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+    assert.equal(Math.round(await categoryAmount('Subscriptions')*100),
+     Math.round(subscriptionsBefore*100)+7999,
+     'A saved posted purchase immediately moves into the selected budget category');
+    assert.equal(Math.round(await categoryAmount('Utility')*100),
+     Math.round(utilitiesBefore*100)-7999,
+     'The old budget category no longer counts that same purchase');
+    await page.locator('.planner-nav-primary [data-view="activity"]').click();
+    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+    await page.locator('#planner-menu > summary').click();
+    await page.locator('#planner-menu [data-view="settings"]').click();
+    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+    const settingsTitleSize=await page.locator('.settings-page .page-heading h2')
+     .evaluate(el=>getComputedStyle(el).fontSize);
+    assert.equal(settingsTitleSize,mobile?'18px':'20px',
+     'Settings uses the shared page-heading type scale');
+    const learnedRules=page.locator('[data-settings-learned-rules]');
+    assert.equal(await learnedRules.count(),1,'Learned categories is a collapsible section');
+    assert.equal(await learnedRules.evaluate(el=>el.open),false,
+     'Learned categories is collapsed by default on both desktop and iPhone');
+    assert.equal(await learnedRules.locator('[data-forget-category-rule]').count(),1,
+     'Collapsing rules retains the existing Forget control');
+    assert.equal(await learnedRules.locator('[data-forget-category-rule]').isVisible(),false,
+     'Forget control is not displayed while the section is collapsed');
+    await learnedRules.locator('summary').click();
+    assert.equal(await learnedRules.evaluate(el=>el.open),true,
+     'Clicking the heading expands existing merchant rules');
+    assert.equal(await learnedRules.locator('[data-forget-category-rule]').isVisible(),true);
+    await learnedRules.locator('summary').click();
+    assert.equal(await learnedRules.evaluate(el=>el.open),false,
+     'Clicking the heading again collapses rules without deleting them');
+    await learnedRules.locator('summary').click();
+    await learnedRules.locator('[data-forget-category-rule]').click();
+    await page.waitForFunction(()=>Object.keys(JSON.parse(localStorage.getItem(
+     'household-planner-sample-settings-v1')||'{}').learning?.categoryRules||{}).length===0);
+    const afterForget=await page.evaluate(()=>JSON.parse(localStorage.getItem(
+     'household-planner-sample-settings-v1')||'{}'));
+    assert.ok(Object.values(afterForget.categoryOverrides||{}).includes('Subscriptions'),
+     'Forgetting a merchant rule leaves the individual correction intact');
+    await page.locator('.planner-nav-primary [data-view="history"]').click();
+    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   assert.equal(await page.locator('[data-history-view="categories"][aria-pressed="true"]').count(),1,
+    'Reopening Bank History from Settings also defaults to Budget');
+   await page.locator('.planner-nav-primary [data-view="activity"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+
+    // Actual bank records are inspectable through the shared panel, never editable.
+   const bankRow=page.locator('.history-row-open').first();
+   if(await bankRow.count()){
+    await bankRow.click();
+    assert.equal(await page.locator('[data-transaction-overlay]').count(),1,
+     'Bank History opens the universal detail surface');
+    assert.equal(await page.locator('.transaction-detail [data-close-transaction-detail]').count(),1);
+    await page.locator('.transaction-detail-close').click();
+   }
+
+   await page.locator('.planner-nav-primary [data-view="schedules"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('[data-bills-tab="upcoming"]').click();
+   assert.equal(await page.locator('[data-bills-tab]').count(),3,
+    'Bills uses the shared Spending segmented navigation');
+   assert.equal(await page.locator('[data-bills-pane="upcoming"]').isVisible(),true);
+   assert.equal(await page.locator('[data-bills-pane="repeating"]').isVisible(),false);
+   const upcomingBillsMonth=page.locator('[data-bills-pane="upcoming"] [data-bills-month]'),
+    repeatingBillsMonth=page.locator('[data-bills-pane="repeating"] [data-bills-month]');
+   assert.equal(await upcomingBillsMonth.count(),1);
+   assert.equal(await repeatingBillsMonth.count(),1);
+   const upcomingStyle=await page.evaluate(()=>{
+    const month=document.querySelector('[data-bills-pane="upcoming"] [data-bills-month]'),
+     account=document.querySelector('[data-bills-pane="upcoming"] [name="transactionFilter"]'),
+     nav=document.querySelector('.schedule-page .ledger-section-tabs .history-subtab'),
+     type=node=>{
+      const s=getComputedStyle(node);
+      return {size:s.fontSize,weight:s.fontWeight,family:s.fontFamily,
+       radius:s.borderRadius,bg:s.backgroundColor,border:s.borderColor};
+     };
+    return {month:type(month),account:type(account),navSize:getComputedStyle(nav).fontSize};
+   });
+   assert.deepEqual(upcomingStyle.month,upcomingStyle.account,
+    'Bills Upcoming Months/Account must share typography and surface styles');
+   assert.equal(upcomingStyle.month.size,mobile?'13px':'14px',
+    'Bills Upcoming prominent filters match Spending font size');
+   assert.equal(upcomingStyle.navSize,mobile?'12px':'13px',
+    'Bills subtab typography matches Spending');
+   assert.equal(await upcomingBillsMonth.inputValue(),'',
+    'Upcoming defaults to next 30 days and Repeating opens all expenses');
+   assert.equal(await upcomingBillsMonth.locator('option').first().innerText(),'Next 30 days');
+   const offeredBillMonths=await upcomingBillsMonth.locator('option').evaluateAll(nodes=>
+    nodes.map(node=>node.value));
+   assert.deepEqual(offeredBillMonths.slice(0,4),['','2026-10','2026-11','2026-12']);
+   assert.ok(offeredBillMonths.includes('2026-09')&&offeredBillMonths.includes('2026-07')&&
+    offeredBillMonths.includes('2027-10'),
+    'Bills offers historical bank months as well as the current and upcoming year');
+   await upcomingBillsMonth.selectOption('2026-11');
+   const billTotalText=await page.locator('[data-bills-upcoming-sum]').innerText();
+   const expectedUpcoming=await page.locator('.bills-upcoming-row[data-bills-kind="cash"]>strong')
+    .evaluateAll(nodes=>nodes.reduce((sum,node)=>
+     sum+Number(node.textContent.replace(/[^0-9.-]/g,'')),0));
+   assert.equal(Number(billTotalText.replace(/[^0-9.-]/g,'')),Math.round(expectedUpcoming*100)/100,
+    'Upcoming checking total sums only cash withdrawals and linked card repayments');
+   const cardChargeTotal=await page.locator('.bills-upcoming-row[data-bills-kind="card-charge"]>strong')
+    .evaluateAll(nodes=>nodes.reduce((sum,node)=>
+     sum+Number(node.textContent.replace(/[^0-9.-]/g,'')),0));
+   assert.equal(Number((await page.locator('[data-bills-upcoming-card-sum]').innerText())
+    .replace(/[^0-9.-]/g,'')),Math.round(cardChargeTotal*100)/100,
+    'Card purchase total is presented separately rather than withdrawing checking funds');
+   assert.equal(await page.locator('[data-bills-more]').count(),0,
+    'Choosing a calendar month replaces the old 30/90 day range toggle');
+   assert.ok(await page.locator('.bills-upcoming-row').evaluateAll(rows=>
+    rows.every(el=>/Nov /.test(el.querySelector('.bills-upcoming-date')?.textContent||''))),
+    'Upcoming shows only dated payments in the selected calendar month');
+   await page.locator('[data-bills-tab="repeating"]').click();
+   assert.equal(await repeatingBillsMonth.inputValue(),'2026-11',
+    'Selected month is retained when switching to Repeating');
+   const repeatingTypography=await page.locator('.schedule-page .schedule-toolbar.ledger-toolbar')
+    .evaluate(toolbar=>[...toolbar.querySelectorAll('select,input:not([type="checkbox"])')]
+     .filter(el=>!el.hidden).map(el=>getComputedStyle(el).fontSize));
+   assert.ok(repeatingTypography.length>=4&&
+    repeatingTypography.every(size=>size===(mobile?'11px':'12px')),
+    'Dense Repeating toolbar fields share a deliberate compact type scale: '+
+     JSON.stringify(repeatingTypography));
+   assert.ok((await page.locator('[data-bills-repeating-total]').innerText()).startsWith('Total shown: '),
+    'Repeating shows a live total beside the filtered list count');
+   assert.equal(await page.locator('.schedule-toolbar').evaluate(el=>
+    el.firstElementChild?.matches('.bills-month-field')),true,
+    'Month selection is first in Repeating controls');
+   await repeatingBillsMonth.selectOption('2026-12');
+   await page.locator('[data-bills-tab="upcoming"]').click();
+   assert.equal(await upcomingBillsMonth.inputValue(),'2026-12',
+    'Choosing month in Repeating also controls Upcoming');
+   await upcomingBillsMonth.selectOption('');
+   assert.equal(await page.locator('[data-bills-more]').count(),1,
+    'Unfiltered Upcoming retains the original 30/90-day toggle');
+   for(const width of (mobile?[320,390]:[768,1280])){
+    await page.setViewportSize({width,height:mobile?844:900});
+    const grid=await page.locator('.schedule-page .ledger-section-tabs .history-subtab')
+     .evaluateAll(items=>items.map(x=>x.getBoundingClientRect().toJSON()));
+    const filter=await upcomingBillsMonth.evaluate(el=>{
+     const container=el.closest('.bills-upcoming-filters').getBoundingClientRect(),
+      select=el.getBoundingClientRect(),
+      account=el.closest('.bills-upcoming-filters').querySelector('[name="transactionFilter"]'),
+      other=account.getBoundingClientRect(),
+      style=getComputedStyle(el),otherStyle=getComputedStyle(account);
+     return {left:select.left,right:select.right,top:select.top,bottom:select.bottom,
+      containerLeft:container.left,containerRight:container.right,
+      accountLeft:other.left,accountTop:other.top,accountHeight:other.height,
+      monthRadius:style.borderRadius,accountRadius:otherStyle.borderRadius,
+      monthBackground:style.backgroundColor,accountBackground:otherStyle.backgroundColor};
+    });
     assert.ok(grid.length===3&&Math.abs(grid[0].width-grid[1].width)<=2&&
     Math.abs(grid[1].width-grid[2].width)<=2&&
      Math.abs(grid[0].top-grid[1].top)<=2&&
