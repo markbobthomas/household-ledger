@@ -277,8 +277,8 @@ assert.ok(!renamedMoved.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-11
  'A previously moved installment is cleared even when bank posted merchant is different');
 const renamedPending=Core.materialize(liveSnap,[{...renamedPost,pending:true}],
  {futureRecurringRules:[lateRule]},T,null,70,policy);
-assert.equal(renamedPending.overduePayments.length,1,
- 'Pending renamed record is not proof of a completed withdrawal');
+assert.equal(renamedPending.overduePayments.length,0,
+ 'A unique matching pending bank debit resolves the renamed recurring obligation immediately');
 const renamedDifferentAccount=Core.materialize(liveSnap,
  [{...renamedPost,accountId:'other'}],{futureRecurringRules:[lateRule]},T,null,70,policy);
 assert.equal(renamedDifferentAccount.overduePayments.length,1,
