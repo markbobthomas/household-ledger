@@ -234,9 +234,25 @@ body.ledger-app .history-page{
 body.ledger-app .history-page :is(.history-list-surface,.schedule-grid){
  border-color:#cbd5df!important;border-radius:7px!important;
 }
-body.ledger-app .history-page .history-budget-fill{background:var(--ledger-green)!important}
+/* Every Full Budget meter uses exactly the saved shade, not the darkened
+   text-color variants left by earlier high-specificity planner rules. */
+body.ledger-app .history-page .history-budget-fill{
+ background:var(--ledger-budget-under)!important;
+}
 body.ledger-app .history-page .history-budget-track.over .history-budget-fill{
- background:var(--ledger-pink)!important;
+ background:var(--ledger-budget-over)!important;
+}
+body.ledger-app .history-page [data-history-category-insights] .history-budget-track .history-budget-fill{
+ background:var(--ledger-budget-under)!important;
+}
+body.ledger-app .history-page [data-history-category-insights] .history-budget-track.over .history-budget-fill{
+ background:var(--ledger-budget-over)!important;
+}
+body.ledger-app .history-page .history-budget-summary-track>span{
+ background:var(--ledger-budget-under)!important;
+}
+body.ledger-app .history-page .history-budget-summary-track.over>span{
+ background:var(--ledger-budget-over)!important;
 }
 body.ledger-app .summary-page .summary-numbers [data-bank-available-value]:not(.summary-bank-negative){
  color:#172635!important;

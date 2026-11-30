@@ -186,17 +186,26 @@ function themeSelection(){
  return config?.normalize?config.normalize(state().predictions?.themeColors):
   {pink:'#e7afc0',green:'#406e56',accent:'#b3a0cb'};
 }
-function applyThemeColors(refreshIcon=false){
+function applyThemeColors(refreshIcon=true){
  // Old isolated VM fixtures deliberately omit the optional browser theme module.
- if(!window.HouseholdLedgerTheme||!document?.documentElement?.style?.setProperty)return;
+ const config=window.HouseholdLedgerTheme;
+ if(!config||!document?.documentElement?.style?.setProperty)return;
  const selected=themeSelection();
  for(const [key,hex] of Object.entries(selected))
   document.documentElement.style.setProperty('--ledger-'+key,hex);
+ // Do not request the icon before the server has confirmed a changed palette:
+ // the new URL must always resolve to artwork rendered with saved colors.
  if(refreshIcon){
-  const v='theme-choices-v1-'+selected.pink.slice(1)+'-'+selected.green.slice(1);
-  const url='/ledger-icon.png?v='+v;
-  document.documentElement.style.setProperty('--ledger-icon-url','url("'+url+'")');
-  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(link=>link.href=url);
+  const version=config.assetVersion(selected);
+  const icon='/ledger-icon.png?v='+version;
+  const manifest='/manifest.webmanifest?v='+version;
+  document.documentElement.style.setProperty('--ledger-icon-url','url("'+icon+'")');
+  document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach(link=>{
+   if(link.getAttribute('href')!==icon)link.setAttribute('href',icon);
+  });
+  document.querySelectorAll('link[rel="manifest"]').forEach(link=>{
+   if(link.getAttribute('href')!==manifest)link.setAttribute('href',manifest);
+  });
  }
 }
 function setNotice(message){latestError=message||'';render()}
@@ -5730,7 +5739,7 @@ async function saveThemeColor(key,hex){
  if(message)message.textContent=themeColorNotice;
  try{
   prefs.themeColors=next;
-  applyThemeColors();
+  applyThemeColors(false);
   const saved=await savePlanning();
   if(live()&&(!saved||saved.saved!==true))throw Error('The private server did not confirm the theme.');
   themeColorNotice='Theme colors saved.';

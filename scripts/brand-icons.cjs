@@ -93,11 +93,27 @@ function renderIcon(name,selectedPalette=null){
  if(!checkedImage||!sawPalette||start!==source.length)throw Error('Incomplete icon template');
  return Buffer.concat(parts);
 }
-function renderLiteManifest(selectedPalette=null){
- const data=JSON.parse(fs.readFileSync(path.join(ROOT,'lite.webmanifest'),'utf8'));
- // Manifest JSON cannot use CSS var(), so read the same palette on the server.
- data.theme_color=selectedPalette?.pink||palette().pink;
+function renderManifest(name,selectedPalette=null){
+ if(!['manifest.webmanifest','lite.webmanifest'].includes(name))throw Error('Unsupported manifest');
+ const data=JSON.parse(fs.readFileSync(path.join(ROOT,name),'utf8'));
+ // Both Full and Lite install metadata follow the saved theme. A different
+ // asset URL for every pink/green pair avoids reusing an older icon response.
+ const colors={...palette(),...selectedPalette};
+ const version='palette-v2-'+colors.pink.slice(1)+'-'+colors.green.slice(1);
+ data.theme_color=colors.pink;
+ for(const icon of data.icons||[]){
+  const original=String(icon.src||'').split('?')[0];
+  if(!/^\/ledger-icon-(?:192|512)\.png$/.test(original))
+   throw Error('Unsupported icon in manifest');
+  icon.src=original+'?v='+version;
+ }
  return Buffer.from(JSON.stringify(data,null,2)+'\n');
+}
+function renderLiteManifest(selectedPalette=null){
+ return renderManifest('lite.webmanifest',selectedPalette);
+}
+function renderFullManifest(selectedPalette=null){
+ return renderManifest('manifest.webmanifest',selectedPalette);
 }
 function verifyIcons(write=false){
  for(const name of Object.keys(FORMATS)){
@@ -106,13 +122,15 @@ function verifyIcons(write=false){
   if(!fs.existsSync(target)||!fs.readFileSync(target).equals(generated))
    throw Error(name+' is not synchronized with brand-palette.css; run node scripts/brand-icons.cjs --write');
  }
- const manifestPath=path.join(ROOT,'lite.webmanifest'),manifest=renderLiteManifest();
- if(write)fs.writeFileSync(manifestPath,manifest);
- else if(!fs.readFileSync(manifestPath).equals(manifest))
-  throw Error('Lite manifest theme is stale; run node scripts/brand-icons.cjs --write');
+ for(const [name,generate] of [['lite.webmanifest',renderLiteManifest],['manifest.webmanifest',renderFullManifest]]){
+  const target=path.join(ROOT,name),manifest=generate();
+  if(write)fs.writeFileSync(target,manifest);
+  else if(!fs.readFileSync(target).equals(manifest))
+   throw Error(name+' theme/icon URLs are stale; run node scripts/brand-icons.cjs --write');
+ }
  return true;
 }
-module.exports={palette,renderIcon,renderLiteManifest,verifyIcons};
+module.exports={palette,renderIcon,renderLiteManifest,renderFullManifest,verifyIcons};
 if(require.main===module){
  const mode=process.argv[2];
  if(!['--check','--write'].includes(mode))throw Error('Usage: node scripts/brand-icons.cjs --check|--write');

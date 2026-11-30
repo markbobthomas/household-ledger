@@ -145,12 +145,13 @@ module.exports=(async()=>{
     return [s.getPropertyValue('--ledger-pink').trim(),s.getPropertyValue('--ledger-green').trim()];
    }),[householdTheme.pink,householdTheme.green],name+': Lite uses the shared palette');
    assert.equal(await page.title(),'Ledger Lite · Categorize',name+': title uses product name');
+   const version='palette-v2-'+householdTheme.pink.slice(1)+'-'+householdTheme.green.slice(1);
    assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'),
-    '/ledger-icon.png?v=theme-choices-v1',name+': iOS Home Screen points to the pink house with green dollar sign');
+    '/ledger-icon.png?v='+version,name+': iOS Home Screen uses the selected pink/green icon');
    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),
     'Ledger Lite',name+': Lite uses its own installed app title');
    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),
-    '/lite.webmanifest',name+': Lite has independent manifest');
+    '/lite.webmanifest?v='+version,name+': Lite has its own palette-versioned manifest');
    await page.waitForFunction(()=>document.querySelector('.brand-icon')?.complete&&
     document.querySelector('.brand-icon')?.naturalWidth===180);
    assert.equal(await page.locator('.brand-icon').evaluate(img=>img.naturalWidth),180,

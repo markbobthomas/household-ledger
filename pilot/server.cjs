@@ -1252,7 +1252,10 @@ async function start(port=Number(env.PORT||8788)){
   if(req.method==='GET'&&(requestPath==='/'||allowed.test(staticPath))){
    const name=staticPath||'index.html';
    let body;
-   try{body=await fs.readFile(path.resolve(__dirname,'..',name))}
+   try{body=name==='manifest.webmanifest'?
+    require('../scripts/brand-icons.cjs').renderFullManifest(
+     require('../theme-colors.js').normalize(state.ledgerAdjustments?.predictions?.themeColors)):
+    await fs.readFile(path.resolve(__dirname,'..',name))}
    catch(error){
     // Never crash the bank server on a browser request for a missing asset.
     if(error.code==='ENOENT')return respond(404,{error:'Static asset not found'});

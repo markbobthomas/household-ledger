@@ -72,5 +72,11 @@
   if(valid(value))for(const key of keys)if(value[key])selected[key]=value[key];
   return selected;
  }
- return Object.freeze({palettes,defaults,keys,valid,normalize});
+ // One palette-specific asset identifier for the header, favicon and both
+ // install manifests. Changing either visible color refreshes each icon size.
+ function assetVersion(value){
+  const colors=normalize(value);
+  return 'palette-v2-'+colors.pink.slice(1)+'-'+colors.green.slice(1);
+ }
+ return Object.freeze({palettes,defaults,keys,valid,normalize,assetVersion});
 });
