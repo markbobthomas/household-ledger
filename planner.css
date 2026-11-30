@@ -7288,3 +7288,12 @@ a:hover{color:var(--ledger-green-ink)}
   padding:9px 4px;min-height:52px
  }
 }
+
+/* A saved dismissal archives a review task without altering its bank category. */
+.reviews-page .review-one-tap-choices button.review-dismiss{border:1px solid transparent;color:#65726a;background:transparent}
+.reviews-page .ignored-category-reviews{margin-top:10px;border:1px solid #dde5de;border-radius:10px;padding:12px 15px}
+.reviews-page .ignored-category-reviews summary{font-size:13px;font-weight:690;cursor:pointer}
+.reviews-page .ignored-category-reviews .overdue-ignored-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 0;border-bottom:1px solid #e5e9e5}
+.reviews-page .ignored-category-reviews .overdue-ignored-row:last-child{border-bottom:none}
+.reviews-page .ignored-category-reviews small{display:block;font-size:12px;color:var(--muted,#65766b)}
+.reviews-page [data-review-bulk-dismiss]{white-space:nowrap}
