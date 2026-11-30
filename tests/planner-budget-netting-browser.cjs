@@ -223,15 +223,25 @@ module.exports=(async()=>{
     rows.reduce((sum,row)=>sum+Number(row.dataset.budgetCents),0));
    assert.equal(itemizedCents,centsOf(await category('Uncategorized')),
     name+': itemized Unassigned amounts reconcile exactly to the Budget total');
-   const edit=details.locator('button.history-budget-edit');
-   assert.equal(await edit.count(),1,name+': posted items retain their Edit action');
-   assert.equal(await edit.first().innerText(),'Edit',
-    name+': compact Budget action has a short label');
-   const editSize=await edit.first().evaluate(el=>({
+   const editable=details.locator('button.history-budget-detail-main');
+   assert.equal(await editable.count(),1,
+    name+': each actual Budget transaction is a full-row edit control');
+   assert.equal(await editable.first().getAttribute('data-history-plan')!==null,true,
+    name+': full-row control opens the canonical Full transaction editor');
+   assert.match(await editable.first().innerText(),/Fictional Weekend Hardware/,
+    name+': Budget shows full merchant details, not a separate tiny Edit action');
+   const rowSize=await editable.first().evaluate(el=>({
     height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width
    }));
-   assert.ok(editSize.height<=36&&editSize.width<=90,
-    name+': Budget Edit stays compact on both desktop and phones');
+   assert.ok(rowSize.height>=44&&rowSize.width>120,
+    name+': Lite-parity Budget transaction rows have a full-width tap target');
+   assert.equal(await page.locator('.history-budget-detail-note').count(),0,
+    name+': no phantom notes appear on transactions without personal notes');
+   const card=unassigned.locator('.history-budget-card-head');
+   assert.match(await card.innerText(),/Unassigned/,
+    name+': Full Budget presents category cards rather than a compressed table');
+   assert.equal(await unassigned.locator('.history-budget-track').count(),1,
+    name+': each Full Budget category has the Lite-style progress track');
    assert.equal(await page.locator('[data-history-category-insights]').count(),1,
     name+': Budget category expansion does not switch to posted-only Activity');
    await unassigned.locator('[data-history-drill-category]').click();
