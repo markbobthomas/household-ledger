@@ -7125,3 +7125,162 @@ a:hover{color:var(--ledger-green-ink)}
 /* Read-only refund status for purchases and their separate credit records. */
 .transaction-refund-badge{display:inline-flex;align-items:center;max-width:100%;margin:2px 5px;padding:2px 6px;border:1px solid var(--ledger-green-ink);border-radius:5px;background:var(--ledger-green-soft);color:var(--ledger-green-ink);font-size:11px;font-weight:800;line-height:1.35;white-space:normal;vertical-align:baseline}
 .history-budget-detail-name .transaction-refund-badge{margin-left:7px}
+
+
+/* Full Budget = Lite's readable category cards and item rows, with additional
+   Full controls. Scoped here so other Spending/Activity pages remain unchanged. */
+.history-page [data-history-category-insights] .history-category-columns{display:none!important}
+.history-page [data-history-category-insights] .history-category-legend{gap:3px}
+.history-page [data-history-category-insights] .history-category-item{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+ grid-template-rows:auto auto auto auto!important;
+ row-gap:7px!important;column-gap:0!important;align-items:stretch!important;
+ padding:15px 12px!important;margin:0!important;min-width:0;
+ border-bottom:1px solid var(--ledger-hairline,#e5ece8)!important;
+ border-radius:10px!important;background:transparent;
+}
+.history-page [data-history-category-insights] .history-budget-card-head{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ min-width:0;grid-column:1;grid-row:1;
+}
+.history-page [data-history-category-insights] .history-category-label-cell{
+ display:flex!important;grid-column:auto!important;grid-row:auto!important;
+ align-items:center;gap:9px;min-width:0;flex:1 1 auto;
+}
+.history-page [data-history-category-insights] .history-category-drill{
+ min-height:44px!important;min-width:0;flex:1 1 auto;padding:2px 0;
+}
+.history-page [data-history-category-insights] .history-category-name{
+ display:flex;flex-direction:column;min-width:0;
+ font-size:18px;font-weight:750;line-height:1.3;color:var(--ledger-green-ink);
+}
+.history-page [data-history-category-insights] .history-category-name small{
+ font-size:12px!important;font-weight:500;color:#62766b;
+ padding:3px 0 0!important;line-height:1.35;
+}
+.history-page [data-history-category-insights] .history-category-item .history-category-actual.history-budget-card-used{
+ display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;
+ position:static!important;top:auto!important;left:auto!important;
+ transform:none!important;margin:0!important;padding:0!important;
+ width:auto!important;max-width:50%;min-width:max-content;
+ align-self:center!important;flex:none;
+ line-height:1.2!important;font-size:18px!important;font-weight:800;
+ color:var(--ledger-green-ink);white-space:nowrap;text-align:right;
+}
+.history-page [data-history-category-insights] .history-category-actual.history-budget-card-used::before{display:none!important}
+.history-page [data-history-category-insights] .history-category-actual.history-budget-card-used.over{
+ color:var(--ledger-pink-ink)!important
+}
+.history-page [data-history-category-insights] .history-budget-boom{font-size:18px;line-height:1}
+.history-page [data-history-category-insights] .history-budget-card-meta{
+ grid-column:1;grid-row:2;display:flex;flex-wrap:wrap;align-items:baseline;
+ gap:4px 13px;min-width:0;font-size:13px;color:#64776c;
+}
+.history-page [data-history-category-insights] .history-budget-card-meta .history-category-budget{
+ display:inline-flex!important;flex-direction:row!important;flex-wrap:wrap!important;
+ align-items:baseline!important;align-self:auto!important;
+ width:auto!important;max-width:100%!important;gap:4px;min-width:0;
+ transform:none!important;text-align:left!important;
+}
+.history-page [data-history-category-insights] .history-budget-card-meta .history-budget-target{
+ font-size:16px!important;font-weight:720!important;color:var(--ledger-green-ink)
+}
+.history-page [data-history-category-insights] .history-budget-card-meta .history-budget-difference{
+ margin-left:5px;line-height:1.35!important;font-size:12px!important;
+ text-align:left!important;white-space:normal!important;overflow-wrap:anywhere
+}
+.history-page [data-history-category-insights] .history-budget-card-components{
+ font-size:12px;color:#687c70;overflow-wrap:anywhere;
+}
+.history-page [data-history-category-insights] .history-category-item .history-budget-track{
+ grid-column:1!important;grid-row:3!important;
+ display:block!important;width:100%!important;max-width:100%!important;
+ height:9px!important;margin:2px 0 0!important;align-self:auto!important;
+ position:relative!important;overflow:hidden!important;background:#e5ece6!important;
+ border-radius:99px!important;
+}
+.history-page [data-history-category-insights] .history-budget-track .history-budget-fill{
+ display:block!important;height:100%!important;background:var(--ledger-green-ink)!important
+}
+.history-page [data-history-category-insights] .history-budget-track.over .history-budget-fill{
+ background:var(--budget-over-pink)!important
+}
+.history-page [data-history-category-insights] .history-budget-details{
+ grid-column:1/-1!important;grid-row:4!important;
+ display:flex;flex-direction:column;gap:0;
+ padding:8px 0 1px!important;margin:3px 0 0;
+ border-top:1px solid #e5ece8;
+}
+.history-page [data-history-category-insights] .history-budget-details[hidden]{display:none!important}
+.history-page [data-history-category-insights] .history-budget-detail-row{
+ display:block!important;padding:0!important;margin:0;min-width:0;
+ border-bottom:1px solid #e8eee9!important;
+}
+.history-page [data-history-category-insights] .history-budget-detail-row:last-child{border-bottom:0!important}
+.history-page [data-history-category-insights] .history-budget-detail-main{
+ display:grid;grid-template-columns:minmax(0,1fr) max-content 16px;
+ align-items:center;gap:9px;width:100%;min-height:54px;
+ padding:10px 7px;margin:0;border:0;border-radius:7px;
+ background:transparent;color:inherit;text-align:left;
+ font:inherit;box-sizing:border-box;
+}
+.history-page [data-history-category-insights] button.history-budget-detail-main{
+ cursor:pointer;
+}
+.history-page [data-history-category-insights] button.history-budget-detail-main:hover,
+.history-page [data-history-category-insights] button.history-budget-detail-main:focus-visible{
+ background:var(--ledger-green-soft,#ecf6ee);
+}
+.history-page [data-history-category-insights] button.history-budget-detail-main:focus-visible{
+ outline:2px solid var(--ledger-green-ink);outline-offset:-2px;
+}
+.history-page [data-history-category-insights] .history-budget-detail-name{
+ min-width:0;display:block;font-size:13px!important;line-height:1.35;
+}
+.history-page [data-history-category-insights] .history-budget-detail-heading{
+ display:flex;gap:5px;align-items:baseline;min-width:0;overflow:hidden;white-space:nowrap;
+}
+.history-page [data-history-category-insights] .history-budget-detail-heading>strong{
+ font-size:13px;font-weight:720;min-width:0;flex:0 0 auto;max-width:100%;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.history-page [data-history-category-insights] .history-budget-detail-note{
+ color:#52675b;font-weight:450;min-width:0;flex:1 1 0;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.history-page [data-history-category-insights] .history-budget-detail-note:empty{display:none}
+.history-page [data-history-category-insights] .history-budget-detail-date{
+ display:block!important;font-size:12px!important;line-height:1.4;
+ margin:4px 0 0!important;color:#5d7064;white-space:normal;
+}
+.history-page [data-history-category-insights] .history-budget-detail-amount{
+ color:#273a2f;font-size:14px!important;font-weight:780;
+ font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;
+}
+.history-page [data-history-category-insights] .history-budget-detail-chevron{
+ color:#73877a;text-align:right;font-size:21px;
+}
+.history-page [data-history-category-insights] .history-budget-detail-expected{
+ grid-template-columns:minmax(0,1fr) max-content 16px;
+}
+.history-page [data-history-category-insights] .history-budget-detail-main .transaction-refund-badge{
+ margin-left:0;margin-top:4px;
+}
+@media(max-width:650px){
+ .history-page [data-history-category-insights] .history-category-item{
+  padding:13px 7px!important;row-gap:7px!important
+ }
+ .history-page [data-history-category-insights] .history-category-name{font-size:15px}
+ .history-page [data-history-category-insights] .history-category-item .history-category-actual.history-budget-card-used{
+  font-size:16px!important
+ }
+ .history-page [data-history-category-insights] .history-budget-card-meta{font-size:12px}
+ .history-page [data-history-category-insights] .history-budget-card-components{font-size:11px}
+ .history-page [data-history-category-insights] .history-budget-details{
+  grid-column:1/-1!important;grid-row:4!important
+ }
+ .history-page [data-history-category-insights] .history-budget-detail-main{
+  grid-template-columns:minmax(0,1fr) max-content 13px;gap:6px;
+  padding:9px 4px;min-height:52px
+ }
+}

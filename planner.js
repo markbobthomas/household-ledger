@@ -2283,7 +2283,12 @@ function historyInsights(rows,view,options={}){
      merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
      cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
-     accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))});
+     accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),
+     accountName:accountLabelById(window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))),
+     note:transactionNote(bankNoteKey(
+      window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),r.id))
+      .replace(/^Possible Amazon:\s*/i,'').replace(/\s+/g,' ').trim(),
+     originalMerchant:String(r.merchant||'')});
     groups.set(category,g);
    }
   }
@@ -2380,10 +2385,7 @@ function historyInsights(rows,view,options={}){
     '" role="img" data-history-budget-bar data-budget-status="'+
     (!set?'unset':over?'over':'within')+'" aria-label="'+escapeHTML(description)+
     '" title="'+escapeHTML(description)+'" style="--budget-used:'+percent.toFixed(2)+'%">'+
-    '<span class="history-budget-fill" style="width:'+percent.toFixed(2)+'%"></span>'+
-    '<strong class="history-category-actual'+(over?' over':'')+
-    '" data-budget-marker title="'+escapeHTML(cash((g.cents+(g.pendingCents||0))/100)+' spent · '+
-     cash((g.expectedCents||0)/100)+' expected')+'">'+cash(spent)+'</strong></span>';
+    '<span class="history-budget-fill" style="width:'+percent.toFixed(2)+'%"></span></span>';
   };
   // Display exactly the bank and projected items behind a Budget amount.
   // No separate Activity-only filter, financial recompute, or saved data copy.
@@ -2392,15 +2394,34 @@ function historyInsights(rows,view,options={}){
     b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant));
    if(!items.length)return '';
    return '<div class="history-budget-details" data-history-budget-details="'+
-    escapeHTML(g.name)+'" hidden>'+items.map(item=>
-     '<div class="history-budget-detail-row" data-budget-source="'+item.source+
+    escapeHTML(g.name)+'" hidden>'+items.map(item=>{
+    const actual=item.source!=='expected'&&Boolean(item.id)&&Boolean(item.accountId),
+     status=item.source==='expected'?'Expected':item.source==='pending'?'Pending':'Posted',
+     note=String(item.note||'').slice(0,1000),
+     noteKey=actual?bankNoteKey(item.accountId,item.id):'',
+     account=item.accountName&&historyAccount==='all'?' · '+escapeHTML(item.accountName):'',
+     title=item.originalMerchant&&item.originalMerchant!==item.merchant?
+      ' title="'+escapeHTML(item.originalMerchant)+'"':'',
+     label='<span class="history-budget-detail-name">'+
+       '<span class="history-budget-detail-heading"><strong'+title+'>'+
+        escapeHTML(item.merchant)+'</strong>'+
+        (actual?'<span class="history-budget-detail-note" data-budget-note-preview data-budget-note-key="'+
+         escapeHTML(noteKey)+'" title="'+escapeHTML(note)+'">'+
+         (note?'· '+escapeHTML(note):'')+'</span>':'')+'</span>'+
+       '<small class="history-budget-detail-date">'+escapeHTML(item.date)+' · '+
+        status+account+'</small>'+refundBadge(item)+'</span>',
+     money='<strong class="history-budget-detail-amount">'+
+       (item.cents<0?'−':'')+cash(Math.abs(item.cents)/100)+'</strong>',
+     chevron=actual?'<span class="history-budget-detail-chevron" aria-hidden="true">›</span>':'';
+    return '<div class="history-budget-detail-row" data-budget-source="'+item.source+
      '" data-budget-cents="'+item.cents+'">'+
-     '<span class="history-budget-detail-date">'+escapeHTML(dayLabel(item.date))+'</span>'+
-     '<span class="history-budget-detail-name"><strong>'+escapeHTML(item.merchant)+
-     '</strong>'+refundBadge(item)+(item.source==='expected'?'<small>Expected</small>':
-      '<button type="button" class="btn history-budget-edit" data-history-plan="'+escapeHTML(item.id)+'" data-history-account="'+escapeHTML(item.accountId)+'" aria-label="Edit transaction category">Edit</button>')+'</span>'+
-     '<strong class="history-budget-detail-amount">'+(item.cents<0?'−':'')+
-      cash(Math.abs(item.cents)/100)+'</strong></div>').join('')+'</div>';
+     (actual?'<button type="button" class="history-budget-detail-main history-budget-edit" '+
+      'data-history-plan="'+escapeHTML(String(item.id))+'" data-history-account="'+
+      escapeHTML(String(item.accountId))+'" aria-label="Open '+escapeHTML(item.merchant)+
+      ' transaction details and edit category or note">':
+      '<div class="history-budget-detail-main history-budget-detail-expected">')+
+      label+money+chevron+(actual?'</button>':'</div>')+'</div>';
+   }).join('')+'</div>';
   };
   // The balance is the saved monthly targets for selected months minus
   // bank-recorded and expected spending (including unbudgeted categories).
@@ -2473,6 +2494,7 @@ function historyInsights(rows,view,options={}){
      '<span>Category</span><span>Spent + expected</span><span>Budget / month</span></div>'+
     '<div class="history-category-legend">'+values.map(g=>
      '<div class="history-category-item" data-history-category-row="'+escapeHTML(g.name)+'">'+
+     '<div class="history-budget-card-head">'+
      '<div class="history-category-label-cell">'+
      '<button type="button" class="history-category-drag-handle" data-history-category-handle="'+
       escapeHTML(g.name)+'" aria-label="Reorder '+escapeHTML(g.name)+
@@ -2484,9 +2506,26 @@ function historyInsights(rows,view,options={}){
      '<span class="history-category-name">'+escapeHTML(categoryLabel(g.name))+
       '<small>'+(g.count+(g.pendingCount||0))+' transaction'+
        (g.count+(g.pendingCount||0)===1?'':'s')+
-       (g.expectedCount?' · '+g.expectedCount+' expected':'')+'</small></span></button></div>'+ 
-     budgetBar(g)+
-     '<div class="history-category-budget">'+budgetField(g)+'</div>'+budgetDetails(g)+'</div>').join('')+
+       (g.expectedCount?' · '+g.expectedCount+' expected':'')+
+       ((g.items||[]).length?' · View '+g.items.length+' item'+(g.items.length===1?'':'s'):'')+
+       '</small></span></button></div>'+
+     '<strong class="history-category-actual history-budget-card-used'+(budgetOver(g)?' over':'')+
+       '" data-budget-marker title="'+escapeHTML(
+        cash((g.cents+(g.pendingCents||0))/100)+' bank recorded · '+
+        cash((g.expectedCents||0)/100)+' expected')+'">'+
+       (budgetOver(g)?'<span class="history-budget-boom" role="img" aria-label="Over budget">💥</span>':'')+
+       cash(budgetUsedCents(g)/100)+'</strong></div>'+
+     '<div class="history-budget-card-meta">'+
+      '<div class="history-category-budget">'+
+       (Number.isFinite(Number(budgets[g.name]))&&Object.hasOwn(budgets,g.name)?'of ':'')+
+       budgetField(g)+
+       (Number.isFinite(Number(budgets[g.name]))&&Object.hasOwn(budgets,g.name)?
+        ' monthly budget'+(periodMonths>1?' · '+periodMonths+' months selected':''):'')+
+      '</div>'+
+      '<span class="history-budget-card-components">'+
+       cash((g.cents+(g.pendingCents||0))/100)+' bank recorded'+
+       ((g.expectedCents||0)?' · '+cash(g.expectedCents/100)+' expected':'')+'</span>'+
+     '</div>'+budgetBar(g)+budgetDetails(g)+'</div>').join('')+
     '</div></div>':'<p class="history-insight-empty">No purchases or saved budgets in this period.</p>')+
    '</section>';
  }
@@ -4207,6 +4246,15 @@ document.addEventListener('submit',async e=>{
    root.querySelectorAll('[data-edit-transaction-note]').forEach(trigger=>{
     if(trigger.dataset.editTransactionNote===key)
      trigger.setAttribute('aria-label',(note?'Edit':'Add')+' note for '+(trigger.dataset.noteName||'transaction'));
+   });
+   // Full Budget is a separately prepared Spending pane. Update the same
+   // bank-keyed preview in every mounted/cached pane after the saved Note
+   // returns, without recalculating source spending or losing expanded rows.
+   root.querySelectorAll('[data-budget-note-key]').forEach(preview=>{
+    if(preview.dataset.budgetNoteKey!==key)return;
+    const displayed=note.replace(/^Possible Amazon:\s*/i,'').replace(/\s+/g,' ').trim();
+    preview.textContent=displayed?'· '+displayed:'';
+    preview.title=displayed;
    });
   }
   // Close only after the private preference save is confirmed. On failure,

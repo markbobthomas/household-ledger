@@ -54,6 +54,8 @@ module.exports=(async()=>{
       // additional household expense in the monthly bill summary.
       data.predictions={
        categoryMonthlyBudgets:{Groceries:1000,Housing:3000},
+       transactionNotes:{['bank:'+JSON.stringify(['demo-visa','ui-weekend-pending-card'])]:
+        'Possible Amazon: Fictional tripod and accessories'},
        recurringForecastMode:'approved-only',
        futureRecurringRules:[
         {id:'fictional-mortgage',kind:'event',type:'expense',accountId:'demo-checking',
@@ -224,14 +226,46 @@ module.exports=(async()=>{
    assert.equal(itemizedCents,centsOf(await category('Uncategorized')),
     name+': itemized Unassigned amounts reconcile exactly to the Budget total');
    const edit=details.locator('button.history-budget-edit');
-   assert.equal(await edit.count(),1,name+': posted items retain their Edit action');
-   assert.equal(await edit.first().innerText(),'Edit',
-    name+': compact Budget action has a short label');
+   assert.equal(await edit.count(),1,name+': bank-observed items remain editable');
+   assert.match(await edit.first().innerText(),/Fictional Weekend Hardware/,
+    name+': the whole Budget transaction row opens full detail, not a tiny Edit button');
+   assert.match(await edit.first().innerText(),/Fictional tripod and accessories/,
+    name+': Full Budget previews personal and matched-item Notes as Lite does');
+   assert.doesNotMatch(await edit.first().innerText(),/Possible Amazon:/,
+    name+': Full Budget uses the same trimmed note display as Lite');
+   assert.match(await edit.first().innerText(),/2026-10-18 · Pending · .*Visa/,
+    name+': Full Budget includes the full transaction date, status and account');
    const editSize=await edit.first().evaluate(el=>({
     height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width
    }));
-   assert.ok(editSize.height<=36&&editSize.width<=90,
-    name+': Budget Edit stays compact on both desktop and phones');
+   assert.ok(editSize.height>=44&&editSize.width>150,
+    name+': Full Budget offers a generous tappable entire transaction row');
+   await edit.first().click();
+   assert.equal(await page.locator('[data-transaction-overlay]').count(),1,
+    name+': tapping the row opens the complete Full Ledger transaction editor');
+   assert.equal(await page.locator('[data-actual-transaction-category]').count(),1,
+    name+': Full Budget transaction panel includes category editing');
+   assert.equal(await page.locator('.transaction-note-form [name="note"]').count(),1,
+    name+': Full Budget transaction panel includes note editing');
+   await page.locator('.transaction-note-form [name="note"]').fill('Updated fictional Budget Note');
+   await page.locator('.transaction-note-form [type="submit"]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await edit.first().innerText(),/Updated fictional Budget Note/,
+    name+': saving through Full detail immediately refreshes the Budget note preview');
+   assert.equal(await details.locator('[data-budget-note-preview]').count(),1,
+    name+': the updated note stays on the same expanded Budget transaction row');
+   const firstCard=page.locator('[data-history-category-row="Uncategorized"]');
+   assert.equal(await firstCard.locator('.history-budget-card-head').count(),1,
+    name+': Full Budget uses Lite-style heading with amount, not a compressed table');
+   assert.equal(await firstCard.locator('.history-budget-card-meta').count(),1,
+    name+': Full Budget includes the target and bank/expected breakdown');
+   const cardLayout=await firstCard.evaluate(el=>({
+    cols:getComputedStyle(el).gridTemplateColumns,
+    overflow:el.scrollWidth-el.clientWidth,
+    bar:el.querySelector('[data-history-budget-bar]')?.getBoundingClientRect().width
+   }));
+   assert.ok(cardLayout.overflow<=3&&cardLayout.bar>120,
+    name+': Full Budget card and progress bar fit narrow screens without clipping');
    assert.equal(await page.locator('[data-history-category-insights]').count(),1,
     name+': Budget category expansion does not switch to posted-only Activity');
    await unassigned.locator('[data-history-drill-category]').click();
