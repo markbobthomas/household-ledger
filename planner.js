@@ -3597,6 +3597,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
    '<span data-review-count-suggestions>Suggestions '+pending.length+'</span> · '+
    '<span data-review-count-payments>Payments '+overdue.length+'</span>'+
    '<span data-review-count-ignored> · Ignored/excluded '+excludedCount+' (not counted)</span> · '+
+   // Dismissed categories are a subset of excluded items, never add to the total.
    '<span data-review-count-dismissed-categories>Dismissed categories '+dismissedCategories.length+
     ' (not counted)</span>'+
    (reviewSkipped.size?' · Skipped for now '+reviewSkipped.size+' (still counted)':'')+
