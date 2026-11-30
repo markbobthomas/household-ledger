@@ -6,6 +6,11 @@
   --ledger-pink:#ff0a9f;
   --ledger-green:#8bdcab;
   --ledger-accent:#b3a0cb; /* Reserved third theme color: intentionally unused. */
+  --ledger-budget-under:var(--ledger-green);
+  --ledger-budget-over:var(--ledger-pink);
+  --ledger-transaction-hover:#f0f5fa;
+  --ledger-transaction-active:#e6eff8;
+  --ledger-transaction-focus:#256fc7;
   --ledger-icon-url:url('/ledger-icon.png?v=theme-choices-v1');
   --ledger-pink-ink:color-mix(in srgb,var(--ledger-pink) 40%,#15202c);
   --ledger-green-ink:color-mix(in srgb,var(--ledger-green) 27%,#15202c);
