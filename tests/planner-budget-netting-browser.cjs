@@ -532,6 +532,17 @@ module.exports=(async()=>{
    await page.locator('.planner-nav-primary [data-view="schedules"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    await page.locator('[data-bills-tab="statements"]').click();
+   const diagnostic=await page.evaluate(()=>{
+    const card=document.querySelector('[data-bills-statement-account]'),
+     period=document.querySelector('[data-bills-statement-period]'),
+     settings=JSON.parse(localStorage.getItem('household-planner-sample-settings-v1')||'{}');
+    return {cards:[...(card?.options||[])].map(o=>({value:o.value,label:o.textContent})),
+     selected:card?.value,periods:[...(period?.options||[])].map(o=>({value:o.value,label:o.textContent})),
+     disabled:period?.disabled,savedRules:Object.keys(settings.paymentRules||{}),
+     billsText:document.querySelector('.bills-card-statements')?.textContent?.slice(0,500)};
+   });
+   assert.equal(await page.locator('[data-bills-statement-period]').isEnabled(),true,
+    name+': selected fictional statement must be configured: '+JSON.stringify(diagnostic));
    await page.locator('[data-bills-statement-period]').selectOption('2026-10-18');
    const pendingStatementText=await page.locator('.bills-statement-detail').innerText();
    assert.match(pendingStatementText,/Payment status\s*Received · pending/,
