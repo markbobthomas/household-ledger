@@ -2279,11 +2279,15 @@ function historyInsights(rows,view,options={}){
     g.cents+=part.cents;g.pendingCents+=provisional;
     if(part.cents)g.count++;
     if(provisional)g.pendingCount++;
-    if(part.cents||provisional)g.items.push({date:r.refundBankDate||r.date,
-     merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
-     cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
+    if(part.cents||provisional){
+     const accountId=window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()));
+     g.items.push({date:r.refundBankDate||r.date,
+      merchant:historyMerchantName(r)+(part.titles.length?' · '+part.titles.join('; ').slice(0,135):''),
+      cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
-     accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))});
+      accountId,accountName:accountLabelById(accountId),
+      note:transactionNote(bankNoteKey(accountId,r.id)),category});
+    }
     groups.set(category,g);
    }
   }
@@ -2363,27 +2367,39 @@ function historyInsights(rows,view,options={}){
   };
   // Visual comparison only; use the same monthly target and selected period as
   // the saved budget target. Bank transactions and forecasts are untouched.
+  // Lite-style presentation; these are existing canonical reporting totals.
   const budgetBar=g=>{
    const raw=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN,
     set=Number.isFinite(raw)&&raw>=0,
-    monthly=set?Math.round(raw*100)/100:0,
-    spent=budgetUsedCents(g)/100,totalBudget=monthly*periodMonths,
-    over=budgetOver(g),
-    percent=!set?0:totalBudget>0?Math.max(0,Math.min(100,spent/totalBudget*100)):over?100:0,
-    description=set?cash(spent)+(g.expectedCount?' spent + expected of ':' spent of ')+cash(totalBudget)+' budget for '+g.name+
+    target=set?Math.round(raw*100)*periodMonths:0,
+    used=budgetUsedCents(g),over=budgetOver(g),
+    percent=!set?0:target>0?Math.max(0,Math.min(100,used/target*100)):over?100:0,
+    description=set?cash(used/100)+' used of '+cash(target/100)+' budget for '+g.name+
      (periodMonths>1?' over '+periodMonths+' months':' this month')+
-     (over?' (over budget)':''):
-     'No monthly budget set for '+g.name;
-   // The amount follows the fill end, with a clamped visible position at 0
-   // and 100%; the overage is styled neon pink and the fill caps at 100%.
-   return '<span class="history-budget-track'+(!set?' unset':over?' over':'')+
+     (over?' (over budget)':''):'No monthly budget set for '+g.name;
+   return '<div class="history-budget-track'+(!set?' unset':over?' over':'')+
     '" role="img" data-history-budget-bar data-budget-status="'+
     (!set?'unset':over?'over':'within')+'" aria-label="'+escapeHTML(description)+
-    '" title="'+escapeHTML(description)+'" style="--budget-used:'+percent.toFixed(2)+'%">'+
-    '<span class="history-budget-fill" style="width:'+percent.toFixed(2)+'%"></span>'+
-    '<strong class="history-category-actual'+(over?' over':'')+
-    '" data-budget-marker title="'+escapeHTML(cash((g.cents+(g.pendingCents||0))/100)+' spent · '+
-     cash((g.expectedCents||0)/100)+' expected')+'">'+cash(spent)+'</strong></span>';
+    '" title="'+escapeHTML(description)+'">'+
+    '<span class="history-budget-fill" style="width:'+percent.toFixed(2)+'%"></span></div>';
+  };
+  const budgetCardAmount=g=>
+   '<span class="history-budget-card-amount">'+
+    (budgetOver(g)?'<span class="history-budget-boom" role="img" aria-label="Over budget">💥</span>':'')+
+    '<strong class="history-category-actual'+(budgetOver(g)?' over':'')+
+     '" data-budget-marker>'+cash(budgetUsedCents(g)/100)+'</strong></span>';
+  const budgetCardMeta=g=>{
+   const expected=g.expectedCents||0,actual=g.cents+(g.pendingCents||0),
+    raw=Object.hasOwn(budgets,g.name)?Number(budgets[g.name]):NaN;
+   return '<div class="history-budget-card-meta">'+
+    '<span>'+(Number.isFinite(raw)&&raw>=0?
+     'of '+cash(raw*periodMonths)+' budget'+
+     (periodMonths>1?' · '+periodMonths+' months':''):'No monthly budget set')+'</span>'+
+    (budgetOver(g)?'<strong class="history-budget-card-over">Over '+
+     cash((budgetUsedCents(g)-Math.round(raw*100)*periodMonths)/100)+'</strong>':'')+
+    (expected?'<span class="history-budget-card-composition">'+cash(actual/100)+
+     ' spent · '+cash(expected/100)+' expected</span>':'')+
+    '</div>';
   };
   // Display exactly the bank and projected items behind a Budget amount.
   // No separate Activity-only filter, financial recompute, or saved data copy.
@@ -2392,15 +2408,32 @@ function historyInsights(rows,view,options={}){
     b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant));
    if(!items.length)return '';
    return '<div class="history-budget-details" data-history-budget-details="'+
-    escapeHTML(g.name)+'" hidden>'+items.map(item=>
-     '<div class="history-budget-detail-row" data-budget-source="'+item.source+
-     '" data-budget-cents="'+item.cents+'">'+
-     '<span class="history-budget-detail-date">'+escapeHTML(dayLabel(item.date))+'</span>'+
-     '<span class="history-budget-detail-name"><strong>'+escapeHTML(item.merchant)+
-     '</strong>'+refundBadge(item)+(item.source==='expected'?'<small>Expected</small>':
-      '<button type="button" class="btn history-budget-edit" data-history-plan="'+escapeHTML(item.id)+'" data-history-account="'+escapeHTML(item.accountId)+'" aria-label="Edit transaction category">Edit</button>')+'</span>'+
-     '<strong class="history-budget-detail-amount">'+(item.cents<0?'−':'')+
-      cash(Math.abs(item.cents)/100)+'</strong></div>').join('')+'</div>';
+    escapeHTML(g.name)+'" hidden>'+items.map(item=>{
+     const editable=item.source!=='expected'&&Boolean(item.id)&&Boolean(item.accountId),
+      note=String(item.note||'').replace(/^Possible Amazon:\s*/i,'').replace(/\s+/g,' ').trim(),
+      description='<span class="history-budget-detail-info">'+
+       '<span class="history-budget-detail-heading">'+
+        '<strong class="history-budget-detail-merchant">'+escapeHTML(item.merchant)+'</strong>'+
+        (note?'<span class="history-budget-detail-note" title="'+escapeHTML(note)+'">· '+
+          escapeHTML(note)+'</span>':'')+'</span>'+
+       '<small class="history-budget-detail-meta">'+escapeHTML(item.date)+
+        (item.accountName?' · '+escapeHTML(item.accountName):'')+
+        (item.source==='expected'?' · Expected':
+         item.source==='pending'?' · Pending':' · Posted')+
+        refundBadge(item)+'</small></span>',
+      amount='<strong class="history-budget-detail-amount">'+
+       (item.cents<0?'−':'')+cash(Math.abs(item.cents)/100)+'</strong>';
+     return '<div class="history-budget-detail-row" data-budget-source="'+item.source+
+      '" data-budget-cents="'+item.cents+'">'+
+      (editable?'<button type="button" class="history-budget-detail-main" data-history-plan="'+
+       escapeHTML(item.id)+'" data-history-account="'+escapeHTML(item.accountId)+
+       '" aria-label="View or edit '+escapeHTML(item.merchant)+
+       ' transaction">'+description+'<span class="history-budget-detail-right">'+
+       amount+'<span class="history-budget-detail-chevron" aria-hidden="true">›</span></span></button>':
+       '<div class="history-budget-detail-main read-only">'+description+
+        '<span class="history-budget-detail-right">'+amount+'</span></div>')+
+      '</div>';
+    }).join('')+'</div>';
   };
   // The balance is the saved monthly targets for selected months minus
   // bank-recorded and expected spending (including unbudgeted categories).
