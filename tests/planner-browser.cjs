@@ -1300,7 +1300,7 @@ module.exports=(async()=>{
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    await assertBudgetSorted();
    assert.match(await page.locator('[data-history-category-row="'+categoryName+'"] [data-history-budget-bar]')
-    .getAttribute('aria-label'),/spent of .* budget/,
+    .getAttribute('aria-label'),/spent(?: \+ expected)? of .* budget/,
     'The saved budget appears in the accessible progress description');
    assert.equal(await page.locator('.history-list-surface').count(),0,
     'Category view shows its tailored chart rather than duplicating line-item history');
