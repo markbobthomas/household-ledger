@@ -94,25 +94,25 @@ module.exports=(async()=>{
      usedCents:(server.budgetCategory==='Groceries'?3025:0)+
       (server.pendingBudgetCategory==='Groceries'?1025:0)+1200,targetCents:10000,
      items:[...(server.budgetCategory==='Groceries'?[{
-      id:'fixture-1',lineIndex:null,category:'Groceries',editableNote:server.budgetNote,
+      id:'fixture-1',lineIndex:null,category:'Groceries',accountLabel:'Everyday Checking',editableNote:server.budgetNote,
       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025,
        refundStatus:'partially-refunded',refundedAmountCents:1225}]:[]),
       ...(server.pendingBudgetCategory==='Groceries'?[{
        id:'fixture-pending',lineIndex:null,category:'Groceries',
-       editableNote:server.pendingBudgetNote,date:'2026-11-23',
+       accountLabel:'Visa ••1234',editableNote:server.pendingBudgetNote,date:'2026-11-23',
        merchant:'Amazon',source:'pending',cents:1025}]:[]),
       {date:'2026-11-23',merchant:'Fictional planned charge',source:'expected',cents:1200}]},
      {name:'Dining',spentCents:server.budgetCategory==='Dining'?3025:0,
       pendingCents:0,expectedCents:0,usedCents:server.budgetCategory==='Dining'?3025:0,
       targetCents:2000,items:server.budgetCategory==='Dining'?[{
-       id:'fixture-1',lineIndex:null,category:'Dining',editableNote:server.budgetNote,
+       id:'fixture-1',lineIndex:null,category:'Dining',accountLabel:'Everyday Checking',editableNote:server.budgetNote,
        date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025,
         refundStatus:'partially-refunded',refundedAmountCents:1225}]:[]},
      {name:'Shopping',spentCents:0,pendingCents:server.pendingBudgetCategory==='Shopping'?1025:0,
       expectedCents:0,usedCents:server.pendingBudgetCategory==='Shopping'?1025:0,
       targetCents:2500,items:server.pendingBudgetCategory==='Shopping'?[{
        id:'fixture-pending',lineIndex:null,category:'Shopping',
-       editableNote:server.pendingBudgetNote,date:'2026-11-23',
+       accountLabel:'Visa ••1234',editableNote:server.pendingBudgetNote,date:'2026-11-23',
        merchant:'Amazon',source:'pending',cents:1025}]:[]}]});
   json(404,{error:'Not found'});
  });
@@ -322,6 +322,7 @@ module.exports=(async()=>{
    assert.equal(await postedTrigger.getAttribute('aria-expanded'),'true',
     name+': tapping the amount opens the whole transaction editor');
    assert.ok(await page.locator('.budget-edit-form').isVisible());
+   assert.equal(await page.locator('[data-budget-account]').textContent(),'Account / card: Everyday Checking');
    await postedTrigger.click();
    assert.equal(await postedTrigger.getAttribute('aria-expanded'),'false',
     name+': tapping the same row again closes its editor');
