@@ -3,7 +3,7 @@
    Graphite = structure, blue = interaction, amber/red = financial risk. */
 :root{
  --ink:#15202c;--muted:#526071;--line:#cfd7df;--soft:#f3f5f7;
- --nav:#14202d;--blue:#175dad;--pink:#b42332;--red:#b42332;
+ --nav:#14202d;--blue:#175dad;--pink:var(--ledger-pink);--red:#b42332;
  --ledger-action:#175dad;--ledger-action-hover:#0f478a;
  --ledger-control-border:#8d9cab;--ledger-surface:#fff;
 }
@@ -197,7 +197,7 @@ body.ledger-app :is(.budget-row-projection.over-budget,.budget-overview-projecti
 }
 body.ledger-app .budget-meter>div{background:#175dad}
 body.ledger-app .budget-item.over .budget-meter>div{background:#b42332}
-body.ledger-app .status-tag.good{background:#eaf4ef;color:#246747}
+body.ledger-app .status-tag.good{background:#eaf4ef;color:var(--ledger-green-ink)}
 body.ledger-app .status-tag.warn{background:#fff2db;color:#885612}
 body.ledger-app .status-tag.bad{background:#fff0ef;color:#a32633}
 body.ledger-app :is(.transaction-overlay,.transaction-detail) .btn.primary{
@@ -229,14 +229,14 @@ body.ledger-app :is(.transaction-overlay,.transaction-detail) .btn.primary{
 
 /* Carry the new risk palette through legacy Spending/Budget widgets. */
 body.ledger-app .history-page{
- --budget-over-pink:#b42332;--budget-over-pink-text:#b42332;
+ --budget-over-pink:var(--ledger-pink);--budget-over-pink-text:var(--ledger-pink-ink);
 }
 body.ledger-app .history-page :is(.history-list-surface,.schedule-grid){
  border-color:#cbd5df!important;border-radius:7px!important;
 }
-body.ledger-app .history-page .history-budget-fill{background:#175dad!important}
+body.ledger-app .history-page .history-budget-fill{background:var(--ledger-green)!important}
 body.ledger-app .history-page .history-budget-track.over .history-budget-fill{
- background:#b42332!important;
+ background:var(--ledger-pink)!important;
 }
 body.ledger-app .summary-page .summary-numbers [data-bank-available-value]:not(.summary-bank-negative){
  color:#172635!important;
@@ -260,7 +260,7 @@ body.ledger-app .topbar h1{
  font-weight:850!important;letter-spacing:-.7px!important;
 }
 body.ledger-app .topbar h1::before{
- background:#175dad!important;border-radius:5px!important;
+ background:var(--ledger-pink) url('/ledger-icon.png?v=brand-neon-v2') center/cover no-repeat!important;border-radius:5px!important;
  box-shadow:none!important;width:25px;height:25px;
 }
 body.ledger-app .main-navigation{
@@ -571,7 +571,7 @@ body.ledger-app .ledger-account-name-row input{
 body.ledger-app .ledger-account-name-row .btn{
  min-height:44px;margin:0;padding:10px 14px;white-space:nowrap
 }
-body.ledger-app .ledger-account-name-message{margin:10px 0 0;font-weight:650;color:#275b42}
+body.ledger-app .ledger-account-name-message{margin:10px 0 0;font-weight:650;color:var(--ledger-green-ink)}
 body.ledger-app .ledger-account-name-error{grid-column:1/-1;margin:0;color:#b42332}
 @media(max-width:760px){
  body.ledger-app .ledger-account-name-row{
