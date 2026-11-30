@@ -5363,12 +5363,13 @@ document.addEventListener('click',async e=>{
    if(preparedContext&&preparedReady){
     const c=preparedContext,next=reviewQueue(c.bundle,c.s);
     c.reviewData=next;lastReviewQueue=next;
-    updateReviewTabCount(next);renderReviewFilters();
-   }else render();
+    reviewBulkSaving=false;updateReviewTabCount(next);renderReviewFilters();
+   }else{reviewBulkSaving=false;render()}
   }catch(error){
+   reviewBulkSaving=false;
    reviewNotice='Could not save dismissal: '+String(error.message||error);
    renderReviewFilters();
-  }finally{reviewBulkSaving=false}
+  }
   return;
  }
  const skipCategory=e.target.closest?.('[data-review-skip]');
