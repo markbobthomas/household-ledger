@@ -125,8 +125,7 @@ module.exports=(async()=>{
     .match(/\d+/)[0]),beforeCount-2,'Two dismissed credits reduce unresolved count by two');
    for(let i=0;i<2;i++){
     const archive=page.locator('.ignored-category-reviews');
-    if(!(await archive.locator('details').count())&&
-       await archive.locator('summary').getAttribute('aria-expanded')!=='true')
+    if(await archive.getAttribute('open')===null)
      await archive.locator('summary').click();
     const restore=archive.locator('[data-review-restore-category]').first();
     const before=await page.locator('[data-ignored-category-item]').count();
