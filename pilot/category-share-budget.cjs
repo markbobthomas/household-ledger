@@ -96,7 +96,7 @@ function build(state,prepared){
     ...editableIdentity(row,'pending'),lineIndex:null,category:category.name});
   }
  }
- const projection=prepared?.bundle?.projection;
+ const projection=prepared?.bundle?.projection,includedForecast=[];
  if(projection){
   const rules=new Map((prefs.futureRecurringRules||[]).filter(r=>r.kind!=='movement')
    .map(r=>[String(r.id),r]));
@@ -126,12 +126,32 @@ function build(state,prepared){
    const name=rule?.category||event.category||additions.get(id)?.category||'Other',
     category=['Income','Transfer'].includes(name)?'Other':name;
    const entry=group(category);
+   includedForecast.push({id,type,kind:event.kind});
    entry.expectedCents+=cents;expectedCents+=cents;
    entry.items.push({date:event.date,
     merchant:String(event.merchant||event.description||rule?.merchant||
       additions.get(id)?.merchant||'Expected expense').slice(0,140),
     cents,source:'expected'});
   }
+ }
+ // Use the same payment coverage in Lite as Full Ledger. This reserves
+ // every due scheduled expense whose canonical forecast is no longer visible
+ // but which has not been replaced by a counted bank charge.
+ const countedBankIds=new Set(all.filter(row=>{
+  const m=Accounting.reportingMeasures(row,settlements,confirmedBills.get(String(row.id)));
+  return m.postedSpendingCents>0||m.provisionalPendingSpendingCents>0;
+ }).map(row=>String(row.id)));
+ const missing=T.budgetObligationGaps({
+  asOf,months:new Set([month]),accounts:ledger.accounts||[],
+  bankRows:all,countedBankIds,projected:includedForecast,
+  predictions:prefs,billMatches:bankMatches
+ });
+ for(const item of missing){
+  const name=['Income','Transfer'].includes(item.name)?'Other':item.name,
+   entry=group(name);
+  entry.expectedCents+=item.cents;expectedCents+=item.cents;
+  entry.items.push({date:item.date,merchant:item.merchant,
+   cents:item.cents,source:'expected'});
  }
  for(const name of model.categories(ledger))if(name!=='Uncategorized')group(name);
  for(const [name,value] of Object.entries(targets))
