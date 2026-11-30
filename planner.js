@@ -3138,25 +3138,39 @@ function historyPage(bundle,s){
 // A cumulative, forecast-only recommendation ledger. Discovered suggestions
 // are snapshotted so later dismissals, bank refreshes and approved schedules
 // never erase the review trail. It is stored with encrypted Real preferences.
+// Per-source forecast identity survives changes to amount, candidate grouping,
+// and the rolling sample of bank IDs. It is review metadata, not a forecast edit.
+function legacyReviewKey(seriesKey){
+ return 'legacy-estimate|'+encodeURIComponent(String(seriesKey));
+}
 function repeatedRecommendations(bundle,s){
  const prefs=state().predictions||{},history=window.HouseholdPlannerHistory,
   accounts=activeAccounts(s),actual=bundle?.rows||[],rules=prefs.futureRecurringRules||[],
   normalize=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const saved=prefs.repeatingRecommendations||{},discovered=history.recommendedRepeating(
   actual,accounts,s.asOf,prefs);
- const next={...saved},decisions=prefs.repeatingRecommendationDecisions||{};
+ const next={...saved},decisions=prefs.repeatingRecommendationDecisions??={};
+ const samePattern=(a,b)=>String(a.accountId)===String(b.accountId)&&
+  a.type===b.type&&normalize(a.merchant)===normalize(b.merchant)&&
+  a.frequency===b.frequency;
  const discoveredKeys=new Set();let modified=false;
  for(const candidate of discovered){
   // Reuse a previously ignored review identity when variable amounts shifted.
   // Bank transaction ID overlap differentiates independent same-payee salaries.
-  const existing=Object.values(saved).filter(old=>old&&
-   old.accountId===candidate.accountId&&old.type===candidate.type&&
-   String(old.merchant).toLowerCase()===String(candidate.merchant).toLowerCase()&&
+  const existing=Object.values(saved).filter(old=>old&&samePattern(old,candidate)&&
    decisions[old.key]==='ignored').map(old=>({
     old,overlap:(old.examples||[]).filter(e=>(candidate.examples||[])
      .some(newer=>String(e.id)===String(newer.id))).length
    })).sort((a,b)=>b.overlap-a.overlap);
-  const r={...candidate,key:existing[0]?.overlap>0?existing[0].old.key:candidate.key};
+  // If ALL historical examples rolled out, keep a unique prior Ignore for
+  // the same recurring pattern. Never conflate A/B payroll phases or two
+  // independent streams with the same payee.
+  const uniquePattern=existing.length===1&&
+   discovered.filter(row=>samePattern(row,candidate)).length===1&&
+   (bundle?.recurrenceMigration?.legacySeries||[]).filter(auto=>
+    samePattern({...auto,frequency:auto.cadence},candidate)).length<=1;
+  const r={...candidate,key:existing[0]&&(existing[0].overlap>0||uniquePattern)?
+   existing[0].old.key:candidate.key};
   discoveredKeys.add(r.key);
   const before=next[r.key];
   if(!before||JSON.stringify(before)!==JSON.stringify(r)){
@@ -3178,11 +3192,14 @@ function repeatedRecommendations(bundle,s){
     .some(id=>String(id)===String(e.id))).length,
    amountGap:Math.abs(Number(r.amount)-Number(auto.amount))
   })).sort((a,b)=>b.overlap-a.overlap||a.amountGap-b.amountGap);
-  const best=scored[0];
-  let target=best&&(best.overlap>0||scored.length===1||best.amountGap<=.01&&
+  const best=scored[0],streamKey=legacyReviewKey(auto.seriesKey);
+  // The specific historical stream's decision takes precedence over the
+  // changing suggestion key. This is essential after new bank history arrives.
+  let target=decisions[streamKey]==='ignored'&&next[streamKey]?next[streamKey]:
+   best&&(best.overlap>0||scored.length===1||best.amountGap<=.01&&
    (scored.length===1||scored[1].amountGap>best.amountGap))?best.r:null;
   if(!target){
-   const key='legacy-estimate|'+encodeURIComponent(auto.seriesKey);
+   const key=streamKey;
    const bank=actual.find(t=>(auto.historicalIds||[]).some(id=>String(id)===String(t.id)));
    if(!next[key]){
     next[key]={key,accountId:auto.accountId,
@@ -3197,6 +3214,11 @@ function repeatedRecommendations(bundle,s){
    }
    target=next[key];
    discoveredKeys.add(key);
+  }
+  // Migrate an existing Ignore to the stable stream ID once evidence
+  // associates it with the legacy estimate; do not change the estimate.
+  if(decisions[target.key]==='ignored'&&decisions[streamKey]!=='ignored'){
+   decisions[streamKey]='ignored';modified=true;
   }
   const keys=attached.get(target.key)||[];
   if(!keys.includes(auto.seriesKey))keys.push(auto.seriesKey);
@@ -3213,7 +3235,7 @@ function repeatedRecommendations(bundle,s){
  // generic isolated old purchases cannot fill Review forever.
  const isCredibleOld=r=>r&&(
   Number(r.occurrences)>=2&&Boolean(history.guessFrequency(r.examples||[]))||
-  /\\b(?:mortgage|rent|insurance|premium|subscription|membership|payroll|salary|internet|electric|utilities|water|sewer|tuition|autopay)\\b/i.test(r.merchant||''));
+  /\b(?:mortgage|rent|insurance|premium|subscription|membership|payroll|salary|internet|electric|utilities|water|sewer|tuition|autopay)\b/i.test(r.merchant||''));
  return Object.values(next).filter(r=>r&&r.key&&r.accountId&&r.merchant&&(
   discoveredKeys.has(r.key)||attached.has(r.key)||
   decisions[r.key]==='ignored'&&isCredibleOld(r))).map(r=>{
@@ -3225,8 +3247,10 @@ function repeatedRecommendations(bundle,s){
   const activeLegacyStreams=attached.get(r.key)||[];
   // An estimate that is STILL active cannot be deemed covered simply because
   // a same-merchant schedule exists. Require an explicit review decision.
+  const ignoredLegacy=activeLegacyStreams.length&&activeLegacyStreams.every(seriesKey=>
+   decisions[legacyReviewKey(seriesKey)]==='ignored');
   const status=activeLegacyStreams.length?
-   (decisions[r.key]==='ignored'?'ignored':'pending'):
+   (decisions[r.key]==='ignored'||ignoredLegacy?'ignored':'pending'):
    matches.length?'scheduled':decisions[r.key]==='ignored'?'ignored':'pending';
   return {...r,status,activeLegacyStreams,ruleId:matches.length===1?matches[0].id:null};
  }).sort((a,b)=>({pending:0,ignored:1,scheduled:2}[a.status]??3)-
@@ -3251,9 +3275,14 @@ function reviewQueue(bundle,s){
   migration=bundle?.recurrenceMigration||{approvedOnly:false,legacySeries:[]},
   legacySeries=migration.approvedOnly?[]:migration.legacySeries||[],
   findOwner=auto=>recommendations.find(r=>(r.activeLegacyStreams||[]).includes(auto.seriesKey)),
-  legacyItems=legacySeries.map(auto=>({auto,owner:findOwner(auto)})),
-  legacyPending=legacyItems.filter(({owner})=>!owner||owner.status==='pending'),
-  legacyIgnored=legacyItems.filter(({owner})=>owner?.status==='ignored'),
+  decisions=state().predictions?.repeatingRecommendationDecisions||{},
+  legacyItems=legacySeries.map(auto=>{
+   const owner=findOwner(auto);
+   const ignored=decisions[legacyReviewKey(auto.seriesKey)]==='ignored'||owner?.status==='ignored';
+   return {auto,owner,status:ignored?'ignored':'pending'};
+  }),
+  legacyPending=legacyItems.filter(item=>item.status==='pending'),
+  legacyIgnored=legacyItems.filter(item=>item.status==='ignored'),
   decisionsNeeded=legacyPending.length,
   pending=recommendations.filter(r=>r.status==='pending'&&!r.activeLegacyStreams?.length),
   ignored=recommendations.filter(r=>r.status==='ignored'&&!r.activeLegacyStreams?.length);
@@ -3349,12 +3378,14 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
  const
   expanded=(r,legacyKey='')=>!!r&&recurringDraft?.reviewRowKey===r.key&&
    String(recurringDraft?.reviewLegacyKey||'')===String(legacyKey);
- const controls=(r,legacyKey='')=>!r?
+ const controls=(r,legacyKey='',ignored=r?.status==='ignored')=>!r?
   '<span class="review-legacy-missing">Identify this payment in Transactions</span>':
-  r.status==='ignored'?
-   '<button type="button" class="btn" data-unignore-recommendation="'+escapeHTML(r.key)+'">Undo ignore</button>':
-   '<button type="button" class="btn" data-ignore-recommendation="'+escapeHTML(r.key)+'">Ignore</button>';
- const row=(r,{legacy=null,accountName,merchant,frequency,nextDate,amount,kind,statusText}={})=>{
+  ignored?
+   '<button type="button" class="btn" data-unignore-recommendation="'+escapeHTML(r.key)+'"'+
+    (legacyKey?' data-review-legacy="'+escapeHTML(legacyKey)+'"':'')+'>Undo ignore</button>':
+   '<button type="button" class="btn" data-ignore-recommendation="'+escapeHTML(r.key)+'"'+
+    (legacyKey?' data-review-legacy="'+escapeHTML(legacyKey)+'"':'')+'>Ignore</button>';
+ const row=(r,{legacy=null,accountName,merchant,frequency,nextDate,amount,kind,statusText,statusOverride}={})=>{
   const key=legacy?.seriesKey||'',
    isOpen=expanded(r,key),
    title=merchant||r?.merchant||'Unidentified payment',
@@ -3364,7 +3395,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
    date=nextDate||r?.nextDate||s.asOf,
    value=amount??r?.amount,
    isLegacy=Boolean(legacy),
-   isIgnored=r?.status==='ignored';
+   isIgnored=statusOverride==='ignored'||r?.status==='ignored';
   return '<article class="review-candidate review-inline-row'+(isLegacy?' legacy-estimate-row':'')+
    (isOpen?' review-row-expanded':'')+'"'+
    (isLegacy?' data-legacy-estimate="'+escapeHTML(key)+'"':'')+
@@ -3390,7 +3421,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
     '</span><strong class="review-candidate-amount ledger-transaction-amount">'+cash(value||0)+'</strong>'+
     (r?'<span class="review-row-chevron ledger-transaction-action" aria-hidden="true">'+(isOpen?'⌃':'›')+'</span></button>':
      '</div>')+
-    '<div class="review-candidate-actions">'+controls(r,key)+'</div>'+
+    '<div class="review-candidate-actions">'+controls(r,key,isIgnored)+'</div>'+
    '</div>'+
    (isOpen?'<div class="review-inline-detail recurrence-inline-detail" data-review-inline-detail>'+
     recurringEditor(repeatingReviewForm(s,{inline:true}),'review')+'</div>':'')+
@@ -3462,14 +3493,14 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
    ({auto,owner})=>owner?.lastDate||auto.date,
    ({auto})=>auto.merchant,({auto})=>auto.amount);
  const normalCard=r=>row(r);
- const legacyCard=({auto,owner})=>{
+ const legacyCard=({auto,owner,status})=>{
   const account=activeAccounts(s).find(a=>String(a.id)===String(auto.accountId)),
-   ignoredByUser=owner?.status==='ignored';
+   ignoredByUser=status==='ignored';
   return row(owner,{legacy:auto,accountName:account?.name||owner?.accountName,
    merchant:auto.merchant||'Unidentified payment',
    frequency:auto.cadence||owner?.frequency,
    nextDate:auto.date,amount:auto.amount,
-   kind:auto.type==='income'?'Deposit':'Withdrawal',
+   kind:auto.type==='income'?'Deposit':'Withdrawal',statusOverride:status,
    statusText:ignoredByUser?'Ignored, but still included in your forecast':
     'Needs a decision — currently included in your forecast'});
  };
@@ -5103,15 +5134,28 @@ document.addEventListener('click',async e=>{
  const ignoreRecommendation=e.target.closest('[data-ignore-recommendation],[data-unignore-recommendation]');
  if(ignoreRecommendation){
   const key=ignoreRecommendation.dataset.ignoreRecommendation||ignoreRecommendation.dataset.unignoreRecommendation,
-   ignored=Boolean(ignoreRecommendation.dataset.ignoreRecommendation);
-  if(!lastRecommendedRepeating.some(r=>r.key===key)){setNotice('That suggestion has changed.');return}
+   ignored=Boolean(ignoreRecommendation.dataset.ignoreRecommendation),
+   legacyKey=ignoreRecommendation.dataset.reviewLegacy||'',
+   candidate=lastRecommendedRepeating.find(r=>r.key===key);
+  if(!candidate||legacyKey&&!candidate.activeLegacyStreams?.includes(legacyKey)){
+   setNotice('That suggestion has changed.');return;
+  }
   if(recurringDraft?.reviewRowKey===key&&reviewFormDirty()&&
     !window.confirm('Discard unsaved prediction changes?'))return;
   try{
    await commitForecastChange(()=>{
     const p=state().predictions;
     p.repeatingRecommendationDecisions??={};
-    if(ignored)p.repeatingRecommendationDecisions[key]='ignored';
+    if(legacyKey){
+     const sourceKey=legacyReviewKey(legacyKey);
+     if(ignored)p.repeatingRecommendationDecisions[sourceKey]='ignored';
+     else{
+      delete p.repeatingRecommendationDecisions[sourceKey];
+      // Old releases recorded only the suggestion identity. Undo must also
+      // clear that legacy Ignore while sibling streams keep their own keys.
+      delete p.repeatingRecommendationDecisions[key];
+     }
+    }else if(ignored)p.repeatingRecommendationDecisions[key]='ignored';
     else delete p.repeatingRecommendationDecisions[key];
    });
    if(recurringDraft?.reviewRowKey===key)recurringDraft=null;

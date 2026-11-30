@@ -20,6 +20,7 @@ const preferences={predictions:{
  futureTransactionEdits:{skipped:{skipped:true}}
 }};
 const context={
+ legacyReviewKey:seriesKey=>'legacy-estimate|'+encodeURIComponent(String(seriesKey)),
  state:()=>preferences,
  repeatedRecommendations:()=>recommendations,
  model:{categoryReviewQueue:()=>({transactions:[{}],plans:[{}]})}
