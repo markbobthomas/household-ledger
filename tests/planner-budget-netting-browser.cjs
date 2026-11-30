@@ -513,7 +513,7 @@ module.exports=(async()=>{
       return data;
      };
     }
-    await route.fulfill({response,body:js+'\\n('+pendingStatementFixture.toString()+')();'});
+    await route.fulfill({response,body:js+'\n('+pendingStatementFixture.toString()+')();'});
    });
    await page.evaluate(()=>localStorage.clear());
    await page.reload({waitUntil:'load'});
@@ -522,17 +522,17 @@ module.exports=(async()=>{
    await page.locator('[data-bills-tab="statements"]').click();
    await page.locator('[data-bills-statement-period]').selectOption('2026-10-18');
    const pendingStatementText=await page.locator('.bills-statement-detail').innerText();
-   assert.match(pendingStatementText,/Payment status\\s*Received · pending/,
+   assert.match(pendingStatementText,/Payment status\s*Received · pending/,
     name+': a bank-observed pending card payment is received, not unconfirmed');
-   assert.match(pendingStatementText,/Bank-recorded payment\\s*\\$420\\.00/,
+   assert.match(pendingStatementText,/Bank-recorded payment\s*\$420\.00/,
     name+': Statements shows the exact bank amount rather than the old estimate');
-   assert.match(pendingStatementText,/Bank payment date\\s*Oct 19/,
+   assert.match(pendingStatementText,/Bank payment date\s*Oct 19/,
     name+': Statements shows the bank-observed day, not the planned due date');
-   assert.doesNotMatch(pendingStatementText,/Not yet recorded|Payment status\\s*Posted/,
+   assert.doesNotMatch(pendingStatementText,/Not yet recorded|Payment status\s*Posted/,
     name+': pending receipt cannot masquerade as posted or unpaid');
    await page.locator('[data-bills-statement-period]').selectOption('2026-11-18');
    assert.match(await page.locator('.bills-statement-detail').innerText(),
-    /Payment status\\s*Not yet recorded/,
+    /Payment status\s*Not yet recorded/,
     name+': the following statement remains unpaid; one bank payment cannot settle two cycles');
    assert.deepEqual(errors,[],name+': Statements pending receipt renders without browser errors');
    await context.close();
