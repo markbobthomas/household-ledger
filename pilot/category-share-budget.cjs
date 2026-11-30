@@ -44,7 +44,7 @@ function build(state,prepared){
   if(matched?.size>1||verified.length>1||
     verified.length&&matches.some(r=>String(r.id)!==String(verified[0].id)))return [];
   const rule=verified[0]||(matches.length===1?matches[0]:null);
-  return rule?[{row,rule}]:[];
+  return rule?[{row,rule,verified:Boolean(verified.length)}]:[];
  });
  const confirmedBills=new Map(postedBills.map(b=>[String(b.row.id),{...b,category:
   model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
