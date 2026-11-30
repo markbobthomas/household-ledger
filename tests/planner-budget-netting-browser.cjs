@@ -174,8 +174,8 @@ module.exports=(async()=>{
    const category=key=>page.locator('[data-history-category-row="'+key+'"] .history-category-actual').innerText();
    assert.equal(await category('Health'),'$60.00',
     name+': card purchase $100 less same-month $40 merchant refund is $60');
-   assert.equal(await category('Entertainment'),'-$25.00',
-    name+': refund this month reduces Budget even when purchase was last month');
+   assert.equal(await category('Entertainment'),'$0.00',
+    name+': a prior-month refund does not reduce this month’s Budget');
    assert.equal(await category('Shopping'),'$141.73',
     name+': disguised $100 repayment does not add to checking-side category spending');
    assert.equal(await category('Uncategorized'),'$100.00',
@@ -477,11 +477,18 @@ module.exports=(async()=>{
 
    await page.locator('.planner-nav-primary [data-view="history"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-month-option][value="2026-09"]').check();
+   await page.locator('[data-history-month-option][value="2026-10"]').uncheck();
+   await page.locator('[data-history-month-option][value="2026-11"]').uncheck();
+   await page.locator('[data-history-month-toggle]').click();
    assert.ok(await page.locator('[data-history-category-row="Entertainment"]').isVisible(),
-    name+': refunds still appear as signed spending in the full-width Budget list');
+    name+': refunds appear with their original purchases in Budget');
+   assert.equal(await page.locator('[data-history-category-row="Entertainment"] .history-category-actual').innerText(),'$35.00',
+    name+': original month shows $60 purchase less $25 subsequent refund');
    await page.locator('[data-history-category-row="Entertainment"] [data-history-drill-category]').click();
    assert.equal(await page.locator('[data-history-category-row="Entertainment"] [data-budget-cents="-2500"]').isVisible(),true,
-    name+': drilling into net-negative category reveals the posted refund');
+    name+': posted credit remains visible on the original purchase month');
    assert.deepEqual(errors,[],name+': no browser exceptions in Budget');
 
    // Independent fictional bank receipt, injected after the existing Budget

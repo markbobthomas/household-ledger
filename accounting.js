@@ -480,6 +480,54 @@ function classifyPlaidSource({amount,merchant,description,pfc},account,categoriz
   refund||incoming&&card?'refund':incoming?(earned?'income':'transfer'):'expense'};
 }
 
+// Budget attribution is independent of the bank's category and posting date:
+// a uniquely linked merchant refund reverses its purchase in the purchase's
+// original budget month/category. Activity, statements, Plaid records and
+// checking/card balances keep their real dates and signed amounts. The full
+// as-of history must be supplied so cross-month credits are attributed once.
+function budgetAttributedRows(allRows,selectedRows){
+ const originals=new Map(allRows.filter(t=>t.type==='expense'&&t.id!==undefined)
+  .map(t=>[String(t.id),t]));
+ const selected=new Set(selectedRows.map(t=>String(t.id)));
+ const result=selectedRows.filter(t=>!(t.type==='refund'&&
+  t.refundOfTransactionId&&originals.has(String(t.refundOfTransactionId))));
+ const credited=new Map();
+ const credits=allRows.filter(t=>t.type==='refund'&&t.refundOfTransactionId)
+  .sort((a,b)=>String(a.date).localeCompare(String(b.date))||
+   String(a.id).localeCompare(String(b.id)));
+ const splitCents=(original,creditedCents)=>{
+  const parts=original.amazonAllocation?.lines,
+   total=Math.round(Number(original.amount)*100);
+  if(!Array.isArray(parts)||!parts.length||total<=0||
+     parts.some(p=>!Number.isSafeInteger(p.cents)||p.cents<=0||
+      typeof p.category!=='string')||
+     parts.reduce((sum,p)=>sum+p.cents,0)!==total)return null;
+  let remainder=creditedCents;
+  return parts.map((p,i)=>{
+   const cents=i===parts.length-1?remainder:
+    Math.round(creditedCents*p.cents/total);
+   remainder-=cents;
+   return {category:p.category,cents,title:p.title||''};
+  });
+ };
+ for(const credit of credits){
+  const original=originals.get(String(credit.refundOfTransactionId));
+  if(!original)continue; // Unmatched credits retain current-month Review behavior.
+  const value=Math.round(Number(credit.amount)*100),total=Math.round(Number(original.amount)*100);
+  const before=credited.get(String(original.id))||0;
+  if(!Number.isSafeInteger(value)||value<=0||before+value>total)continue;
+  credited.set(String(original.id),before+value);
+  if(!selected.has(String(original.id)))continue;
+  const beforeParts=splitCents(original,before),afterParts=splitCents(original,before+value);
+  const budgetRefundParts=beforeParts&&afterParts?
+   afterParts.map((part,i)=>({...part,cents:beforeParts[i].cents-part.cents})).filter(p=>p.cents):null;
+  result.push({...credit,date:original.date,category:original.category||'Other',
+   refundBankDate:credit.date,
+   ...(budgetRefundParts?{budgetRefundParts}:{})});
+ }
+ return result;
+}
+
 // One signed, integer-cent reporting contract. Reconciliation classifies
 // purchases/refunds/transfers first; selectors use these measures rather than
 // independently deciding whether an item is spending or earned income.
@@ -587,7 +635,7 @@ function budgetCardSettlementIds(rows){
 }
 const api={accountType,registerAccounts,accountsFor,reconcile,recognizedIncome,
  classifyPlaidSource,cardActivityCents,categorizedOutflowCents,
- reportingMeasures,forecastSpendingCents,budgetCardSettlementIds};
+ reportingMeasures,forecastSpendingCents,budgetCardSettlementIds,budgetAttributedRows};
 root.HouseholdAccounting=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
