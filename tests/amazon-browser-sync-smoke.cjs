@@ -132,7 +132,7 @@ async function verifyFastPageLoadAndTimeout(){
     return [{result:true}];
    }
    if(tab.url.includes('/cpe/yourpayments/transactions'))return [{result:{
-    complete:true,rows:tab.id===richTabId?[payment,richPayment]:[payment],pages:1,skipped:{}}}];
+    complete:true,rows:tab.id===richTabId?[payment,richPayment]:[payment],refunds:[],pages:1,skipped:{}}}];
    if(tab.url.includes('/gp/your-account/order-details'))return [{result:['Laundry detergent, 50 oz']}];
    if(tab.url.includes('amazon.com'))return [{result:await options.func()}];
    assert(tab.url.startsWith('https://ledger.example.test/amazon-import'));

@@ -2745,10 +2745,11 @@ async function saveTransactionNote(key,note){
 }
 function refundBadge(row){
   const status=row?.refundStatus;
-  if(!['refunded','partially-refunded','refund-credit'].includes(status))return '';
+  if(!['refunded','partially-refunded','refund-credit','amazon-credited'].includes(status))return '';
   const cents=Number(row.refundedAmountCents)||0;
   const label=status==='refunded'?'Refunded':
-   status==='partially-refunded'?'Partially refunded':row.pending?'Refund pending':'Refund credit';
+   status==='partially-refunded'?'Partially refunded':
+   status==='amazon-credited'?'Amazon says refunded':row.pending?'Refund pending':'Refund credit';
   const description=cents>0&&status!=='refund-credit'?label+' · '+cash(cents/100):label;
   return '<span class="transaction-refund-badge" data-refund-status="'+status+
    '" title="'+escapeHTML(description)+'">'+escapeHTML(description)+'</span>';

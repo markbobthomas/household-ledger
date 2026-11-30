@@ -422,6 +422,7 @@ async function sync(){
     if(!next[t.transaction_id]||ids.has(next[t.transaction_id].accountId)||!next[t.transaction_id].accountId){
      delete next[t.transaction_id];delete overrides[t.transaction_id];delete adjustments.amazonAllocations?.[t.transaction_id];
       delete adjustments.amazonEvidence?.[t.transaction_id];
+      delete adjustments.amazonRefunds?.[t.transaction_id];
       delete adjustments.categoryProvenance?.[t.transaction_id];
     }
    }
@@ -431,7 +432,8 @@ async function sync(){
  for(const t of Object.values(next))if(!t.accountId&&legacyId)t.accountId=legacyId;
  const selectedIds=new Set(stages.flatMap(s=>s.accounts.map(a=>a.id)));
  for(const [id,t] of Object.entries(next))if(t.accountId&&!selectedIds.has(t.accountId)){delete next[id];delete overrides[id];delete adjustments.amazonAllocations?.[id];
-  delete adjustments.amazonEvidence?.[id];delete adjustments.categoryProvenance?.[id]}
+  delete adjustments.amazonEvidence?.[id];delete adjustments.amazonRefunds?.[id];
+  delete adjustments.categoryProvenance?.[id]}
  const committed={...state,transactions:next,accounts:stages.flatMap(s=>s.accounts),
   transactionReplacements:replacements,ledgerAdjustments:adjustments,
   items:state.items.map(i=>{
@@ -831,8 +833,14 @@ function ledgerPayload(){
    accountIds:i.accountIds.map(String),...i.syncIssue
   })),
   adjustments:(()=>{const {amazonEvidence:_privateItems,
+  amazonRefunds:_privateRefunds,
   categoryProvenance:_privateOrigins,categoryAiChecks:_privateCategoryChecks,...publicSettings}=state.ledgerAdjustments||{};
-  return {...publicSettings,humanConfirmedCategoryIds:
+  const bank=state.ledgerAdjustments?.amazonRefunds||{};
+  const refundBadges=Object.fromEntries(Object.entries(bank).filter(([id,r])=>
+   r?.version===1&&r.source==='amazon-browser').map(([id,r])=>
+   [id,{version:1,accountId:r.accountId,purchaseCents:r.purchaseCents,
+    amountCents:r.amountCents,date:r.date,source:r.source}]));
+  return {...publicSettings,amazonRefunds:refundBadges,humanConfirmedCategoryIds:
    Object.keys(publicSettings.categoryOverrides||{}).filter(id=>
     require('./category-ai-automation.cjs').confirmed(state.ledgerAdjustments||{},id))}})()};
 }
@@ -1938,7 +1946,9 @@ async function start(port=Number(env.PORT||8788)){
      // remain Possible; missing prices NEVER become invented item allocations.
      plan=cloudAmazon.prepare(state,{payments},categories,targets);
     }catch(error){return respond(400,{error:'Could not validate Amazon settlements; nothing was changed'})}
-    const next=plan?.next||before,
+    const refundPlan=require('./amazon-refunds.cjs').prepare(state,payments,
+      plan?.next||before),
+     next={...(plan?.next||before),amazonRefunds:refundPlan.refunds},
      hasNotes=plan?.hasNotes===true,
      oldEnabled=oldCloud.enabled===true,
      newCloud={...oldCloud,enabled:false,
@@ -1976,7 +1986,7 @@ async function start(port=Number(env.PORT||8788)){
     const open=unnoted.filter(key=>!resolved.has(key));
     const unmatchedDetails=open.map(key=>{
      const tx=byKey.get(key),amountCents=Math.round(Number(tx.amount)*100);
-     const possible=payments.filter(row=>row.amountCents===amountCents&&
+     const possible=payments.filter(row=>row.kind==='charge'&&row.amountCents===amountCents&&
       dayGap(tx.date,row.transactionDate)>=-2&&
       dayGap(tx.date,row.transactionDate)<=10);
      let reason='unverified';
@@ -1991,7 +2001,10 @@ async function start(port=Number(env.PORT||8788)){
       dayGap(other.date,possible[0].transactionDate)<=10))reason='competing-bank-charge';
      return {date:tx.date,amountCents,pending:tx.pending===true,reason};
     }).sort((a,b)=>b.date.localeCompare(a.date)||b.amountCents-a.amountCents).slice(0,40);
-    const report={paymentRows:payments.length,eligibleBankCharges:unnoted.length,
+    const report={paymentRows:payments.filter(p=>p.kind==='charge').length,
+     refundRows:refundPlan.read,refundsMatched:refundPlan.matched,
+     refundsUnmatched:refundPlan.unmatched,refundsSaved:refundPlan.changed,
+     eligibleBankCharges:unnoted.length,
      checkedBankCharges:targets.length,
      existingNonAmazonNotesProtected:protectedExistingNotes,
      pendingEligibleBankCharges:pendingKeys.length,
@@ -2005,7 +2018,7 @@ async function start(port=Number(env.PORT||8788)){
      possibleMatches:plan?.paymentPossible||0,confirmedMatches:plan?.paymentMatches||0,
      savedNotes:plan?.report?.notesReady||0,applied:plan?.ready||0,
      tinyFishAutomaticDisabled:true};
-    if(!plan?.ready&&!oldEnabled)return respond(200,report);
+    if(!plan?.ready&&!oldEnabled&&!refundPlan.changed)return respond(200,report);
     try{
      if(hasNotes)await saveForecast(plan.nextPredictions);
      state.ledgerAdjustments=next;state.amazonCloud=newCloud;

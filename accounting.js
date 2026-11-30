@@ -439,6 +439,21 @@ function reconcile(state){
   // Bank-observed refunds and purchases reconcile regardless of bank status.
   // Exact account, amount and merchant checks still prevent guessed links.
   for(const t of output)if(t.type==='refund')t.refundStatus='refund-credit';
+  // Amazon's completed merchant refund is a separate read-only display
+  // claim. It must not fabricate a bank credit, net Budget or alter a card
+  // statement. A bank-paired refund status always takes precedence.
+  for(const t of originalPurchases){
+   const r=state?.amazonRefunds?.[String(t.id)];
+   if(!r||r.version!==1||r.source!=='amazon-browser'||
+      r.accountId!==t.accountId||
+      r.purchaseCents!==Math.round(Number(t.amount)*100)||
+      !Number.isSafeInteger(r.amountCents)||r.amountCents<=0||
+      r.amountCents>r.purchaseCents||!iso(r.date)||r.date<t.date)continue;
+   if(!t.refundStatus){
+    t.refundStatus='amazon-credited';
+    t.refundedAmountCents=r.amountCents;
+   }
+  }
   const issues=output.filter(t=>['ambiguous','unmatched','needs-review'].includes(t.reconciliationStatus)).map(t=>({
   id:t.id,accountId:t.accountId,date:t.date,merchant:t.merchant,amount:t.amount,
   status:t.reconciliationStatus,kind:t.accountingKind,

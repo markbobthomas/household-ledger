@@ -146,7 +146,8 @@ async function paymentScan(tabId,{scrollToLoad=false}={}){
     }
     report=globalThis.LedgerAmazonPayments.scanPayments(document);
     const signature=[report.rows.length,report.visibleCharges,
-     report.unparsedVisibleCharges,report.ambiguousCharges].join('|');
+     report.unparsedVisibleCharges,report.ambiguousCharges,
+     report.refunds?.length||0,report.visibleRefunds||0,report.unparsedVisibleRefunds||0].join('|');
     stable=signature===last?stable+1:0;
     last=signature;
     if(n>=(shouldScroll?4:2)&&stable>=(shouldScroll?3:2)&&report.complete)break;
@@ -155,12 +156,14 @@ async function paymentScan(tabId,{scrollToLoad=false}={}){
    return report;
   },args:[scrollToLoad]});
  const scan=result?.[0]?.result;
- if(scan?.unparsedVisibleCharges)
-  throw Error('Amazon Payments includes '+scan.unparsedVisibleCharges+
-   ' visible charged rows that could not be safely parsed. No Notes changed; inspect the Transactions list.');
- if(!scan?.complete||!Array.isArray(scan.rows)||!scan.rows.length)
-  throw Error('Amazon Payments was incomplete or had no readable charges. Check sign-in and Transactions. No Notes changed.');
- if(scan.rows.length>100)throw Error('Amazon Payments reported too many transactions for a safe sync.');
+ if(scan?.unparsedVisibleCharges||scan?.unparsedVisibleRefunds)
+  throw Error('Amazon Payments has unreadable charge/refund entries ('+
+   Number(scan.unparsedVisibleCharges||0)+' charges, '+
+   Number(scan.unparsedVisibleRefunds||0)+' refunds). No changes saved. Inspect the Transactions list.');
+ if(!scan?.complete||!Array.isArray(scan.rows)||!Array.isArray(scan.refunds)||
+    !scan.rows.length&&!scan.refunds.length)
+  throw Error('Amazon Payments was incomplete or had no readable settlements. Check sign-in and Transactions. No changes saved.');
+ if(scan.rows.length+scan.refunds.length>100)throw Error('Amazon Payments reported too many transactions for a safe sync.');
  return scan;
 }
 async function readOrderTitles(orderId){
@@ -278,7 +281,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
      options.push({tab,result});
     }catch{}
    }
-   options.sort((a,b)=>b.result.rows.length-a.result.rows.length||
+   options.sort((a,b)=>(b.result.rows.length+(b.result.refunds?.length||0))-
+      (a.result.rows.length+(a.result.refunds?.length||0))||
     Number(b.result.visibleCharges||0)-Number(a.result.visibleCharges||0));
    if(options.length){
     amazonTab=options[0].tab;preScanned=options[0].result;
@@ -297,17 +301,19 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    'Orion did not finish reading visible Amazon Payments. No Notes were changed.'):
    await paymentScan(amazonTab.id,{scrollToLoad:ownAmazonTab}));
   withinTime();
-  await reportStage('Read '+scan.rows.length+' payments. Checking linked products…');
+  await reportStage('Read '+scan.rows.length+' charges and '+
+   (scan.refunds?.length||0)+' credited refunds. Checking linked products…');
   // Only submit and request details for the payment date range accepted
   // by the private importer; older visible Amazon history must not reject
   // the entire run because its diagnostic-only rows fall outside 47 days.
   const floor=new Date(Date.now()-47*86400000).toISOString().slice(0,10),
    ceiling=new Date(Date.now()+2*86400000).toISOString().slice(0,10),
-   eligibleRows=scan.rows.filter(p=>p.transactionDate>=floor&&p.transactionDate<=ceiling);
+   eligibleRows=[...scan.rows,...(scan.refunds||[])].filter(p=>
+    p.transactionDate>=floor&&p.transactionDate<=ceiling);
   if(!eligibleRows.length)throw Error(
-   'The visible Amazon Payments list contains no charges within the last 47 days.');
+   'The visible Amazon Payments list contains no settlements within the last 47 days.');
   const maxOrders=mobile?MOBILE_ORDERS:30,
-   ids=[...new Set(eligibleRows.map(p=>p.orderId))].slice(0,maxOrders),
+   ids=[...new Set(eligibleRows.filter(p=>p.kind==='charge').map(p=>p.orderId))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
   // order details are unreadable we record incomplete, never invent titles.
@@ -324,7 +330,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   const payments=eligibleRows.map(p=>{
    const items=titles.get(p.orderId);
    return {transactionDate:p.transactionDate,amountCents:p.amountCents,
-    orderId:p.orderId,kind:'charge',productScope:'order',
+    orderId:p.orderId,kind:p.kind,
+    ...(p.kind==='refund'?{status:'credited'}:{}),productScope:'order',
     titles:items||[],detailStatus:items?(items.length?'read':'unreadable'):'not-checked'};
   });
   const readable=payments.filter(p=>p.titles.length).length;
@@ -350,11 +357,15 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   }
   await reportStage('Saving matched Notes to Ledger…');
   const saved=await importPayments(ledgerTab.id,payments);
-  return {paymentsRead:scan.rows.length,ordersChecked:ids.length,
+  return {paymentsRead:scan.rows.length,refundsRead:scan.refunds?.length||0,
+   refundsMatched:Number(saved.refundsMatched||0),
+   refundsUnmatched:Number(saved.refundsUnmatched||0),
+   refundsSaved:Number(saved.refundsSaved||0),
+   ordersChecked:ids.length,
    productsFound:readable,
    unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
    notChecked:payments.filter(p=>p.detailStatus==='not-checked').length,
-   truncated:ids.length<new Set(eligibleRows.map(p=>p.orderId)).size,
+   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge').map(p=>p.orderId)).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0),
    bankCandidates:Number(saved.eligibleBankCharges||0),
@@ -368,6 +379,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    restored:Number(saved.notesRestored||0),
    unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[],
    visibleCharges:Number(scan.visibleCharges||0),
+   visibleRefunds:Number(scan.visibleRefunds||0),
    ambiguousCharges:Number(scan.ambiguousCharges||0)};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
@@ -440,7 +452,10 @@ async function checkNow({foreground=true}={}){
    }
    const finishedAt=new Date().toISOString();
    run={...run,status:'completed',finishedAt,stage:'Sync completed; Ledger confirmed the response.',
-    paymentsRead:result.paymentsRead,ordersChecked:result.ordersChecked,
+    paymentsRead:result.paymentsRead,refundsRead:result.refundsRead,
+    refundsMatched:result.refundsMatched,refundsUnmatched:result.refundsUnmatched,
+    refundsSaved:result.refundsSaved,visibleRefunds:result.visibleRefunds,
+    ordersChecked:result.ordersChecked,
     notes:result.notes,possible:result.possible,unreadable:result.unreadable,
     bankCandidates:result.bankCandidates,pendingEligible:result.pendingEligible,
     pendingMatched:result.pendingMatched,pendingNotesSaved:result.pendingNotesSaved,

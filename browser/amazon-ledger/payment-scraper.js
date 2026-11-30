@@ -57,6 +57,48 @@
   return {row:{transactionDate:when,amountCents:values[0],orderId:ids[0],
    kind:'charge',productScope:'order',titles:[]}};
  }
+ // A real refund is a positive credited settlement, never a return request.
+ // Require one order, one amount and one transaction date, not an order total.
+ function parseRefund(text,linkedIds=[]){
+  const s=clean(text);
+  if(s.length<18||s.length>4000)return {reason:'row-size'};
+  if(!/\b(?:refunded|refund credited|refund completed)\b/i.test(s)||
+     /\b(?:refund (?:initiated|requested|pending|processing))\b/i.test(s)||
+     /\bCharged\b/i.test(s))return {reason:'not-credited-refund'};
+  const ids=unique([...(s.match(ORDER)||[]),...linkedIds]);
+  if(ids.length!==1)return {reason:'missing-or-ambiguous-order'};
+  const credits=unique((s.match(/\+\s*\$\s*[\d,]+\.\d{2}\b/g)||[]).map(v=>
+   money(v.replace(/^\+\s*/,''))));
+  // Some versions explicitly say "Refunded to Visa" without a + sign.
+  // That language is sufficient only with a single observed amount.
+  const explicit=/\b(?:refunded to|credited to|refund credited to)\b/i.test(s);
+  const values=credits.length?credits:explicit?
+   unique((s.match(/\$\s*[\d,]+\.\d{2}\b/g)||[]).map(money)):[];
+  if(values.length!==1||!values[0])return {reason:'missing-or-ambiguous-refund-amount'};
+  const dates=unique((s.match(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember|t)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/gi)||[]).map(date));
+  const labelled=s.match(/\b(?:transaction date|refunded on|credited on)\s*:?\s*((?:[A-Za-z]+\s+\d{1,2},?\s+\d{4})|(?:\d{4}-\d{2}-\d{2}))/i);
+  const when=labelled?date(labelled[1]):dates.length===1?dates[0]:'';
+  if(!when)return {reason:'missing-or-ambiguous-date'};
+  return {row:{transactionDate:when,amountCents:values[0],orderId:ids[0],
+   kind:'refund',status:'credited',productScope:'order',titles:[]}};
+ }
+ function visibleRefundRows(doc){
+  const raw=String(doc?.body?.innerText||doc?.body?.textContent||'').slice(0,240000);
+  const bullet=/(?:^|[\r\n])\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\s*[·•]\s*/gi;
+  const anchors=[...raw.matchAll(bullet)].slice(0,600);
+  const rows=[],skipped={};let visibleRefunds=0,unparsedVisibleRefunds=0;
+  for(let i=0;i<anchors.length;i++){
+   const block=raw.slice(anchors[i].index,anchors[i+1]?.index||raw.length).slice(0,1500);
+   if(!/\b(?:Refunded|Refund credited|Refund completed)\b/i.test(block)||
+      !/Order\s*#/i.test(block))continue;
+   visibleRefunds++;
+   const parsed=parseRefund(block);
+   if(!parsed.row){skipped[parsed.reason]=(skipped[parsed.reason]||0)+1;
+    unparsedVisibleRefunds++;continue;}
+   rows.push(parsed.row);
+  }
+  return {rows,skipped,visibleRefunds,unparsedVisibleRefunds};
+ }
  // Amazon's visible Transactions list has complete date-bulleted charge
  // records, but its DOM wrappers/classes can change. Independently parse
  // only explicit "Charged" blocks, never refunds, order totals or credits.
@@ -98,12 +140,20 @@
  function scanPayments(doc){
   const elements=Array.from(doc.querySelectorAll(
    '[data-testid*="transaction"],[data-test-id*="transaction"],[class*="transaction"],tr,li,.a-box,[data-order-id]'));
-  const rows=[],skipped={},seen=new Set();
+  const rows=[],refunds=[],skipped={},seen=new Set(),refundSeen=new Set();
   // Smaller contained elements take precedence over outer grouping wrappers.
   elements.sort((a,b)=>textOf(a).length-textOf(b).length);
   for(const node of elements.slice(0,1400)){
    const text=textOf(node);
    if(text.length>4000||!text.includes('$'))continue;
+   if(/\b(?:Refunded|Refund credited|Refund completed)\b/i.test(text)){
+    const result=parseRefund(text,orderLinks(node));
+    if(result.row){
+     const row=result.row,key=[row.orderId,row.transactionDate,row.amountCents].join('|');
+     if(!refundSeen.has(key)){refundSeen.add(key);refunds.push(row)}
+    }
+    continue;
+   }
    const result=parsePayment(text,orderLinks(node));
    if(result.row){
     const row=result.row,key=[row.orderId,row.transactionDate,row.amountCents].join('|');
@@ -114,7 +164,12 @@
    }
    if(rows.length>=MAX_ROWS)break;
   }
-  const visible=visibleChargeRows(doc);
+  const visible=visibleChargeRows(doc),returned=visibleRefundRows(doc);
+  for(const row of returned.rows){
+   const key=[row.orderId,row.transactionDate,row.amountCents].join('|');
+   if(refundSeen.has(key))continue;
+   refundSeen.add(key);refunds.push(row);
+  }
   // Selector-based extraction alone can see only a handful of a full list.
   // Merge independently verified date-bulleted entries without guessing.
   for(const row of visible.rows){
@@ -134,13 +189,18 @@
   // newest-first payment order before choosing up to 30 linked orders.
   safeRows.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
    a.orderId.localeCompare(b.orderId)||a.amountCents-b.amountCents);
-  return {rows:safeRows.slice(0,MAX_ROWS),skipped,pages:1,
-   visibleCharges:visible.visibleCharges,
+  refunds.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
+   a.orderId.localeCompare(b.orderId)||a.amountCents-b.amountCents);
+  return {rows:safeRows.slice(0,MAX_ROWS),refunds:refunds.slice(0,MAX_ROWS),skipped,pages:1,
+   visibleCharges:visible.visibleCharges,visibleRefunds:returned.visibleRefunds,
    ambiguousCharges:visible.ambiguousCharges,
    unparsedVisibleCharges:visible.unparsedVisibleCharges,
-   complete:safeRows.length>0&&visible.unparsedVisibleCharges===0&&
-    safeRows.length<=MAX_ROWS&&
-    visible.visibleCharges<=safeRows.length+visible.ambiguousCharges};
+   unparsedVisibleRefunds:returned.unparsedVisibleRefunds,
+   complete:(safeRows.length>0||refunds.length>0)&&
+    visible.unparsedVisibleCharges===0&&returned.unparsedVisibleRefunds===0&&
+    safeRows.length+refunds.length<=MAX_ROWS&&
+    visible.visibleCharges<=safeRows.length+visible.ambiguousCharges&&
+    returned.visibleRefunds<=refunds.length};
  }
  function scanOrder(doc,id){
   if(!validId(id))return [];
@@ -165,7 +225,7 @@
   // >40 products means an incomplete list; do not attach it to any payment.
   return titles.length>40?[]:titles;
  }
- const api={parsePayment,scanPayments,scanOrder,date,money,visibleChargeRows};
+ const api={parsePayment,parseRefund,scanPayments,scanOrder,date,money,visibleChargeRows,visibleRefundRows};
  root.LedgerAmazonPayments=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
