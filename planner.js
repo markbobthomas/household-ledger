@@ -1050,16 +1050,18 @@ function detailHtml(bundle,s){
    assigned=model.canonicalCategory(state(),resolved?.category||row.category)||'Other',
    selectCategories=categoryOptionsWithOther(model.categories(state())),
    incomingCredit=resolved?.cashDirection==='in'&&resolved?.source?.provider==='plaid'&&
-    accountType(account||{})!=='credit'&&
-    (resolved.accountingKind==='unclassified_credit'||
+    accountType(account||{})!=='loan'&&
+    (['unclassified_credit','unclassified_card_credit'].includes(resolved.accountingKind)||
      Boolean(state().reviews?.transactionKinds?.[row.id])),
+   cardCredit=accountType(account||{})==='credit',
    ownerCreditKind=state().reviews?.transactionKinds?.[row.id]||'',
    creditTypeEditor=incomingCredit?
     '<label class="transaction-actual-category minimal-control-label">Credit type'+
      '<select data-actual-credit-kind="'+escapeHTML(String(row.id))+'" aria-label="Credit type for '+
       escapeHTML(row.merchant||'Bank transaction')+'">'+
       '<option value="" disabled'+(ownerCreditKind?'':' selected')+'>Choose credit type</option>'+
-      [['income','Income'],['refund','Refund'],['transfer','Transfer']].map(([v,label])=>
+      (cardCredit?[['refund','Refund'],['card_payment','Card payment'],['transfer','Other credit']]:
+       [['income','Income'],['refund','Refund'],['transfer','Transfer']]).map(([v,label])=>
        '<option value="'+v+'"'+(ownerCreditKind===v?' selected':'')+'>'+label+'</option>').join('')+
       (ownerCreditKind?'<option value="reset">Review again</option>':'')+
      '</select><small data-actual-credit-status role="status"></small></label>':'',
@@ -3532,8 +3534,11 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
       '<select name="creditKind" aria-label="Confirm incoming credit type for '+
        escapeHTML(item.merchant)+' — saves when selected">'+
        '<option value="" selected disabled>Choose credit type</option>'+
-       '<option value="income">Income</option><option value="refund">Refund</option>'+
-       '<option value="transfer">Transfer</option></select>':
+       (item.cardCredit?
+        '<option value="refund">Refund</option><option value="card_payment">Card payment</option>'+
+        '<option value="transfer">Other credit</option>':
+        '<option value="income">Income</option><option value="refund">Refund</option>'+
+        '<option value="transfer">Transfer</option>')+'</select>':
      '<label class="minimal-control-label"><span class="visually-hidden">Category</span><select name="category" aria-label="Category for '+
       escapeHTML(item.merchant)+' — saves when selected">'+categoryOptions()+'</select>')+
     '<small data-category-review-status role="status" hidden>Saving…</small></label>'+
@@ -5899,7 +5904,8 @@ async function saveTransactionCategory(id,category,confirm=false,remember=true){
 }
 // Use exactly the same forecast editor semantics for one or several Review bills.
 async function saveIncomingCreditKind(id,kind){
- if(!['income','refund','transfer','reset'].includes(kind))throw Error('Choose a credit type');
+ if(!['income','refund','transfer','card_payment','reset'].includes(kind))
+  throw Error('Choose a credit type');
  const current=state(),before=JSON.stringify(current.reviews||{});
  if(live()){
   const saved=await window.HouseholdLiveSource.persistCreditKind(id,kind);
@@ -5984,15 +5990,17 @@ document.addEventListener('change',async e=>{
  const id=select.dataset.actualCreditKind||select.closest('[data-category-review-form]')?.dataset.categoryId;
  const kind=String(select.value||''),status=select.closest('[data-category-review-form]')?.querySelector('[data-category-review-status]')||
   select.closest('.transaction-actual-category')?.querySelector('[data-actual-credit-status]');
- if(!id||!['income','refund','transfer','reset'].includes(kind))return;
+ if(!id||!['income','refund','transfer','card_payment','reset'].includes(kind))return;
  if(select.disabled)return;
  select.disabled=true;if(status){status.hidden=false;status.textContent='Saving…'}
  try{
   await saveIncomingCreditKind(id,kind);
-  reviewNotice=kind==='reset'?'Credit sent back to Review.':'Incoming credit confirmed as '+kind+'.';
+  reviewNotice=kind==='reset'?'Credit sent back to Review.':
+   'Incoming credit confirmed as '+(kind==='card_payment'?'card payment':kind)+'.';
   render();
  }catch(error){
   select.disabled=false;
+  select.value=state().reviews?.transactionKinds?.[id]||'';
   if(status){status.hidden=false;status.setAttribute('role','alert');
    status.textContent='Could not save: '+String(error.message||error)}
  }

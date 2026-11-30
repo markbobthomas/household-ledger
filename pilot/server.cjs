@@ -2189,14 +2189,23 @@ async function start(port=Number(env.PORT||8788)){
     if(!state.items.length)return respond(409,{error:'No bank account connected'});
     if(!body||typeof body!=='object'||Array.isArray(body)||
        Object.keys(body).sort().join(',')!=='kind,transactionId'||
-       !['income','refund','transfer','reset'].includes(body.kind)||
+       !['income','refund','transfer','card_payment','reset'].includes(body.kind)||
        typeof body.transactionId!=='string'||!body.transactionId)
       return respond(400,{error:'Choose a valid incoming credit type'});
     const tx=state.transactions[body.transactionId],
-     account=state.accounts.find(a=>String(a.id)===String(tx?.accountId));
+     account=state.accounts.find(a=>String(a.id)===String(tx?.accountId)),
+     type=String(account?.type||'').toLowerCase(),
+     card=type==='credit',
+     cash=type!=='credit'&&type!=='loan',
+     allowed=card?['refund','card_payment','transfer','reset']:
+      ['income','refund','transfer','reset'];
+    // Never classify a card credit as payroll. A loan credit, debit, or
+    // unsupported category cannot be converted into a merchant refund.
     if(!tx||!account||!Number.isFinite(Number(tx.amount))||Number(tx.amount)>=0||
-       ['credit','loan'].includes(String(account.type||'').toLowerCase()))
-      return respond(400,{error:'Only incoming cash-account bank credits can be reviewed'});
+       (!card&&!cash)||!allowed.includes(body.kind))
+      return respond(400,{error:card?
+       'Choose Refund, Card payment, or Other credit for a card credit':
+       'Only incoming cash-account or credit-card bank credits can be reviewed'});
     const before=state.ledgerAdjustments||{},
      reviews={...(before.reviews||{}),
       transactionKinds:{...(before.reviews?.transactionKinds||{})}};
