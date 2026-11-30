@@ -394,17 +394,17 @@ function reconcile(state){
   }else if(t.accountingKind==='purchase'||t.accountingKind==='loan_payment')t.type='expense';
   else if(t.accountingKind==='income')t.type='income';
   else {t.type='transfer';t.reconciliationStatus='needs-review'}
-  if(!t.pending){
-   if(t.type==='expense')t.spendingAmount=round(Number(t.amount)||0);
-   if(t.type==='refund')t.spendingAmount=round(-Number(t.amount)||0);
-   if(t.type==='income')t.earnedIncomeAmount=round(Number(t.amount)||0);
-  }
+  // Pending is a bank-observed transaction, not an additional forecast.
+  // The bank status remains available for synchronization and audit only.
+  if(t.type==='expense')t.spendingAmount=round(Number(t.amount)||0);
+  if(t.type==='refund')t.spendingAmount=round(-Number(t.amount)||0);
+  if(t.type==='income')t.earnedIncomeAmount=round(Number(t.amount)||0);
  }
  // Derived visual flags: match refunds to source purchases only with unique
   // same-account merchant evidence. Never edit bank rows or spending totals.
-  const originalPurchases=output.filter(t=>t.type==='expense'&&!t.pending&&iso(t.date)&&Number(t.amount)>0);
+  const originalPurchases=output.filter(t=>t.type==='expense'&&iso(t.date)&&Number(t.amount)>0);
   const assignedCents=new Map();
-  const postedCredits=output.filter(t=>t.type==='refund'&&!t.pending&&iso(t.date)&&Number(t.amount)>0)
+  const postedCredits=output.filter(t=>t.type==='refund'&&iso(t.date)&&Number(t.amount)>0)
    .sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
   for(const credit of postedCredits){
    const cents=Math.round(Number(credit.amount)*100),merchant=cleanedRefundMerchant(credit.merchant);
@@ -427,8 +427,8 @@ function reconcile(state){
     'refunded':'partially-refunded';
    credit.refundOfTransactionId=sourceId;
   }
-  // All confirmed refund credits are distinguishable, even without a certain
-  // source purchase. Pending credits never mark a purchase as paid back.
+  // Bank-observed refunds and purchases reconcile regardless of bank status.
+  // Exact account, amount and merchant checks still prevent guessed links.
   for(const t of output)if(t.type==='refund')t.refundStatus='refund-credit';
   const issues=output.filter(t=>['ambiguous','unmatched','needs-review'].includes(t.reconciliationStatus)).map(t=>({
   id:t.id,accountId:t.accountId,date:t.date,merchant:t.merchant,amount:t.amount,
@@ -475,7 +475,7 @@ function classifyPlaidSource({amount,merchant,description,pfc},account,categoriz
 // purchases/refunds/transfers first; selectors use these measures rather than
 // independently deciding whether an item is spending or earned income.
 function cardActivityCents(row){
- if(!row||row.pending||row.pairedTransactionId||
+ if(!row||row.pairedTransactionId||
   ['card_payment','internal_transfer'].includes(row.accountingKind)||
   !['expense','refund'].includes(row.type))return 0;
  const value=Math.round(Math.abs(Number(row.amount))*100);
@@ -483,7 +483,7 @@ function cardActivityCents(row){
  return row.type==='refund'?-value:value;
 }
 function categorizedOutflowCents(t){
- if(!t||t.pending||t.pairedTransactionId||t.type!=='transfer'||
+ if(!t||t.pairedTransactionId||t.type!=='transfer'||
     t.cashDirection!=='out'||t.method!=='manual'||
     t.reconciliationStatus==='ambiguous'||
     ['card_payment','unclassified_card_credit'].includes(t.accountingKind)||
@@ -493,20 +493,37 @@ function categorizedOutflowCents(t){
  const value=Math.round(Number(t.amount)*100);
  return Number.isFinite(value)&&value>0?value:0;
 }
-function reportingMeasures(row,settlements){
+// A uniquely linked, owner-confirmed external bill may arrive from Plaid
+// as an unpaired generic transfer. It is spending for Budget reporting only,
+// without changing the original bank record or treating all transfers as bills.
+function confirmedBillTransferCents(row,settlements,confirmedBill){
+ if(!confirmedBill?.verified||!confirmedBill?.rule||!row||row.pairedTransactionId||
+    settlements?.has(String(row.id))||row.accountingKind!=='internal_transfer'||
+    row.type!=='transfer'||row.cashDirection!=='out'||
+    row.accountType==='credit'||row.accountType==='loan')return 0;
+ const rule=confirmedBill.rule;
+ if(rule.kind==='movement'||!(rule.type==='expense'||
+    rule.type==='transfer'&&rule.cashDirection==='out')||
+    String(rule.accountId||rule.fromAccountId)!==String(row.accountId))return 0;
+ const value=Math.round(Number(row.amount)*100);
+ return Number.isSafeInteger(value)&&value>0?value:0;
+}
+function reportingMeasures(row,settlements,confirmedBill=null){
  const settled=Boolean(row&&settlements?.has(String(row.id))),
   purchaseCents=settled?0:cardActivityCents(row),
   manualOutflowCents=settled?0:categorizedOutflowCents(row),
-  provisionalPendingSpendingCents=!settled&&row?.pending?
-   cardActivityCents({...row,pending:false}):0;
+  linkedBillCents=settled?0:confirmedBillTransferCents(row,settlements,confirmedBill),
+  scheduledOutflowCents=!purchaseCents&&!manualOutflowCents?linkedBillCents:0,
+  // Kept for older UI consumers; pending now belongs in actual spending.
+  provisionalPendingSpendingCents=0;
  let postedIncomeCents=0;
- if(row&&!row.pending&&!row.pairedTransactionId&&row.type==='income'&&
+ if(row&&!row.pairedTransactionId&&row.type==='income'&&
     !['card_payment','internal_transfer'].includes(row.accountingKind)){
   const value=Math.round(Math.abs(Number(row.amount))*100);
   if(Number.isSafeInteger(value))postedIncomeCents=value;
  }
  return {purchaseCents,manualOutflowCents,
-  postedSpendingCents:purchaseCents+manualOutflowCents,
+  postedSpendingCents:purchaseCents+manualOutflowCents+scheduledOutflowCents,
   provisionalPendingSpendingCents,postedIncomeCents};
 }
 // A card repayment or an internal account transfer never creates a second

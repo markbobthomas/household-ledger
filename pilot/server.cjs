@@ -396,19 +396,25 @@ async function sync(){
   for(const page of stage.pages){
    for(const t of [...page.added,...page.modified]){
     if(!ids.has(t.account_id))continue;
+    let firstPendingDate=null;
     if(t.pending_transaction_id){
      const replacement=replacements.find(r=>r.pendingId===t.pending_transaction_id&&r.accountId===t.account_id);
      if(replacement&&replacement.id!==t.transaction_id)throw Error('Conflicting pending replacement identity');
      if(!replacement)
       replacements.push({accountId:t.account_id,pendingId:t.pending_transaction_id,id:t.transaction_id});
      const predecessor=next[t.pending_transaction_id];
+     firstPendingDate=predecessor?.firstPendingDate||
+      (predecessor?.pending?predecessor.date:null);
      if(predecessor&&(predecessor.accountId!==t.account_id||predecessor.itemId!==stage.item.id))
       throw Error('Pending predecessor belongs to another account or Item');
      require('../ledger-data.js').remapTransactionMetadata(adjustments,t.account_id,t.pending_transaction_id,t.transaction_id);
      delete next[t.pending_transaction_id];
     }
+    const previous=next[t.transaction_id];
+    firstPendingDate=firstPendingDate||previous?.firstPendingDate||
+     (previous?.pending?previous.date:null)||(t.pending?t.date:null);
     next[t.transaction_id]={id:t.transaction_id,accountId:t.account_id,itemId:stage.item.id,
-     date:t.date,name:t.name,merchant:t.merchant_name||t.name,amount:t.amount,
+     date:t.date,firstPendingDate,name:t.name,merchant:t.merchant_name||t.name,amount:t.amount,
      pending:!!t.pending,pendingId:t.pending_transaction_id||null,
      category:t.personal_finance_category||null};
    }

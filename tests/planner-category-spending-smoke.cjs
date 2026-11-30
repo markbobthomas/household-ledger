@@ -107,3 +107,77 @@ assert.equal(totals.usedCents,24000);
 assert.equal(totals.totalBudgetCents,20000);
 assert.equal(totals.totalBudgetPercent,120);
 assert.equal(Accounting.cardActivityCents(byId('bill')),0,'Purchase-only reports exclude categorized outward transfers');
+
+
+// A fictional mortgage is bank-coded as a generic external transfer. It only
+// becomes Budget spending after an unambiguous owner-confirmed recurring match.
+const externalBill={id:'fictional-external-bill',date:'2026-10-12',amount:2345,
+ accountId:'checking',accountType:'checking',type:'transfer',
+ accountingKind:'internal_transfer',cashDirection:'out',category:'Transfer',pending:true};
+const confirmedBill={verified:true,rule:{id:'fictional-mortgage',kind:'event',type:'expense',
+ accountId:'checking',category:'Housing'},category:'Housing'};
+assert.equal(Accounting.reportingMeasures(externalBill,new Set()).provisionalPendingSpendingCents,0,
+ 'An unmatched pending external transfer must not silently become an expense');
+assert.equal(Accounting.reportingMeasures(externalBill,new Set(),confirmedBill).provisionalPendingSpendingCents,234500,
+ 'A uniquely confirmed pending mortgage is provisional Budget spending');
+assert.equal(Accounting.reportingMeasures({...externalBill,pending:false},new Set(),confirmedBill).postedSpendingCents,234500,
+ 'The same mortgage counts once when posted, without modifying the bank source');
+assert.equal(Accounting.reportingMeasures({...externalBill,pairedTransactionId:'internal-peer'},new Set(),confirmedBill).provisionalPendingSpendingCents,0,
+ 'A linked household transfer never becomes a mortgage expense');
+assert.equal(Accounting.reportingMeasures(externalBill,new Set(['fictional-external-bill']),confirmedBill).provisionalPendingSpendingCents,0,
+ 'Verified card settlements remain excluded even with an obsolete bill link');
+assert.equal(Accounting.reportingMeasures(externalBill,new Set(),{
+ rule:{...confirmedBill.rule,accountId:'other-account'}}).provisionalPendingSpendingCents,0,
+ 'A saved bill from another account cannot reclassify an unrelated transfer');
+const confirmedMap=new Map([[externalBill.id,confirmedBill]]);
+const confirmedTotals=ctx.budgetAggregation([externalBill],[],{Housing:2345},1,new Set(),confirmedMap);
+assert.equal(confirmedTotals.pendingCents,234500);
+assert.equal(confirmedTotals.postedCents,0);
+assert.equal(confirmedTotals.usedCents,234500);
+assert.equal(ctx.budgetAggregation([{...externalBill,pending:false}],[],
+ {Housing:2345},1,new Set(),confirmedMap).postedCents,234500,
+ 'An actual confirmed mortgage replaces the provisional amount rather than doubling it');
+console.log('PASS confirmed external mortgage transfers bridge pending and posted Budget amounts');
+
+// Full and Lite must present the SAME confirmed external recurring expense.
+const Lite=require('../pilot/category-share-budget.cjs');
+const externalId='fictional-service-bank-ach',serviceRule='fictional-service-plan';
+const externalRaw={id:externalId,date:'2026-10-28',accountId:'checking',
+ merchant:'Unrecognized bank ACH',name:'Unrecognized bank ACH',
+ amount:2345,pending:true,
+ category:{primary:'transfers',detailed:'transfers_other_transfer_out'}};
+const liteState={
+ items:[{id:'fictional-item',accountIds:['checking']}],
+ accounts:[{id:'checking',name:'Fictional Checking',type:'depository',subtype:'checking'}],
+ transactions:{[externalId]:externalRaw},
+ ledgerAdjustments:{predictions:{categoryMonthlyBudgets:{Housing:2345},
+  futureRecurringRules:[{id:serviceRule,kind:'event',type:'expense',
+   accountId:'checking',merchant:'Fictional Recurring Home Service',
+   amount:2345,frequency:'monthly',anchorDate:'2026-10-28',category:'Housing'}]}}
+};
+const liteForecast={asOf:'2026-10-28',bundle:{
+ budgetBillMatches:[{bankId:externalId,ruleId:serviceRule,eventId:'forecast-service',status:'pending'}],
+ projection:{events:[{id:'forecast-service',kind:'event',type:'expense',
+   recurringRuleId:serviceRule,accountId:'checking',date:'2026-10-28',
+   merchant:'Fictional Recurring Home Service',amount:2345,category:'Housing'}]}
+}};
+const liteBudget=Lite.build(liteState,liteForecast),
+ housing=liteBudget.rows.find(r=>r.name==='Housing');
+assert.equal(housing.pendingCents,234500,
+ 'Lite Budget reserves the real pending generic ACH under the confirmed recurring category');
+assert.equal(housing.expectedCents,0,
+ 'The expected due-today charge cannot duplicate its linked pending bank payment');
+assert.equal(housing.items.filter(r=>r.source==='pending').length,1);
+const lateUnpaid=Lite.build({...liteState,transactions:{}},{
+ asOf:'2026-10-28',bundle:{projection:liteForecast.bundle.projection}});
+assert.equal(lateUnpaid.rows.find(r=>r.name==='Housing').expectedCents,234500,
+ 'A confirmed due-today bill appears as expected even with no bank charge');
+const postedState={...liteState,transactions:{[externalId]:{...externalRaw,pending:false}}};
+const postedForecast={...liteForecast,bundle:{...liteForecast.bundle,
+ budgetBillMatches:[{bankId:externalId,ruleId:serviceRule,eventId:'forecast-service',status:'posted'}]}};
+const postedLite=Lite.build(postedState,postedForecast);
+assert.equal(postedLite.rows.find(r=>r.name==='Housing').spentCents,234500,
+ 'The same external recurring bill moves from provisional to posted exactly once');
+assert.equal(postedLite.rows.find(r=>r.name==='Housing').usedCents,234500);
+assert.equal(externalRaw.pending,true,'Reporting never mutates pending source bank facts');
+console.log('PASS full and Lite Budget recognize generic recurring ACH and expected due-today bills');
