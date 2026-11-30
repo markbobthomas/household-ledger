@@ -606,13 +606,6 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     ' cannot post: specify money in/out on one cash account, or both accounts of a linked transfer.');
   }
  }
- // If bank AVAILABLE does not yet include the observed pending debit,
- // reserve the precise bank amount today. It is bank activity, not a second
- // expected bill, and Budget filters this cash-only forecast adjustment.
- for(const row of pendingDebitAdjustments)
-  finalEvents.push({id:'observed-pending|'+row.bankId,kind:'event',
-   accountId:row.accountId,date:asOf,amount:row.amount,type:'expense',
-   merchant:row.merchant,source:'bank-observed',bankObservedPending:true});
  // All account-to-account movements use ONE linked record.
  const movementRules=covered.plans.map(m=>({...m,date:m.anchorDate,
   fromAccountId:m.fromAccountId,toAccountId:m.toAccountId,
@@ -970,6 +963,13 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    merchant:p.merchant,amount:Number(p.amount),expectedDate:p._overdueFrom,
    proposedDate:p.date,dueDate:p.date});
  }
+ // If bank AVAILABLE does not yet include the observed pending debit,
+ // reserve the precise bank amount today. It is bank activity, not a second
+ // expected bill, and Budget filters this cash-only forecast adjustment.
+ for(const row of pendingDebitAdjustments)
+  finalEvents.push({id:'observed-pending|'+row.bankId,kind:'event',
+   accountId:row.accountId,date:asOf,amount:row.amount,type:'expense',
+   merchant:row.merchant,source:'bank-observed',bankObservedPending:true});
  const bySignature=new Map();
  const ledger=[];
  for(const e of finalEvents){
