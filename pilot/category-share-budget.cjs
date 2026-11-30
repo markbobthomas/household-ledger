@@ -176,10 +176,11 @@ function build(state,prepared){
   .map(r=>({...r,targetCents:Presentation.budgetTargetCents(targets,r.name),
    usedCents:Presentation.budgetUsedCents(r),items:r.items.slice().sort((a,b)=>
     b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant))}));
- const {totalBudgetCents,budgetSet}=Presentation.budgetTargetsTotal(targets);
+ const totals=Presentation.budgetLedgerTotals({
+  postedCents:spentCents,pendingCents,expectedCents},targets);
  return {month,asOf,rows,categories,spentCents,pendingCents,expectedCents,
-  usedCents:spentCents+pendingCents+expectedCents,totalBudgetCents,
-  budgetSet,expectedIncluded:!!projection};
+  usedCents:totals.usedCents,totalBudgetCents:totals.totalBudgetCents,
+  budgetSet:totals.budgetSet,expectedIncluded:!!projection};
 }
 
 // Edit only currently visible posted/pending purchases, never unlisted IDs,
