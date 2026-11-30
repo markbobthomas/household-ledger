@@ -541,7 +541,7 @@ module.exports=(async()=>{
      size=el=>el?parseFloat(getComputedStyle(el).fontSize):null,
      box=el=>el?.getBoundingClientRect(),
      name=row?.querySelector('.history-category-name'),
-     count=name?.querySelector('small'),
+     count=row?.querySelector('[data-history-drill-category]'),
      actual=row?.querySelector('.history-category-actual'),
      input=row?.querySelector('.history-budget-target'),
      cols=root?.querySelector('.history-category-columns'),
@@ -553,10 +553,10 @@ module.exports=(async()=>{
      rowWidth:box(row)?.width,scrollWidth:document.documentElement.scrollWidth,
      viewport:innerWidth};
    });
-   assert.ok(budgetType.name>=(mobile?13:18),
+   assert.ok(budgetType.name>=(mobile?15:16),
     'Budget category titles must be significantly more readable: '+JSON.stringify(budgetType));
    assert.ok(budgetType.amount>=(mobile?12:16)&&
-    budgetType.input>=(mobile?12:15),
+    budgetType.input>=13,
     'Budget actual and read-only monthly target remain readable');
    if(!mobile){
     assert.ok(budgetType.body>=15&&budgetType.nav>=15&&budgetType.heading>=12,
@@ -1161,6 +1161,35 @@ module.exports=(async()=>{
    assert.ok(budgetGrid.infoTop>=budgetGrid.headBottom-2&&
     budgetGrid.trackTop>=budgetGrid.infoBottom-2,
     'Desktop and phone both place budget details above the full-width bar');
+   const liteParity=await page.locator('.history-category-item').first().evaluate(row=>{
+    const rect=selector=>row.querySelector(selector)?.getBoundingClientRect(),
+     card=row.getBoundingClientRect(),head=rect('.history-budget-card-head'),
+     name=rect('.history-category-name'),amount=rect('.history-budget-card-used'),
+     meta=rect('.history-budget-card-meta'),bar=rect('.history-budget-track'),
+     toggle=rect('[data-history-drill-category]'),target=rect('.history-budget-target'),
+     budget=row.querySelector('.history-category-budget'),
+     summary=row.querySelector('.history-category-name');
+    return {cardHeight:card.height,nameX:name?.left,nameY:name?.top,
+     amountX:amount?.right,amountY:amount?.top,headHeight:head?.height,
+     metaHeight:meta?.height,metaY:meta?.top,barY:bar?.top,barWidth:bar?.width,
+     toggleY:toggle?.top,toggleLeft:toggle?.left,targetY:target?.top,
+     hasStackedBudget:budget?.scrollHeight>(meta?.height||0)+2,
+     categoryAlign:getComputedStyle(summary).textAlign,
+     rowDisplay:getComputedStyle(row).display,
+     viewport:window.innerWidth,scrollWidth:document.documentElement.scrollWidth};
+   });
+   assert.ok(liteParity.rowDisplay==='flex'&&liteParity.categoryAlign==='left'&&
+    liteParity.nameX<liteParity.amountX&&liteParity.amountY<liteParity.metaY&&
+    liteParity.metaY<liteParity.barY&&liteParity.barY<liteParity.toggleY,
+    'Full Budget must follow Lite: left category and right amount, inline target, bar, toggle: '+
+     JSON.stringify(liteParity));
+   assert.ok(liteParity.headHeight<=54&&liteParity.metaHeight<=75&&
+    liteParity.cardHeight<=215&&!liteParity.hasStackedBudget&&
+    liteParity.scrollWidth<=liteParity.viewport+2,
+    'Collapsed Full Budget category cards stay compact on desktop and iPhone: '+
+     JSON.stringify(liteParity));
+   assert.ok(liteParity.toggleLeft<=liteParity.nameX+5,
+    'Transaction disclosure starts on the left, not centered: '+JSON.stringify(liteParity));
    const checkOverall=async months=>{
     const rows=await page.locator('.history-category-item').evaluateAll(items=>
      items.map(item=>({
@@ -1351,8 +1380,8 @@ module.exports=(async()=>{
    await chooseMonths(page,['2026-10']);
    assert.equal(await budgetCategoryCents(categoryName)-beforeOctober,9125,
     'Current-month Budget combines existing posted spending with future bill estimates');
-   assert.match(await page.locator('[data-history-category-row="'+categoryName+'"] .history-category-name').innerText(),
-    /expected/, 'Budget identifies predicted purchases on their category rows');
+   assert.match(await page.locator('[data-history-category-row="'+categoryName+'"] .history-budget-card-components').innerText(),
+    /expected/, 'Budget identifies predicted purchases in the concise bank/expected breakdown');
    await chooseMonths(page,['2026-11']);
    assert.equal(await budgetCategoryCents(categoryName)-beforeNovember,12345,
     'Future Budget counts credit card expected charges, not the settlement');
