@@ -1986,7 +1986,7 @@ async function start(port=Number(env.PORT||8788)){
     const open=unnoted.filter(key=>!resolved.has(key));
     const unmatchedDetails=open.map(key=>{
      const tx=byKey.get(key),amountCents=Math.round(Number(tx.amount)*100);
-     const possible=payments.filter(row=>row.amountCents===amountCents&&
+     const possible=payments.filter(row=>row.kind==='charge'&&row.amountCents===amountCents&&
       dayGap(tx.date,row.transactionDate)>=-2&&
       dayGap(tx.date,row.transactionDate)<=10);
      let reason='unverified';
