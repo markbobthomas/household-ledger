@@ -36,7 +36,6 @@ const bankDiagnostics=()=>({
  lastPlaidCall:lastPlaidCall?{...lastPlaidCall}:null,
  lastRecovery:lastRecovery?{...lastRecovery}:null
 });
-const safe=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','"':'&quot;'}[c]));
 const stamp=()=>new Date().toISOString();
 const freshState=()=>({items:[],transactions:{},accounts:[],lastSync:null,error:null,ledgerAdjustments:{}});
 let state=freshState(),forecastWrites=Promise.resolve(),householdEditQueue=Promise.resolve(),accountRemovalBusy=false;
