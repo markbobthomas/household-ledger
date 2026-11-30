@@ -676,6 +676,7 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
   let name=model.canonicalCategory(state(),sourceCategory)||'Other';
   if(['Income','Transfer'].includes(name))name='Other';
   return [{id:row.id,type:row.type,kind:row.kind,name,
+   accountId:row.accountId,recurringRuleId:row.recurringRuleId,amount:row.amount,
    cents:window.HouseholdAccounting.forecastSpendingCents(row),
    date:row.date,merchant:row.merchant,key:row.key}];
  });
