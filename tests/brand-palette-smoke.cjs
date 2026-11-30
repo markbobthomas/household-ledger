@@ -12,7 +12,7 @@ assert.equal((css.match(/--ledger-green:\s*#[a-fA-F0-9]{6}/g)||[]).length,1);
 for(const file of ['index.html','pilot/category-share.html','pilot/login.html',
                    'pilot/ai-review.html','pilot/amazon-import.html','pilot/index.html']){
  const source=fs.readFileSync(path.join(root,file),'utf8');
- assert.match(source,/brand-palette[.]css[?]v=brand-neon-v2/,file+' loads canonical brand CSS');
+ assert.match(source,/brand-palette[.]css[?]v=theme-choices-v1/,file+' loads canonical brand CSS');
  assert.doesNotMatch(source,/#f02e8c|#f42584|#ff1493/i,file+' must not hardcode another pink');
 }
 const styles=fs.readFileSync(path.join(root,'ledger-interface.css'),'utf8');
