@@ -35,7 +35,16 @@ const fixture={categoryShare:{hash:legacyHash,expiresAt:Date.now()+5*24*60*60*10
    anchorDate:'2026-11-01',amount:13,category:'Uncategorized'}]
  }}};
 fs.writeFileSync(file,seal(fixture),{mode:0o600});
-const env={...process.env,PORT:String(port),PILOT_PASSWORD:pass,PILOT_ENCRYPTION_KEY:secret,
+// Pin the fictional server's date to the existing November fixture. This
+// preload exists only in the isolated temporary test directory.
+const clock=path.join(folder,'fixture-clock.cjs');
+fs.writeFileSync(clock,`const NativeDate=Date,now=NativeDate.parse('2026-11-29T20:00:00Z');
+global.Date=new Proxy(NativeDate,{
+ construct(target,args,newTarget){return Reflect.construct(target,args.length?args:[now],newTarget)},
+ apply(){return new NativeDate(now).toString()},
+ get(target,key,receiver){return key==='now'?()=>now:Reflect.get(target,key,receiver)}
+});`);
+const env={...process.env,NODE_OPTIONS:[process.env.NODE_OPTIONS,'--require='+clock].filter(Boolean).join(' '),PORT:String(port),PILOT_PASSWORD:pass,PILOT_ENCRYPTION_KEY:secret,
  PLAID_CLIENT_ID:'fictional-client',PLAID_SECRET:'fictional-secret',
  PLAID_ENV:'sandbox',PILOT_STATE_PATH:file};
 const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
