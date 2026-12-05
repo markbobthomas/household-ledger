@@ -35,7 +35,16 @@ const fixture={categoryShare:{hash:legacyHash,expiresAt:Date.now()+5*24*60*60*10
    anchorDate:'2026-11-01',amount:13,category:'Uncategorized'}]
  }}};
 fs.writeFileSync(file,seal(fixture),{mode:0o600});
-const env={...process.env,PORT:String(port),PILOT_PASSWORD:pass,PILOT_ENCRYPTION_KEY:secret,
+// Pin the fictional server's date to the existing November fixture. This
+// preload exists only in the isolated temporary test directory.
+const clock=path.join(folder,'fixture-clock.cjs');
+fs.writeFileSync(clock,`const NativeDate=Date,now=NativeDate.parse('2026-11-29T20:00:00Z');
+global.Date=new Proxy(NativeDate,{
+ construct(target,args,newTarget){return Reflect.construct(target,args.length?args:[now],newTarget)},
+ apply(){return new NativeDate(now).toString()},
+ get(target,key,receiver){return key==='now'?()=>now:Reflect.get(target,key,receiver)}
+});`);
+const env={...process.env,NODE_OPTIONS:[process.env.NODE_OPTIONS,'--require='+clock].filter(Boolean).join(' '),PORT:String(port),PILOT_PASSWORD:pass,PILOT_ENCRYPTION_KEY:secret,
  PLAID_CLIENT_ID:'fictional-client',PLAID_SECRET:'fictional-secret',
  PLAID_ENV:'sandbox',PILOT_STATE_PATH:file};
 const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
@@ -112,6 +121,17 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   const initialBudget=await req('/api/share/budget','GET',undefined,shared);
   assert.equal(initialBudget.status,200,'Shared link can see read-only Budget');
   assert.ok(Array.isArray(initialBudget.data().rows));
+  const bounds=initialBudget.data();
+  assert.equal(bounds.month,bounds.currentMonth);
+  for(const invalid of ['bad','2026-13','1900-01','9999-01',''])
+   assert.equal((await req('/api/share/budget?month='+invalid,'GET',undefined,shared)).status,400);
+  assert.equal((await req('/api/share/budget?month='+bounds.minMonth)).status,401);
+  for(const month of [bounds.minMonth,bounds.maxMonth]){
+   const other=await req('/api/share/budget?month='+month,'GET',undefined,shared);
+   assert.equal(other.status,200);assert.equal(other.data().month,month);
+   assert.ok(other.data().rows.flatMap(r=>r.items).every(x=>!x.id));
+   assert.equal(other.body.includes('dummy-token-not-connected'),false);
+  }
   const entries=initialBudget.data().rows.flatMap(r=>r.items||[]);
   assert.ok(entries.some(x=>x.date===tx.date&&x.cents===4225&&x.source==='posted'),
    'Shared Budget exposes the exact posted purchase behind the total');
@@ -392,6 +412,15 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   sourceState.transactions[pendingTx.id]=pendingTx;
   const bankBefore=structuredClone(sourceState.transactions[pendingTx.id]);
   const pendingView=budgetLogic.build(sourceState,{asOf:'2026-11-29'});
+  const historical=budgetLogic.build(sourceState,{asOf:'2026-12-04'},'2026-11');
+  const historicalItems=historical.rows.flatMap(row=>row.items);
+  assert.ok(historicalItems.some(x=>x.merchant==='Fictional pending grocery'&&x.cents===945));
+  assert.ok(historicalItems.every(x=>!x.id&&x.source!=='expected'));
+  const future=budgetLogic.build(sourceState,{asOf:'2026-11-29',bundle:{projection:{events:[
+   {id:'fictional-future',date:'2026-12-15',type:'expense',amount:18,category:'Dining',merchant:'Fictional future expense'}
+  ]}}},'2026-12');
+  assert.equal(future.spentCents,0);assert.equal(future.expectedCents,1800);
+  assert.ok(future.rows.flatMap(row=>row.items).every(x=>x.source==='expected'&&!x.id));
   const pendingRow=pendingView.rows.flatMap(row=>row.items||[])
    .find(entry=>entry.id===pendingTx.id&&entry.source==='pending');
   assert.ok(pendingRow,'Pending purchase has a scoped ID in Lite Budget');

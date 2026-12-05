@@ -1101,10 +1101,12 @@ async function start(port=Number(env.PORT||8788)){
    if(req.method!=='GET')return respond(403,{error:'Use Edit to change a purchase category or note'});
    try{
     const prepared=preparedFor(ledgerPayload());
-    const budget=require('./category-share-budget.cjs').build(state,prepared);
+    const month=new URL(req.url,'http://localhost').searchParams.get('month');
+    const budget=require('./category-share-budget.cjs').build(state,prepared,month);
     return budget?respond(200,{...budget,revision:settingsRevision()}):
      respond(409,{error:'No bank data to show'});
-   }catch{return respond(503,{error:'Budget is temporarily unavailable. Try again.'})}
+   }catch(error){return error.httpStatus===400?respond(400,{error:'Choose a valid month within the Lite budget window'}):
+    respond(503,{error:'Budget is temporarily unavailable. Try again.'})}
   }
   if(requestPath==='/api/share/budget/edit'){
    if(!canUseLite())return respond(401,{error:'Lite access has ended.'});
