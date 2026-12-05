@@ -90,8 +90,18 @@ module.exports=(async()=>{
     json(200,{saved:true});
    });
   }
+  if(url.pathname==='/api/share/budget'&&req.method==='GET'&&
+    ['2026-10','2026-12'].includes(url.searchParams.get('month'))){
+   const month=url.searchParams.get('month'),future=month==='2026-12',cents=future?1200:2500;
+   return json(200,{month,currentMonth:'2026-11',minMonth:'2025-11',maxMonth:'2027-11',
+    asOf:'2026-11-24',budgetSet:true,spentCents:future?0:cents,pendingCents:0,
+    expectedCents:future?cents:0,expectedIncluded:true,usedCents:cents,totalBudgetCents:14500,
+    categories:['Groceries'],rows:[{name:'Groceries',usedCents:cents,targetCents:10000,
+     items:[{date:month+'-15',merchant:future?'Next month bill':'Prior month purchase',
+      source:future?'expected':'posted',cents}]}]});
+  }
   if(url.pathname==='/api/share/budget'&&req.method==='GET')
-   return json(200,{month:'2026-11',asOf:'2026-11-24',budgetSet:true,
+   return json(200,{month:'2026-11',currentMonth:'2026-11',minMonth:'2025-11',maxMonth:'2027-11',asOf:'2026-11-24',budgetSet:true,
     spentCents:3025,pendingCents:1025,expectedCents:1200,expectedIncluded:true,
     usedCents:5250,totalBudgetCents:14500,
     categories:['Groceries','Dining','Shopping'],
@@ -265,6 +275,17 @@ module.exports=(async()=>{
    await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
    assert.match(await page.locator('#budget-total').textContent(),/\$92\.50/);
    assert.match(await page.locator('#budget-rows').textContent(),/Groceries/);
+   await page.getByRole('button',{name:'Previous month'}).click();
+   await page.waitForFunction(()=>document.querySelector('#budget-period').textContent==='October 2026');
+   assert.match(await page.locator('#budget-rows').textContent(),/Prior month purchase/);
+   assert.equal(await page.locator('.budget-entry-main').evaluate(el=>el.tagName),'DIV');
+   await page.getByRole('button',{name:'Next month'}).click();
+   await page.waitForFunction(()=>document.querySelector('#budget-period').textContent==='November 2026');
+   await page.getByRole('button',{name:'Next month'}).click();
+   await page.waitForFunction(()=>document.querySelector('#budget-period').textContent==='December 2026');
+   assert.match(await page.locator('#budget-rows').textContent(),/Next month bill/);
+   await page.getByRole('button',{name:'Previous month'}).click();
+   await page.waitForFunction(()=>document.querySelector('#budget-period').textContent==='November 2026');
    const underFill=page.locator('.budget-item:not(.over) .budget-meter > div').first();
    assert.equal(await underFill.evaluate(el=>getComputedStyle(el).backgroundColor),
     'rgb(64, 110, 86)',name+': under-budget bar uses the muted forest green');
