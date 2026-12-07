@@ -28,11 +28,25 @@
   }
   return A.start(total,fallback,original.find(c=>c!==fallback));
  }
+ let activeEditor=null;
+ function dismissWithin(container){
+  if(activeEditor&&container?.contains(activeEditor.panel))activeEditor.detach(false);
+ }
  function open(options){
+  const trigger=options.trigger,anchor=options.anchor||trigger;
+  if(!anchor?.isConnected||!trigger?.isConnected)throw Error('An inline purchase editor requires a transaction anchor');
+  if(activeEditor){
+   const same=activeEditor.trigger===trigger&&activeEditor.panel.isConnected;
+   if(activeEditor.panel.isConnected&&!activeEditor.close())return activeEditor.panel;
+   if(activeEditor)activeEditor.detach(false);
+   if(same)return null;
+  }
   const categories=allowed(options.categories),total=options.amountCents;
   let draft=initial(total,categories,options.category,options.allocation),saving=false,removeMode=false;
-  const active=document.activeElement,dialog=create('dialog',undefined,'purchase-split-dialog');
-  dialog.dataset.purchaseSplitEditor='';dialog.setAttribute('aria-label','Split purchase');
+  const panel=create('section',undefined,'purchase-split-inline');
+  panel.dataset.purchaseSplitEditor='';panel.setAttribute('role','group');panel.setAttribute('aria-label','Split purchase');
+  const suspended=(options.disableWhileOpen||[]).filter(Boolean).map(el=>({el,disabled:el.disabled}));
+  const concealed=(options.hideWhileOpen||[]).filter(Boolean);
   const heading=create('h2',options.allocation||options.needsReview?'Edit purchase split':'Split purchase');
   const merchant=create('p',String(options.merchant||'Purchase')+' · '+currency(total),'purchase-split-merchant');
   const instruction=create('p','Set each amount. Only the remainder category adjusts.','purchase-split-help');
@@ -42,11 +56,19 @@
   const save=button('Save split',()=>submit(false),'purchase-split-primary'),cancel=button('Cancel',close,'purchase-split-secondary');
   const footer=create('div',undefined,'purchase-split-footer');footer.append(totalLabel,save,cancel);
   const bottom=create('div',undefined,'purchase-split-remove');
-  dialog.append(heading,merchant,instruction,rows,addRow,status,footer,bottom);
+  panel.append(heading,merchant,instruction,rows,addRow,status,footer,bottom);
   let removedCategory=categories.includes(options.category)?options.category:categories[0];
   let controls=[];
-  function close(){if(saving)return;dialog.close();dialog.remove();if(active?.isConnected)active.focus({preventScroll:true})}
-  dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
+  function detach(focus){
+   const wasConnected=panel.isConnected;
+   panel.remove();trigger.setAttribute('aria-expanded','false');
+   for(const {el,disabled} of suspended)el.disabled=disabled;
+   for(const el of concealed)el.classList.remove('purchase-split-concealed');
+   if(activeEditor?.panel===panel)activeEditor=null;
+   if(focus&&wasConnected&&trigger.isConnected)trigger.focus({preventScroll:true});
+  }
+  function close(){if(saving)return false;detach(true);return true}
+  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}});
   function update(){
    for(const {category,range,value,exact,apply,available} of controls){
     const line=draft.lines.find(l=>l.category===category),rem=draft.lines.find(l=>l.category===draft.remainder);
@@ -70,7 +92,10 @@
    instruction.textContent='Set each amount. Only the remainder category adjusts.';
    if(options.needsReview)instruction.textContent='The bank amount or a category changed. Recheck the split before saving. Previous allocations: '+(options.allocation?.lines||[]).map(l=>l.category+' '+currency(l.cents)).join('; ')+'.';
    save.textContent='Save split';save.onclick=()=>submit(false);
-   for(const line of draft.lines){
+   // Presentation only: keep the automatic remainder immediately after the first adjustable line.
+   const ordered=draft.lines.filter(l=>l.category!==draft.remainder);
+   ordered.splice(1,0,draft.lines.find(l=>l.category===draft.remainder));
+   for(const line of ordered){
     const name=line.category,isRemainder=name===draft.remainder,block=create('div',undefined,'purchase-split-row'),top=create('div',undefined,'purchase-split-line');
     const choose=picker(categories.filter(c=>c===name||!draft.lines.some(l=>l.category===c)),name,'Category '+name,v=>{draft=A.replace(draft,name,v);render()});
     const value=button(currency(line.cents),()=>{exactWrap.hidden=!exactWrap.hidden;if(!exactWrap.hidden){exact.value=(draft.lines.find(l=>l.category===name).cents/100).toFixed(2);update();exact.focus();exact.select()}},'purchase-split-amount');
@@ -104,12 +129,17 @@
    if(saving)return;
    let choice;
    try{choice=single?{action:'remove',category:removedCategory}:{action:'save',split:A.prepareSave(draft,total,categories)}}catch(e){status.textContent=e.message;return}
-   saving=true;dialog.querySelectorAll('button,input,select').forEach(el=>{el.disabled=true});status.textContent='Saving…';
+   saving=true;panel.querySelectorAll('button,input,select').forEach(el=>{el.disabled=true});status.textContent='Saving…';
    try{await (single?options.onRemove(choice):options.onSave(choice));saving=false;close()}
    catch(e){saving=false;render();cancel.disabled=false;status.textContent=String(e.message||e)+'. No new split was confirmed.'}
   }
-  render();document.body.append(dialog);dialog.showModal();cancel.focus();
-  return dialog;
+  render();anchor.after(panel);trigger.setAttribute('aria-expanded','true');
+  for(const {el} of suspended)el.disabled=true;
+  for(const el of concealed)el.classList.add('purchase-split-concealed');
+  activeEditor={panel,trigger,close,detach};
+  // Keep the current transaction in view; never open a native select on iOS.
+  panel.tabIndex=-1;panel.focus({preventScroll:true});
+  return panel;
  }
- return {open,initial,allowed};
+ return {open,initial,allowed,dismissWithin};
 });
