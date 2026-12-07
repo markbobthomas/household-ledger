@@ -52,10 +52,12 @@ module.exports=(async()=>{
      match:'possible',currentCategory:'Uncategorized',
      suggestedCategory:null,requiresVerification:true}
    ];
+   let combinedReview=[{id:'fictional-combined',date:'2026-11-24',amountCents:4200,pending:false,canConfirm:true,orderIds:['123-1234567-1234567','123-1234567-1234568'],titles:['Fictional towels','Fictional detergent']}];
+   const combinedWrites=[];
    await page.route('**/api/ledger/amazon-review',async route=>{
     await route.fulfill({status:200,contentType:'application/json',
      headers:{'x-ledger-revision':'fictional-revision'},
-     body:JSON.stringify({items:remaining,categories:['Home & Maintenance','Pets','Shopping','Other'],
+     body:JSON.stringify({items:remaining,combinedReview,categories:['Home & Maintenance','Pets','Shopping','Other'],
       stats:{amazonCharges:2,confirmed:1,possible:1,unmatched:0,notes:2,
         exactEvidence:1,possibleEvidence:1,legacyItemNotes:0,
         unidentifiedCharges:0,specificCategoryCharges:1,
@@ -64,7 +66,10 @@ module.exports=(async()=>{
         review:remaining.length}})});
    });
    await page.route('**/api/ledger/amazon-review-choice',async route=>{
-    const d=route.request().postDataJSON();writes.push(d);
+    const d=route.request().postDataJSON();
+    if(d.action==='confirm-combined'){
+     combinedWrites.push(d);combinedReview=[];
+    }else writes.push(d);
     assert.equal(route.request().headers()['x-ledger-revision'],'fictional-revision');
     assert(!('amount' in d),'Manual category write contains no bank amounts');
     assert(!('note' in d),'Manual category write does not overwrite product Notes');
@@ -189,6 +194,16 @@ module.exports=(async()=>{
    try{
     await page.goto(url);
     await page.locator('#review-card #accept').waitFor();
+    await page.locator('#combined-review').waitFor();
+    assert.match(await page.locator('#combined-list').innerText(),/Fictional towels/);
+    assert.equal(await page.locator('#combined-list a').count(),2);
+    page.once('dialog',dialog=>dialog.dismiss());
+    await page.locator('#combined-list .confirm-combined').click();
+    assert.equal(combinedWrites.length,0,'Cancelled confirmation cannot write');
+    page.once('dialog',dialog=>dialog.accept());
+    await page.locator('#combined-list .confirm-combined').click();
+    await page.locator('#combined-review').waitFor({state:'hidden'});
+    assert.deepEqual(combinedWrites,[{action:'confirm-combined',transactionId:'fictional-combined',verified:true}]);
     assert.match(await page.locator('#review-count').innerText(),/2 remaining/);
     assert.equal(await page.locator('#results').isHidden(),true,'No diagnostics before import');
     assert.equal(await page.locator('#browser-sync-setup').count(),1,
@@ -239,7 +254,7 @@ module.exports=(async()=>{
      'Orion update instructions stay collapsed on load');
     await page.locator('#orion-update-help > summary').click();
     const update=await page.locator('#orion-update-help').innerText();
-    for(const phrase of ['v0.3.9','does not update automatically','Files',
+    for(const phrase of ['v0.4.0','does not update automatically','Files',
      'Orion','Extensions','Install from File','Last sync result','Amazon Payments'])
      assert(update.includes(phrase),'Missing Orion update help: '+phrase);
     await page.locator('#orion-update-help > summary').click();

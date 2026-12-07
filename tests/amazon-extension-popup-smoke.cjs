@@ -61,11 +61,15 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
   bankCandidates:5,pendingEligible:2,pendingMatched:1,pendingNotesSaved:1,
   pendingUnmatched:1,postedUnmatched:2,unreadable:1,truncated:true,
   protectedNotes:3,restored:1,notChecked:2,
+  ambiguousCharges:1,combinedCharges:1,reviewDetails:[{date:'2026-11-24',amounts:[2000,1000],reason:'missing-or-ambiguous-amount'}],
   unmatchedDetails:[{date:'2026-11-24',amountCents:5641,pending:false,
     reason:'products-unreadable'}]};
  p=await boot({run:completed,reply:{run:completed,active:false}});
  assert.match(p.el('run-status').textContent,/Completed/);
  assert.match(p.el('run-details').textContent,/Payments read: 4/);
+ assert.match(p.el('run-details').textContent,/Amazon entries needing review: 1/);
+ assert.match(p.el('run-details').textContent,/Combined-order payments identified: 1/);
+ assert.match(p.el('run-details').textContent,/Multiple or unclear amounts/);
  assert.match(p.el('run-details').textContent,/Notes saved: 2/);
  assert.match(p.el('run-details').textContent,/Possible matches: 2/);
  assert.match(p.el('run-details').textContent,/Pending eligible: 2/);

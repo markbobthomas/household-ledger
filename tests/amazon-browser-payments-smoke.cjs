@@ -78,10 +78,18 @@ const multiOrder=P.scanPayments({body:{innerText:visiblePage+
  '\nNov 24, 2026·AMZN Mktp US\n'+
  'Order #123-8888888-8888888\nOrder #123-7777777-7777777\n'+
  '-$101.86\nCharged'},querySelectorAll:()=>[...partialCards,multiOrderDom]});
-assert.equal(multiOrder.ambiguousCharges,1);
+assert.equal(multiOrder.ambiguousCharges,0);
+assert.equal(multiOrder.combinedCharges,1);
 assert(multiOrder.complete);
-assert(!multiOrder.rows.some(r=>r.amountCents===10186),
+assert.equal(multiOrder.rows.filter(r=>r.amountCents===10186).length,1);
+assert.equal(multiOrder.rows.find(r=>r.amountCents===10186).orderIds.length,2,
  'DOM child must not assign multi-order settlement to one arbitrary order');
+assert.deepEqual(suspicious.reviewDetails[0].amounts,[2000,1000]);
+assert.equal(suspicious.reviewDetails[0].reason,'missing-or-ambiguous-amount');
+const group={...row,orderIds:[id,'999-2222222-3333333']};
+assert.deepEqual(V.validate({payments:[group]},now)[0].orderIds,group.orderIds);
+assert.throws(()=>V.validate({payments:[{...group,orderIds:[id,id]}]},now));
+assert.throws(()=>V.validate({payments:[{...group,orderIds:['999-2222222-3333333',id]}]},now));
 const invalidDateScan=P.scanPayments({body:{innerText:visiblePage+
  '\nNov 32, 2026·AMZN Mktp US\nOrder #123-6666666-6666666\n'+
  '-$20.00\nCharged'},querySelectorAll:()=>partialCards});
@@ -195,7 +203,8 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal((await req(route,'POST',{payments:[{...row,productScope:'payment'}]},headers)).status,400,
    'Browser cannot claim shipment-level confirmation');
   assert.equal(decrypt(file).amazonCloud.enabled,true,'Invalid report leaves settings untouched');
-  const post=await req(route,'POST',{payments:[row]},headers);
+  const postedGroup={...group,titles:[...row.titles,'Fictional kitchen towels']};
+  const post=await req(route,'POST',{payments:[postedGroup]},headers);
   assert.equal(post.status,200,JSON.stringify(post.data));
   assert.equal(post.data.paymentRows,1);
   assert.equal(post.data.confirmedMatches,0);
@@ -218,7 +227,7 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
    'Missing item prices cannot create item allocations');
   const note=decrypt(file+'.forecasts').transactionNotes[txKey];
   assert.match(note,/^Possible Amazon: Fictional wooden utensil holder/);
-  const again=await req(route,'POST',{payments:[row]},headers);
+  const again=await req(route,'POST',{payments:[postedGroup]},headers);
   assert.equal(again.status,200);
   assert.equal(again.data.savedNotes,0,'Repeated payment sync does not rewrite a Note');
   assert.deepEqual(decrypt(file).transactions,initial.transactions,'Idempotent bank history');
@@ -230,7 +239,8 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert(incomplete.data.unmatchedDetails.some(item=>
    item.amountCents===pendingRow.amountCents&&item.reason==='products-unreadable'),
    'Private report must state when linked products are unreadable');
-  const pending=await req(route,'POST',{payments:[pendingRow]},headers);
+  const combinedPending={...pendingRow,orderIds:[pendingRow.orderId,'999-2222222-3333333'],titles:[...pendingRow.titles,'Fictional paper notebooks']};
+  const pending=await req(route,'POST',{payments:[combinedPending]},headers);
   assert.equal(pending.status,200,JSON.stringify(pending.data));
   assert.equal(pending.data.eligibleBankCharges,1,
    'Already-noted posted charge is not incorrectly reported as unresolved');
@@ -240,6 +250,10 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(pending.data.pendingUnmatchedBankCharges,0);
   assert.equal(pending.data.postedUnmatchedBankCharges,0);
   const pendingNote=decrypt(file+'.forecasts').transactionNotes[pendingKey];
+  assert.match(pendingNote,/Fictional paper notebooks/);
+  const groupEvidence=decrypt(file).ledgerAdjustments.amazonEvidence[pendingTx.id];
+  assert.equal(groupEvidence.match,'possible');
+  assert.deepEqual(groupEvidence.choices[0].orderIds,combinedPending.orderIds);
   assert.match(pendingNote,/^Possible Amazon: Fictional wool desk mat/,
    'Pending may receive only a clearly provisional product Note');
   assert.equal(decrypt(file).ledgerAdjustments.categoryOverrides[pendingTx.id],undefined,
@@ -282,10 +296,25 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   const repeatCredit=await req(route,'POST',{payments:[credited]},headers);
   assert.equal(repeatCredit.status,200);
   assert.equal(repeatCredit.data.refundsSaved,0,'Replayed Amazon evidence must be idempotent');
-  const secondPending=await req(route,'POST',{payments:[pendingRow]},headers);
+  const secondPending=await req(route,'POST',{payments:[combinedPending]},headers);
   assert.equal(secondPending.data.savedNotes,0,'Pending sync is idempotent');
   assert.equal(secondPending.data.unmatchedBankCharges,0,
    'An already-noted pending charge is not considered an unresolved Note');
+  const review=await req('/api/ledger/amazon-review','GET',undefined,headers);
+  assert.equal(review.data.combinedReview.length,2);
+  assert(review.data.combinedReview.find(x=>x.id===tx.id).canConfirm);
+  assert(!review.data.combinedReview.find(x=>x.id===pendingTx.id).canConfirm);
+  const choice={action:'confirm-combined',transactionId:tx.id,verified:true};
+  const revisionHeaders={...headers,'X-Ledger-Revision':review.headers['x-ledger-revision']};
+  assert.equal((await req('/api/ledger/amazon-review-choice','POST',choice,headers)).status,409);
+  assert.equal((await req('/api/ledger/amazon-review-choice','POST',{...choice,transactionId:pendingTx.id},revisionHeaders)).status,409);
+  assert.equal((await req('/api/ledger/amazon-review-choice','POST',choice,revisionHeaders)).status,200);
+  assert.match(decrypt(file+'.forecasts').transactionNotes[txKey],/^Amazon: Fictional wooden utensil holder; Fictional kitchen towels/);
+  const confirmedState=decrypt(file);
+  assert.equal(confirmedState.ledgerAdjustments.amazonEvidence[tx.id].match,'exact');
+  assert.equal(confirmedState.ledgerAdjustments.categoryOverrides[tx.id],'Other');
+  assert.equal(confirmedState.ledgerAdjustments.amazonAllocations?.[tx.id],undefined);
+  assert.deepEqual(confirmedState.transactions,initial.transactions);
   console.log('PASS Amazon browser payment import: strict parser, posted+pending Notes, coverage counts, no bank mutation, idempotence');
  }finally{
   child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));

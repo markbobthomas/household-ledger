@@ -19,6 +19,7 @@ function fromMatch(m){
  const candidate=String(m.confidence||'')==='exact';
  const choices=candidate?[{orderId:m.orderId,items:lines(m.items),date:m.date}]:
   (m.choices||[]).slice(0,3).map(c=>({orderId:String(c.orderId||'').slice(0,100),
+    ...(Array.isArray(c.orderIds)?{orderIds:c.orderIds.slice(0,5)}:{}),
     date:String(c.date||''),items:lines(c.items)}));
  if(!choices.length||choices.every(c=>!c.items.length))return null;
  return {version:1,source:'amazon-import',accountId:String(m.accountId||''),
@@ -41,6 +42,7 @@ function category(record,categories=[]){
     record.uncertainty==='cloud-unverified-settlement'||
     record.uncertainty==='payment-transaction-no-item-prices'||
     record.uncertainty==='payment-order-products-not-shipment-verified'||
+    record.uncertainty==='payment-combined-order-products-not-shipment-verified'||
     record.uncertainty==='payment-pending-bank-authorization')return null;
  let chosen=null;
  for(const choice of record.choices){
@@ -114,6 +116,39 @@ function quality(transactions={},adjustments={}){
  }
  return out;
 }
+// A combined settlement may identify the orders but not their shipment-level
+// product contents or prices. Explicit product confirmation is separate
+// from category allocation, including on purchases already categorized.
+function combinedReview(transactions={},adjustments={}){
+ const evidence=adjustments.amazonEvidence||{},notes=adjustments.predictions?.transactionNotes||{};
+ return Object.values(transactions).filter(tx=>{
+  const e=evidence[tx.id],ids=e?.choices?.[0]?.orderIds;
+  return isAmazonBrowser(tx)&&valid(e,tx)&&e.match==='possible'&&
+   e.uncertainty==='payment-combined-order-products-not-shipment-verified'&&
+   Array.isArray(ids)&&ids.length>=2&&ids.length<=5&&e.choices.length===1;
+ }).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,100).map(tx=>{
+  const e=evidence[tx.id],choice=e.choices[0],saved=String(notes[keyFor(tx)]||'');
+  return {id:String(tx.id),date:tx.date,amountCents:amount(tx),
+   pending:tx.pending===true,orderIds:choice.orderIds,
+   titles:choice.items.map(i=>i.title),canConfirm:tx.pending!==true&&
+    (!saved.trim()||saved===note(e))};
+ });
+}
+function confirmCombined(transactions={},adjustments={},body){
+ const reject=message=>{throw Object.assign(Error(message),{httpStatus:409})};
+ if(!body||Object.keys(body).sort().join(',')!=='action,transactionId,verified'||
+    body.action!=='confirm-combined'||typeof body.transactionId!=='string'||body.verified!==true)
+  reject('Verify the products for this combined payment first');
+ const tx=Object.hasOwn(transactions,body.transactionId)?transactions[body.transactionId]:null;
+ const item=combinedReview(transactions,adjustments).find(x=>x.id===body.transactionId);
+ if(!tx||!item?.canConfirm)reject('The payment is pending, changed, or has a personal Note. Nothing was overwritten.');
+ const e=adjustments.amazonEvidence[tx.id],key=keyFor(tx),
+  confirmed={...e,match:'exact',source:'amazon-owner-confirmed',
+   uncertainty:'owner-selected-no-amount-reconciliation',updatedAt:new Date().toISOString()};
+ return {...adjustments,amazonEvidence:{...adjustments.amazonEvidence,[tx.id]:confirmed},
+  predictions:{...adjustments.predictions,transactionNotes:{
+   ...adjustments.predictions?.transactionNotes,[key]:note(confirmed)}}};
+}
 function review(transactions={},adjustments={},categories=[]){
  const evidence=adjustments.amazonEvidence||{},overrides=adjustments.categoryOverrides||{},
   provenance=adjustments.categoryProvenance||{},
@@ -178,8 +213,8 @@ function review(transactions={},adjustments={},categories=[]){
    protectedOther:existing==='Other'});
  }
  items.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
- return {items,categories:categories.filter(c=>!['Uncategorized','Income','Transfer','Savings'].includes(c)),
+ return {items,combinedReview:combinedReview(transactions,adjustments),categories:categories.filter(c=>!['Uncategorized','Income','Transfer','Savings'].includes(c)),
   stats:{amazonCharges:total,confirmed,possible,unmatched,notes:hasNotes,review:items.length,
    ...quality(transactions,adjustments)}};
 }
-module.exports={isAmazon,isAmazonBrowser,amount,lines,fromMatch,valid,category,note,review,quality};
+module.exports={isAmazon,isAmazonBrowser,amount,lines,fromMatch,valid,category,note,review,quality,combinedReview,confirmCombined};

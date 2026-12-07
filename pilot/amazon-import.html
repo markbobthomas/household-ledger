@@ -103,7 +103,7 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
     <li><strong>Confirm installation.</strong><p>Verify <strong>Ledger Amazon Payments Sync</strong> appears and is enabled. Use the browser's Extensions (puzzle-piece) menu to <strong>pin</strong> it for easier access.</p></li>
     <li><strong>Sign in to both websites.</strong><p>In the same Chrome or Edge browser profile, open <a href="https://www.amazon.com/cpe/yourpayments/transactions" target="_blank" rel="noopener noreferrer">Amazon Your Payments → Transactions</a> and your private Ledger website in separate tabs. Sign in to both.</p></li>
     <li><strong>Connect Ledger.</strong><p>In Ledger tap <strong>Copy this Ledger address</strong> below; open the extension, paste the address and click <strong>Connect Ledger</strong>. Grant access to Amazon and your private Ledger website when asked.</p></li>
-    <li><strong>Check manually before enabling anything automatic.</strong><p>Keep Amazon and Ledger signed in in desktop Chrome, then click <strong>Sync now</strong> once. Chrome scans using temporary inactive tabs and matches supported payment/order evidence; no second click is needed. Inspect <strong>Last sync result</strong> and verify any <strong>Possible Amazon:</strong> Note under <strong>Transactions → Activity</strong>. Only after an actual successful check may you optionally turn on desktop automatic sync (about every six hours while the browser is running). A completed result with <strong>Notes saved: 0</strong> did not add any Notes. <strong>Pending Amazon transactions are included</strong> when the browser finds a unique payment amount, date and linked product; their Notes remain <strong>Possible</strong> and no pending categories are inferred. The result lists pending eligible/matched/saved/unmatched and posted unmatched counts, saved Notes recovered from valid prior Amazon evidence, and private date/amount/reason details for unresolved charges (up to 40). Desktop v0.3.9 reconciles dated visible charges against payment-card parsing and does not silently declare success when a visible charge cannot be parsed. Older popup wording such as &quot;Payment rows without readable products&quot; indicates an outdated installed Chrome extension; check version v0.3.8 and remove duplicate old installations. Check the unreadable-product and 30-order coverage warnings when Notes are missing.</p></li>
+    <li><strong>Check manually before enabling anything automatic.</strong><p>Keep Amazon and Ledger signed in in desktop Chrome, then click <strong>Sync now</strong> once. Chrome scans using temporary inactive tabs and matches supported payment/order evidence; no second click is needed. Inspect <strong>Last sync result</strong> and verify any <strong>Possible Amazon:</strong> Note under <strong>Transactions → Activity</strong>. Only after an actual successful check may you optionally turn on desktop automatic sync (about every six hours while the browser is running). A completed result with <strong>Notes saved: 0</strong> did not add any Notes. <strong>Pending Amazon transactions are included</strong> when the browser finds a unique payment amount, date and linked product; their Notes remain <strong>Possible</strong> and no pending categories are inferred. The result lists pending eligible/matched/saved/unmatched and posted unmatched counts, saved Notes recovered from valid prior Amazon evidence, and private date/amount/reason details for unresolved charges (up to 40). Desktop v0.4.0 recognizes combined-order payments and shows precise review reasons for ambiguous entries. Verify linked products in the combined payments section below before splitting known category amounts. Older popup wording such as &quot;Payment rows without readable products&quot; indicates an outdated installed Chrome extension; check version v0.3.8 and remove duplicate old installations. Check the unreadable-product and 30-order coverage warnings when Notes are missing.</p></li>
    </ol>
    <p class="muted">To update Chrome later, replace the complete <strong>amazon-ledger</strong> folder with the latest Chrome ZIP, then open <code>chrome://extensions</code> and choose <strong>Reload</strong> for Ledger. Extension updates are not automatic.</p>
   </div>
@@ -125,7 +125,7 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
    <details id="orion-update-help">
     <summary><strong>Already installed? Update the extension</strong></summary>
     <p>The installed extension does <strong>not update automatically</strong>. Download the new <a href="/amazon-extension/orion.zip" download="Ledger-Amazon-Orion.zip">Orion ZIP</a>, unzip it in <strong>Files</strong>, and replace the complete <strong>amazon-ledger</strong> folder under <strong>On My iPhone → Orion → Extensions</strong>. If Orion still uses the previous files, remove the old extension from its Extensions menu and choose <strong>Install from File</strong> again. Reinstallation may reset its saved connection but will not erase bank data.</p>
-    <p>Confirm the popup says <strong>Extension v0.3.9</strong> (or the newer version included in your download). If necessary, select <strong>Connect Ledger</strong> again. Open <strong>Amazon Payments</strong> and review <strong>Last sync result</strong> after manually tapping Sync now.</p>
+    <p>Confirm the popup says <strong>Extension v0.4.0</strong> (or the newer version included in your download). If necessary, select <strong>Connect Ledger</strong> again. Open <strong>Amazon Payments</strong> and review <strong>Last sync result</strong> after manually tapping Sync now.</p>
    </details>
    <details id="orion-install-help">
     <summary><strong>Orion says invalid extension or nothing appears</strong></summary>
@@ -254,6 +254,13 @@ input[type=file],select{border:1.5px solid #8d9eaf;border-radius:5px;background:
   <div id="stats" class="stats"></div>
   <p class="muted" id="import-summary"></p>
  </section>
+</section>
+<section class="panel" id="combined-review" hidden>
+ <h2>Verify combined Amazon payments</h2>
+ <p class="muted">A single bank charge may cover several orders. Check the order details against the charge, then confirm the products. This does not change any category or allocate estimated prices. To divide the purchase, use its existing category split editor in Ledger.</p>
+ <div id="combined-list"></div>
+ <p id="combined-message" role="status" aria-live="polite"></p>
+ <a class="button" href="/">Open Ledger to split purchases</a>
 </section>
 <section class="panel" id="review" hidden>
  <div class="toolbar"><h2>Review remaining purchases</h2><span id="review-count"></span></div>
@@ -589,8 +596,38 @@ function setBusy(value){
  busy=value;
  ['import','ai-check'].forEach(id=>$(id).disabled=value);
 }
+function renderCombined(items){
+ $('combined-review').hidden=!items.length;
+ $('combined-list').innerHTML=items.map((item,i)=>{
+  const orders=(item.orderIds||[]).filter(id=>/^\d{3}-\d{7}-\d{7}$/.test(id));
+  return '<div class="item"><strong>'+esc(item.date)+' · '+esc(money(item.amountCents))+
+   '</strong><span class="item-meta">'+orders.length+' linked orders'+(item.pending?' · Pending':'')+
+   '</span><ul>'+item.titles.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul><div class="actions">'+
+   orders.map((id,j)=>'<a href="https://www.amazon.com/gp/your-account/order-details?orderID='+encodeURIComponent(id)+
+    '" target="_blank" rel="noopener noreferrer">View order '+(j+1)+'</a>').join('')+
+   (item.canConfirm?'<button type="button" class="confirm-combined" data-index="'+i+'">Confirm these products</button>':
+    '<span class="muted">'+(item.pending?'Wait for the bank charge to post before confirming.':'Personal Note preserved. Verify or edit it in Ledger.')+'</span>')+
+   '</div></div>';
+ }).join('');
+ $('combined-list').querySelectorAll('.confirm-combined').forEach(button=>{
+  button.onclick=async()=>{
+   if(busy||!confirm('Have you checked that all these products belong to this particular bank charge? This saves the product Note only, not category amounts.'))return;
+   const item=items[Number(button.dataset.index)];
+   setBusy(true);button.disabled=true;
+   try{
+    await api('/api/ledger/amazon-review-choice',{method:'POST',
+     headers:{'Content-Type':'application/json','X-Pilot-Action':'1','X-Ledger-Revision':revision},
+     body:JSON.stringify({action:'confirm-combined',transactionId:item.id,verified:true})});
+    await loadReview();
+    $('combined-message').textContent='Products confirmed. Use the purchase split editor in Ledger for category amounts.';
+   }catch(error){$('combined-message').textContent=error.message;button.disabled=false}
+   finally{setBusy(false)}
+  };
+ });
+}
 async function loadReview(){
  const result=await api('/api/ledger/amazon-review');
+ renderCombined(result.combinedReview||[]);
  categories=result.categories||[];
  queue=result.items||[];
  reviewTotal=result.stats?.review||queue.length;

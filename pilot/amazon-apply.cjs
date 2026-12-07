@@ -23,6 +23,9 @@ function prepare(result,before={},context={}){
      Math.round(Number(tx.amount)*100)!==entry.amountCents)continue;
   const newer=Evidence.fromMatch(entry),old=amazonEvidence[entry.transactionId];
   if(!newer||old?.match==='exact'&&newer.match!=='exact')continue;
+  // Never replace a combined payment with a weaker single-order Possible match.
+  if(old?.choices?.[0]?.orderIds?.length>1&&newer.match==='possible'&&
+     !(newer.choices?.[0]?.orderIds?.length>1))continue;
   const stable=x=>JSON.stringify(x&&{...x,updatedAt:null});
   if(stable(newer)!==stable(old)){
    amazonEvidence[entry.transactionId]=newer;
@@ -40,6 +43,11 @@ function prepare(result,before={},context={}){
   if(current.trim()&&proposal.confidence==='exact'&&
      proposal.source==='payment-transaction-no-item-prices'&&
      proposal.note?.startsWith('Amazon: ')){
+   const prior=before.amazonEvidence?.[proposal.transactionId],tx=context.transactions?.[proposal.transactionId];
+   safeUpgrade=!!tx&&prior?.match==='possible'&&Evidence.valid(prior,tx)&&
+    current.startsWith('Possible Amazon')&&current===Evidence.note(prior);
+  }
+  if(current.trim()&&proposal.source==='payment-combined-order-products-not-shipment-verified'){
    const prior=before.amazonEvidence?.[proposal.transactionId],tx=context.transactions?.[proposal.transactionId];
    safeUpgrade=!!tx&&prior?.match==='possible'&&Evidence.valid(prior,tx)&&
     current.startsWith('Possible Amazon')&&current===Evidence.note(prior);
