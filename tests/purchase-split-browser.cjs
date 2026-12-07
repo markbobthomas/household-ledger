@@ -40,6 +40,16 @@ module.exports=(async()=>{
    await d.getByRole('button',{name:'Apply'}).click();
    assert.equal(await d.getByRole('button',{name:'Exact amount for Shopping'}).textContent(),'$30.47');
    assert.equal(await d.getByRole('button',{name:'Exact amount for Groceries'}).textContent(),'$49.75');
+   // A whole-dollar slider changes only that category and the automatic remainder.
+   const shoppingSlider=d.getByRole('slider',{name:'Amount for Shopping'});
+   assert.equal(await shoppingSlider.getAttribute('step'),'1');
+   await shoppingSlider.fill('31');
+   assert.equal(await d.getByRole('button',{name:'Exact amount for Shopping'}).textContent(),'$31.00');
+   assert.equal(await d.getByRole('button',{name:'Exact amount for Dining'}).textContent(),'$20.01');
+   assert.equal(await d.getByRole('button',{name:'Exact amount for Groceries'}).textContent(),'$49.22');
+   await d.getByRole('button',{name:'Exact amount for Shopping'}).click();
+   await d.getByRole('textbox',{name:'Dollars for Shopping'}).fill('30.47');
+   await d.getByRole('button',{name:'Apply'}).click();
    await d.locator('.purchase-split-row').filter({has:page.getByRole('combobox',{name:'Category Dining'})}).getByRole('button',{name:'Use as remainder'}).click();
    assert.deepEqual(await order(),['Groceries','Dining','Shopping']);
    assert.equal(await d.getByRole('button',{name:'Exact amount for Dining'}).textContent(),'$20.01');
