@@ -200,7 +200,7 @@ document.addEventListener('click',e=>{
  };
  const historyRow=trigger.closest('.history-actual-row'),reviewRow=trigger.closest('[data-category-review-form]');
  const anchor=historyRow||reviewRow?.lastElementChild||trigger;
- const disableWhileOpen=historyRow?[historyRow.querySelector('[data-history-category]')]:reviewRow?[reviewRow.querySelector('select[name="category"]'),...reviewRow.querySelectorAll('[data-review-quick-category]')]:[trigger.parentElement?.querySelector('[data-actual-category]')];
+ const disableWhileOpen=historyRow?[historyRow.querySelector('[data-history-category]')]:reviewRow?[reviewRow.querySelector('select[name="category"]'),...reviewRow.querySelectorAll('[data-review-quick-category]')]:[trigger.parentElement?.querySelector('[data-actual-transaction-category]')];
  window.HouseholdPurchaseEditor.open({trigger,anchor,disableWhileOpen,merchant:row.merchant,amountCents:Math.round(row.amount*100),
   categories:model.categories(state()),category:row.category,allocation,
   needsReview:row.splitNeedsReview,existing:Boolean(allocation),onSave:submit,onRemove:submit});
