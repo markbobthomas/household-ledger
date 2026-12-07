@@ -184,7 +184,7 @@ function splitTrigger(row){
  const A=window.HouseholdPurchaseAllocations;
  if(!live()||!A?.eligible(row)||!window.HouseholdPurchaseEditor)return '';
  const existing=Boolean(row.purchaseAllocation||row.amazonAllocation||row.splitNeedsReview||state().manualPurchaseSplits?.[row.id]);
- return '<button type="button" class="btn purchase-split-trigger" data-open-purchase-split="'+escapeHTML(String(row.id))+'">'+
+ return '<button type="button" class="btn purchase-split-trigger" aria-expanded="false" data-open-purchase-split="'+escapeHTML(String(row.id))+'">'+
   (existing?'Edit split':'Split purchase')+'</button>';
 }
 document.addEventListener('click',e=>{
@@ -198,7 +198,10 @@ document.addEventListener('click',e=>{
   await window.HouseholdLiveSource.persistPurchaseSplit(id,choice);
   forecastCache=null;serverPreparedForecast=null;historyDataCache=null;invalidatePreparedViews();render();
  };
- window.HouseholdPurchaseEditor.open({merchant:row.merchant,amountCents:Math.round(row.amount*100),
+ const historyRow=trigger.closest('.history-actual-row'),reviewRow=trigger.closest('[data-category-review-form]');
+ const anchor=historyRow||reviewRow?.lastElementChild||trigger;
+ const disableWhileOpen=historyRow?[historyRow.querySelector('[data-history-category]')]:reviewRow?[reviewRow.querySelector('select[name="category"]'),...reviewRow.querySelectorAll('[data-review-quick-category]')]:[trigger.parentElement?.querySelector('[data-actual-category]')];
+ window.HouseholdPurchaseEditor.open({trigger,anchor,disableWhileOpen,merchant:row.merchant,amountCents:Math.round(row.amount*100),
   categories:model.categories(state()),category:row.category,allocation,
   needsReview:row.splitNeedsReview,existing:Boolean(allocation),onSave:submit,onRemove:submit});
 });
