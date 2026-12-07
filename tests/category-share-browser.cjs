@@ -65,14 +65,15 @@ module.exports=(async()=>{
    const chunks=[];req.on('data',x=>chunks.push(x));return req.on('end',()=>{
     const choice=JSON.parse(Buffer.concat(chunks).toString());
     server.writeCount++;
-    assert.equal(choice.id,'fixture-1');
+    assert.ok(['fixture-1','fixture-2'].includes(choice.id));
     if(Object.hasOwn(choice,'note')){
      assert.equal(choice.note,'Reviewed together');
      server.note=choice.note;
      return json(200,{saved:true});
     }
     assert.equal(choice.category,'Groceries');
-    server.pending=false;json(200,{saved:true});
+    if(choice.id==='fixture-2')server.addSecond=false;else server.pending=false;
+    json(200,{saved:true});
    });
   }
   if(url.pathname==='/api/share/budget/edit'&&req.method==='POST'){
@@ -198,11 +199,12 @@ module.exports=(async()=>{
    assert.ok(Math.abs(scrolledSkip.y-firstSkip.y)<1,
     name+': Skip stays fixed even while the review scrolls');
    await page.getByRole('button',{name:'Skip for now'}).click();
+   await page.locator('#budget-reward').waitFor({state:'visible'});
+   assert.equal(await page.locator('.reward-title').textContent(),'All done for now!',name+': all skipped receives the same neutral reward');
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
    await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
    assert.equal(await page.locator('#empty,#budget-button').count(),0,name+': no intermediate completion screen');
    assert.equal(server.writeCount,0,name+': skipping the final item opens Budget without saving a decision');
-   assert.equal(await page.locator('#budget-reward').isVisible(),false,name+': skipping is not presented as all categorized');
    await page.getByRole('button',{name:'Back to categorizing'}).click();
    await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Skip for now'}).click();
@@ -210,6 +212,15 @@ module.exports=(async()=>{
    await page.locator('#reload').click();
    await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
    assert.equal(server.writeCount,0,name+': Skip and Refresh never save categorization decisions');
+   await page.getByRole('button',{name:'Skip for now'}).click();
+   await page.locator('#review').getByText('Fictional second purchase',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Groceries',exact:true}).click();
+   await page.locator('#budget-reward').waitFor({state:'visible'});
+   assert.equal(server.writeCount,1,name+': mixed pass saves only the selected category');
+   assert.equal(server.pending,true,name+': skipped item remains uncategorized');
+   await page.getByRole('button',{name:'Back to categorizing'}).click();
+   await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
+   assert.equal(await page.locator('#budget-reward').isVisible(),false,name+': reward disappears when returning to review');
    server.addSecond=false;
    await page.locator('#reload').click();
    // The previous purchase is already onscreen. Wait for the new GET to finish
@@ -242,8 +253,11 @@ module.exports=(async()=>{
     assert.equal(await page.locator('#budget-total').textContent(),'Loading…');
     assert.equal(await page.locator('#budget-reward').evaluate(el=>getComputedStyle(el).pointerEvents),'none',name+': reward never blocks controls');
     assert.notEqual(await page.locator('.reward-house').evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await page.locator('.reward-house').evaluate(el=>getComputedStyle(el).animationIterationCount),'infinite',name+': smooth native animation continues during a long load');
+    assert.notEqual(await page.locator('.reward-arm').first().evaluate(el=>getComputedStyle(el).animationName),'none');
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.locator('.reward-house').evaluate(el=>getComputedStyle(el).animationName),'none',name+': respects reduced motion');
+    assert.equal(await page.locator('.reward-arm').first().evaluate(el=>getComputedStyle(el).animationName),'none');
     await page.emulateMedia({reducedMotion:'no-preference'});
    }finally{releaseBudget()}
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
