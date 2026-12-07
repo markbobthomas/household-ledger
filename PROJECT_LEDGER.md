@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-12-07 — Manual purchase splits (design only):** Test a fictional Lite prototype before production implementation. A single immutable purchase owns category allocations; proportional sliders redistribute unlocked amounts with deterministic cent rounding, optional locks and exact dollar entry. Generalize existing Amazon reporting allocation logic; do not create bank rows. **Next:** approve interaction, then implement with shared Full/Lite reporting, verified pending replacement, amount-change review, refund handling and concurrency/automation protections; require core and mobile/desktop tests. No app code or deployment change requested.
+
 **2026-12-07 — Longer Lite celebration (checks pending):** Increase the existing reward's minimum visible duration from 1.6 to 4 seconds, plus its unchanged 240 ms fade. Keep the native animation, all review-pass triggers, reduced-motion handling, immediate Budget rendering and interaction, and cancellation on navigation unchanged. Existing browser regression measures actual visible duration and verifies Budget readiness independently. **Next:** verify core/browser checks, merge and confirm Render deployment.
 
 **2026-12-07 — Fluid Lite review-pass reward VERIFIED LIVE:** [PR #979](https://github.com/markbobthomas/household-ledger/pull/979), tested head `19bf1e109f66425384e12952f92ced23fd2ca63b` passed [core](https://github.com/markbobthomas/household-ledger/actions/runs/47885655761) and [desktop/iPhone](https://github.com/markbobthomas/household-ledger/actions/runs/47885656069); merged `b7a07450905a16f43f2c051df7a6efb81478cc3d`, Render `dep-dcbf9vbbc2fs73a8bvvg` confirmed live at 18:04:11 UTC. Independent HTTP health check unavailable. Owner approved the animation itself and requested a longer visible duration.
@@ -100,6 +102,10 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-12-07 — Manual purchase split safety plan (design only)
+
+Prototype proportional, cent-conserving sliders and optional locks on fictional data. Proposed manual allocation overlays take precedence over automation without altering source purchases, balances, or forecasts; confirm category totals, refund handling, amount changes, and pending identity migration before production. No application code or tests changed; implementation awaits UX approval.
 
 **2026-12-07 — Longer Lite celebration (checks pending):** Increase the existing reward's minimum visible duration from 1.6 to 4 seconds, plus its unchanged 240 ms fade. Keep the native animation, all review-pass triggers, reduced-motion handling, immediate Budget rendering and interaction, and cancellation on navigation unchanged. Existing browser regression measures actual visible duration and verifies Budget readiness independently. **Next:** verify core/browser checks, merge and confirm Render deployment.
 
