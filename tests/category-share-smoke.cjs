@@ -115,6 +115,21 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   const initialBudget=await req('/api/share/budget','GET',undefined,shared);
   assert.equal(initialBudget.status,200,'Shared link can see read-only Budget');
   assert.ok(Array.isArray(initialBudget.data().rows));
+  const bounds=initialBudget.data(),shift=(month,delta)=>{
+   const [y,m]=month.split('-').map(Number);
+   return new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,7);
+  };
+  assert.equal(bounds.month,bounds.currentMonth);
+  assert.equal(bounds.minMonth,shift(bounds.month,-3));
+  assert.equal(bounds.maxMonth,shift(bounds.month,3));
+  for(const invalid of ['bad','2026-13','',shift(bounds.month,-4),shift(bounds.month,4)])
+   assert.equal((await req('/api/share/budget?month='+invalid,'GET',undefined,shared)).status,400);
+  assert.equal((await req('/api/share/budget?month='+bounds.minMonth)).status,401);
+  for(const month of [bounds.minMonth,bounds.maxMonth]){
+   const other=await req('/api/share/budget?month='+month,'GET',undefined,shared);
+   assert.equal(other.status,200);assert.equal(other.data().month,month);
+   assert.equal(other.body.includes('dummy-token-not-connected'),false);
+  }
   const entries=initialBudget.data().rows.flatMap(r=>r.items||[]);
   assert.ok(entries.some(x=>x.date===tx.date&&x.cents===4225&&x.source==='posted'),
    'Shared Budget exposes the exact posted purchase behind the total');
@@ -395,6 +410,18 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   sourceState.transactions[pendingTx.id]=pendingTx;
   const bankBefore=structuredClone(sourceState.transactions[pendingTx.id]);
   const pendingView=budgetLogic.build(sourceState,{asOf:'2026-11-29'});
+  const historical=budgetLogic.build(sourceState,{asOf:'2026-12-04'},'2026-11');
+  const historicalEntry=historical.rows.flatMap(r=>r.items).find(x=>x.id===pendingTx.id);
+  assert.ok(historicalEntry,'Prior-month purchase remains editable');
+  assert.ok(budgetLogic.selection(sourceState,historical,{id:pendingTx.id,lineIndex:null,
+   category:'Dining',note:'Historical correction'}));
+  assert.throws(()=>budgetLogic.build(sourceState,{asOf:'2026-12-04'},'2026-08'),/window/);
+  assert.throws(()=>budgetLogic.build(sourceState,{asOf:'2026-12-04'},'2027-04'),/window/);
+  const future=budgetLogic.build(sourceState,{asOf:'2026-11-29',bundle:{projection:{events:[
+   {id:'fictional-future',date:'2026-12-15',type:'expense',amount:18,category:'Dining',merchant:'Fictional future expense'}
+  ]}}},'2026-12');
+  assert.equal(future.spentCents,0);
+  assert.ok(future.rows.flatMap(r=>r.items).every(x=>x.source==='expected'&&!x.id));
   const pendingRow=pendingView.rows.flatMap(row=>row.items||[])
    .find(entry=>entry.id===pendingTx.id&&entry.source==='pending');
   assert.ok(pendingRow,'Pending purchase has a scoped ID in Lite Budget');

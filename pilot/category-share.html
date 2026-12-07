@@ -40,6 +40,12 @@ hr{border:0;border-top:1px solid #e6ebe4;margin:24px 0}
 .hide{display:none!important}input.shareurl{font:inherit;width:100%;padding:13px;border:1px solid #cad2c8;border-radius:10px;background:white;color:#323c31;margin:8px 0 12px}
 .footer{text-align:center;font-size:13px;color:#737e71;margin-top:22px}
 .notice{padding:12px 14px;background:#faf1dd;color:#6c4c21;border-radius:10px}
+.budget-month-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px;margin:4px 0 10px}
+.budget-month-nav button{min-width:44px;min-height:44px;padding:0;border:1px solid #dce2e8;border-radius:7px;background:#fff;color:#283b4b;font-size:24px;line-height:1;cursor:pointer}
+.budget-month-nav button:disabled{opacity:.35;cursor:default}
+.budget-month-nav button:focus-visible{outline:3px solid var(--ledger-transaction-focus);outline-offset:2px}
+#budget-period{margin:0;text-align:center;font-weight:650;font-size:16px}
+#budget-month-context{margin:0 0 12px;text-align:center;font-size:12px}
 .budget-total{font-size:35px;font-weight:800;letter-spacing:-.035em;margin:12px 0 4px}
 .budget-sub{color:#636f64;font-size:14px}.budget-item{padding:14px 0;border-top:1px solid #e7ece5}
 .budget-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:15px}
@@ -170,7 +176,7 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 <p id="owner-feedback" class="status" role="status" aria-live="polite"></p>
 <hr><button id="revoke" class="secondary" type="button" hidden>Turn off shared access</button>
 </div>
-<p class="muted">The same private link remains active until you turn sharing off. Each visit shows the latest purchases needing categorization, including new ones. Anyone with the link can review and categorize new purchases, edit their Notes, and see the current month’s Budget. They can also change categories and personal Notes for posted and pending purchases shown in that Budget. Pending charges may update when the bank finalizes them. Bank balances, account controls, and the full Ledger app still require a separate sign-in.</p>
+<p class="muted">The same private link remains active until you turn sharing off. Each visit shows the latest purchases needing categorization, including new ones. Anyone with the link can review and categorize new purchases, edit their Notes, and see the current month’s Budget and up to three months before or after it. They can also change categories, personal Notes and purchase splits for eligible posted and pending purchases shown in those months. Historical Budget uses current monthly targets; future Budget shows scheduled expenses, not predicted everyday purchases. Pending charges may update when the bank finalizes them. Bank balances, account controls, and the full Ledger app still require a separate sign-in.</p>
 <a href="/" class="secondary">Return to Ledger</a>
 </section>
 <section id="review" class="hide">
@@ -226,8 +232,12 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 </svg></div>
 <div class="reward-title">All done for now!</div><p class="reward-detail" id="reward-detail">Getting your budget ready…</p>
 </div>
-<h1>Our budget</h1><p id="budget-period" class="muted context"></p>
-<div class="card"><div class="tiny">BUDGET LEFT THIS MONTH</div><div id="budget-total" class="budget-total"></div>
+<h1>Our budget</h1><div class="budget-month-nav" role="group" aria-label="Budget month">
+<button id="budget-prev" type="button" aria-label="Previous month" disabled>‹</button>
+<p id="budget-period" aria-live="polite"></p>
+<button id="budget-next" type="button" aria-label="Next month" disabled>›</button>
+</div><p id="budget-month-context" class="muted"></p>
+<div class="card"><div class="tiny">BUDGET LEFT</div><div id="budget-total" class="budget-total"></div>
 <div id="budget-sub" class="budget-sub"></div></div>
 <p class="subhead">Spending by category</p><div id="budget-rows" class="card"></div>
 <p class="muted">Tap a purchase to edit its category or note. Expected expenses remain read-only.</p>
@@ -417,7 +427,7 @@ async function render(completed=false){
 async function load(restart=false,completed=false){
  const data=await api('/api/share/categorize',undefined,true);
  view=data;revision=data.revision||revision;
- if(restart)index=0;
+ if(restart){index=0;budgetData=null;}
  await render(completed);
 }
 function currentNoteChanged(item){return $('shared-note').value!==displayedNote(item.editableNote)}
@@ -467,9 +477,25 @@ async function restartReview(errorTarget='feedback',fatal=false){
  finally{busy=false;disableEdits(false)}
 }
 $('reload').onclick=()=>restartReview('feedback');
-async function showBudget(expandedCategories=[],celebrate=false){
+function setMonthButtons(){
+ const month=budgetData?.month;
+ $('budget-prev').disabled=budgetLoading||!month||month<=budgetData.minMonth;
+ $('budget-next').disabled=budgetLoading||!month||month>=budgetData.maxMonth;
+}
+function moveBudgetMonth(delta){
+ if(busy||budgetLoading||!budgetData?.month)return;
+ if(document.querySelector('.budget-edit-form')&&!window.confirm('Leave this purchase editor without saving?'))return;
+ const [year,month]=budgetData.month.split('-').map(Number);
+ const next=new Date(Date.UTC(year,month-1+delta,1)).toISOString().slice(0,7);
+ if(next<budgetData.minMonth||next>budgetData.maxMonth)return;
+ return showBudget([],false,next);
+}
+function budgetEditPath(){
+ return '/api/share/budget/edit?month='+encodeURIComponent(budgetData.month);
+}
+async function showBudget(expandedCategories=[],celebrate=false,requestedMonth=budgetData?.month){
  if(budgetLoading)return;
- budgetLoading=true;$('budget-back').disabled=true;
+ budgetLoading=true;$('budget-back').disabled=true;setMonthButtons();
  if(!Array.isArray(expandedCategories))expandedCategories=[];
  const entering=$('budget').classList.contains('hide');
  show('budget');
@@ -478,11 +504,14 @@ async function showBudget(expandedCategories=[],celebrate=false){
  text('budget-total','Loading…');text('budget-sub','');$('budget-rows').replaceChildren();
  text('budget-error','');
  try{
-  const result=await api('/api/share/budget',undefined,true);
+  const result=await api('/api/share/budget'+(requestedMonth?'?month='+encodeURIComponent(requestedMonth):''),undefined,true);
   budgetData=result;view.categories=result.categories||view.categories;
   const month=new Date(result.month+'-01T12:00:00Z').toLocaleDateString('en-US',
    {month:'long',year:'numeric',timeZone:'UTC'});
-  text('budget-period',month+' · All accounts');
+  text('budget-period',month);
+  const current=result.currentMonth||result.asOf.slice(0,7);
+  text('budget-month-context',result.month<current?'Recorded spending · current monthly targets':
+   result.month>current?'Expected expenses only':'All accounts');
   const remaining=result.totalBudgetCents-result.usedCents;
   text('budget-total',!result.budgetSet?'No budget set':
    remaining<0?'Over by '+money(-remaining/100):money(remaining/100));
@@ -604,7 +633,7 @@ async function showBudget(expandedCategories=[],celebrate=false){
         if(busy)return;
         busy=true;save.disabled=true;cancel.disabled=true;feedback.textContent='Saving…';
         try{
-         await api('/api/share/budget/edit',{id:tx.id,lineIndex:tx.lineIndex,
+         await api(budgetEditPath(),{id:tx.id,lineIndex:tx.lineIndex,
           category:select.value,note:note.value===displayedNote(tx.editableNote)?tx.editableNote:note.value},true);
          const expanded=[...document.querySelectorAll('#budget-rows .budget-item')]
           .filter(el=>el.querySelector('.budget-breakdown')?.open).map(el=>el.dataset.category);
@@ -630,8 +659,8 @@ async function showBudget(expandedCategories=[],celebrate=false){
           busy=true;
           try{
            if(note.value!==displayedNote(tx.editableNote))
-            await api('/api/share/budget/edit',{id:tx.id,lineIndex:tx.lineIndex,category:tx.category,note:note.value},true);
-           await api('/api/share/budget/edit',{...choice,id:tx.id},true);
+            await api(budgetEditPath(),{id:tx.id,lineIndex:tx.lineIndex,category:tx.category,note:note.value},true);
+           await api(budgetEditPath(),{...choice,id:tx.id},true);
            const expanded=[...document.querySelectorAll('#budget-rows .budget-item')]
             .filter(el=>el.querySelector('.budget-breakdown')?.open).map(el=>el.dataset.category);
            await showBudget(expanded);text('budget-error','Saved');
@@ -656,8 +685,10 @@ async function showBudget(expandedCategories=[],celebrate=false){
   }
   finishReward();
  }catch(e){hideReward();text('budget-total','Unavailable');text('budget-error',e.message)}
- finally{budgetLoading=false;$('budget-back').disabled=false}
+ finally{budgetLoading=false;$('budget-back').disabled=false;setMonthButtons()}
 }
+$('budget-prev').onclick=()=>moveBudgetMonth(-1);
+$('budget-next').onclick=()=>moveBudgetMonth(1);
 $('budget-back').onclick=()=>restartReview('feedback',true);
 // This is a live queue, not a frozen report. Recheck after returning to the
 // tab so new bank transactions and other household decisions appear.
@@ -666,7 +697,7 @@ function refreshOnReturn(){
  const budgetOpen=!$('budget').classList.contains('hide');
  // Preserve the old completed-queue return behavior: new work appears on
  // return after a fully categorized pass; skipped work waits for explicit Back.
- (budgetOpen&&view.items.length?showBudget():restartReview('feedback',true)).catch(e=>{show('error');text('errormsg',e.message)});
+ (budgetOpen&&(view.items.length||budgetData?.month!==budgetData?.currentMonth)?showBudget():restartReview('feedback',true)).catch(e=>{show('error');text('errormsg',e.message)});
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshOnReturn()});
 window.addEventListener('pageshow',event=>{if(event.persisted)refreshOnReturn()});
