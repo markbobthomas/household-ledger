@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-12-07 — Manual purchase splits (revised design only):** Supersede proportional redistribution: preserve other amounts, designate one explicit remainder category to absorb changes; switching that designation changes no amounts. Consider an unallocated draft balance or explicit pairwise transfers as alternatives. Server must validate exact cents, preserve source facts and all previously documented safety requirements. **Next:** validate revised fictional UX before implementation. No app code or deployment change requested.
+**2026-12-07 — Manual purchase splits (revised design only):** Preserve adjusted amounts with one explicit remainder category. Category labels open the existing category chooser; rename/reselect preserves cents, add an unused category at zero, remove a non-remainder category by returning its cents to the remainder. Switch remainder without changing amounts; select another remainder before removing it. Prevent duplicate categories, validate exact cents server-side, preserve all prior accounting safeguards. **Next:** implement after explicit production go-ahead; core and mobile/desktop integration tests required. No app code or live state changed.
 
 **2026-12-07 — Longer Lite celebration (checks pending):** Increase the existing reward's minimum visible duration from 1.6 to 4 seconds, plus its unchanged 240 ms fade. Keep the native animation, all review-pass triggers, reduced-motion handling, immediate Budget rendering and interaction, and cancellation on navigation unchanged. Existing browser regression measures actual visible duration and verifies Budget readiness independently. **Next:** verify core/browser checks, merge and confirm Render deployment.
 
@@ -102,6 +102,10 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-12-07 — Simplify split category selection (design only)
+
+Updated fictional prototype with inline category selection, zero-amount additions, duplicate prevention, and removal returning funds to the designated remainder. Changing category labels or switching the remainder designation preserves amounts. Existing category registry and accounting safety plan remain authoritative. No production code or deployment changes.
 
 ### 2026-12-07 — Revised purchase split interaction (design only)
 
