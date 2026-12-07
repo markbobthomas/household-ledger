@@ -202,6 +202,7 @@ module.exports=(async()=>{
    await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
    assert.equal(await page.locator('#empty,#budget-button').count(),0,name+': no intermediate completion screen');
    assert.equal(server.writeCount,0,name+': skipping the final item opens Budget without saving a decision');
+   assert.equal(await page.locator('#budget-reward').isVisible(),false,name+': skipping is not presented as all categorized');
    await page.getByRole('button',{name:'Back to categorizing'}).click();
    await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Skip for now'}).click();
@@ -230,13 +231,30 @@ module.exports=(async()=>{
    assert.equal(await page.getByText('Possible Amazon item match. Check the item before using it to decide.').count(),0);
    assert.equal(await page.locator('.review-actions #skip').isVisible(),true,
     name+': the Skip action stays visible after note editing');
-   await page.getByRole('button',{name:'Groceries',exact:true}).click();
+   let releaseBudget;
+   const budgetGate=new Promise(resolve=>{releaseBudget=resolve});
+   const delayBudget=async route=>{await budgetGate;await route.continue()};
+   await page.route('**/api/share/budget',delayBudget);
+   try{
+    await page.getByRole('button',{name:'Groceries',exact:true}).click();
+    await page.locator('#budget-reward').waitFor({state:'visible'});
+    assert.equal(await page.locator('#reward-detail').textContent(),'Getting your budget ready…');
+    assert.equal(await page.locator('#budget-total').textContent(),'Loading…');
+    assert.equal(await page.locator('#budget-reward').evaluate(el=>getComputedStyle(el).pointerEvents),'none',name+': reward never blocks controls');
+    assert.notEqual(await page.locator('.reward-house').evaluate(el=>getComputedStyle(el).animationName),'none');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await page.locator('.reward-house').evaluate(el=>getComputedStyle(el).animationName),'none',name+': respects reduced motion');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+   }finally{releaseBudget()}
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
-   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50')&&!document.querySelector('#budget-back')?.disabled);
+   await page.unroute('**/api/share/budget',delayBudget);
+   await page.locator('#budget-reward').waitFor({state:'hidden'});
    assert.equal(await page.locator('#empty,#budget-button').count(),0,name+': final category goes directly to Budget');
    await page.reload();
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
    await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
+   assert.equal(await page.locator('#budget-reward').isVisible(),false,name+': empty reload does not replay the reward');
    const fullLink=page.getByRole('link',{name:'Open full Ledger',exact:true});
    await page.getByRole('button',{name:'Back to categorizing'}).click();
    await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50')&&!document.querySelector('#budget-back')?.disabled);
