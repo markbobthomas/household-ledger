@@ -10,7 +10,7 @@ const data={
  adjustments:{categoryOverrides:{'old-deleted-id':'Housing'},predictions:{}}
 };
 let mode='demo',errorOnce=true,networkFailureOnce=false,networkFailureAlways=false;
-let serverRevision='a'.repeat(64),successfulSaves=0;
+let serverRevision='a'.repeat(64),successfulSaves=0,raceAfterRead=false;
 const requests=[];
 function response(status,body){
  return {status,ok:status>=200&&status<300,
@@ -18,7 +18,17 @@ function response(status,body){
 }
 const fetch=async(uri,options={})=>{
  requests.push({uri,options});
- if(uri==='/api/ledger')return response(200,data);
+ if(uri==='/api/ledger'){
+  const snapshot=response(200,JSON.parse(JSON.stringify(data))),revision=serverRevision;
+  if(raceAfterRead){raceAfterRead=false;serverRevision='e'.repeat(64);snapshot.headers.get=name=>name==='x-ledger-revision'?revision:'application/json'}
+  return snapshot;
+ }
+ if(uri==='/api/ledger/category'){
+  if(options.headers['X-Ledger-Revision']!==serverRevision)return response(409,{code:'STALE_LEDGER',error:'Reload Ledger'});
+  const {transactionId,category}=JSON.parse(options.body);
+  data.adjustments.categoryOverrides[transactionId]=category;
+  serverRevision='f'.repeat(64);return response(200,{saved:true,scope:'category'});
+ }
  if(uri==='/api/ledger/adjustments')return response(400,{error:'Invalid category override'});
  if(uri!=='/api/ledger/forecasts')throw Error('Unexpected URL '+uri);
  if(networkFailureAlways)throw new TypeError('Load failed');
@@ -30,7 +40,7 @@ const fetch=async(uri,options={})=>{
 };
 // The authenticated app loads accounting before this adapter. Its isolated
 // fixture must supply the same shared classification contract.
-const root={HouseholdAccounting:require('../accounting.js'),HouseholdLedgerData:{migrate:x=>x},
+const root={HouseholdAccounting:require('../accounting.js'),HouseholdLedgerData:{migrate:x=>x,categoryFor:(s,id)=>s.categoryOverrides?.[id]||'Housing',categoryRuleKey:t=>t.merchant},
  HouseholdCategorization:{classify:()=>({category:'Housing'}),loanBill:()=>({isBill:true})}};
 const localStorage={getItem:k=>k==='household-ledger-view-mode'?mode:null,
  setItem(k,v){if(k==='household-ledger-view-mode')mode=v}};
@@ -91,5 +101,30 @@ vm.runInNewContext(script,{window:root,globalThis:root,document,localStorage,
   'If both requests fail, explain what happened and keep the edit retryable');
  assert.equal(requests.filter(r=>r.uri==='/api/ledger/forecasts').length-beforeRetry,4,
   'Failed transport is not retried indefinitely');
+ networkFailureAlways=false;
+ const source=root.HouseholdLiveSource,id='secret-transaction-not-to-send';
+ let basis=source.categoryEditBasis(loaded,id,false);
+ data.adjustments.predictions={cashCushion:1234};serverRevision='c'.repeat(64);
+ const count=()=>requests.filter(r=>r.uri==='/api/ledger/category').length;
+ const start=count();
+ const categorySave=source.persistCategory(id,'Shopping',false,basis);
+ const staleQueued=source.persistForecast({cashCushion:1});
+ await assert.rejects(staleQueued,/refreshed while this edit was queued/);
+ assert.equal((await categorySave).saved,true);
+ assert.equal(count()-start,2,'One bounded retry on unrelated household edit');
+ assert.equal(loaded.categoryOverrides[id],'Shopping');
+ assert.equal(loaded.predictions.cashCushion,1234,'Latest unrelated decision remains visible');
+ basis=source.categoryEditBasis(loaded,id,false);
+ data.adjustments.categoryOverrides[id]='Dining';serverRevision='d'.repeat(64);
+ const conflictStart=count();
+ await assert.rejects(source.persistCategory(id,'Groceries',false,basis),/transaction or its category rule changed/);
+ assert.equal(count()-conflictStart,1,'Same-row edit must not be overwritten');
+ assert.equal(data.adjustments.categoryOverrides[id],'Dining');
+ // A second race is rejected by the unchanged server revision gate; never loop.
+ data.adjustments.categoryOverrides[id]='Shopping';serverRevision='c'.repeat(64);raceAfterRead=true;
+ const raceStart=count();
+ await assert.rejects(source.persistCategory(id,'Groceries',false,basis),/Reload Ledger/);
+ assert.equal(count()-raceStart,2,'No unbounded conflict retries');
+ assert.equal(data.adjustments.categoryOverrides[id],'Shopping');
  console.log('PASS private forecast client: encrypted-only edits, in-order writes, one idempotent Safari Load failed retry, and actionable connection errors');
 })().catch(e=>{console.error(e);process.exitCode=1});

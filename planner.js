@@ -5929,14 +5929,16 @@ document.addEventListener('click',async e=>{
 // Bank-provided source records and unrelated forecasts are never rewritten here.
 async function saveTransactionCategory(id,category,confirm=false,remember=true){
  const current=state(),beforeOverrides=JSON.stringify(current.categoryOverrides||{}),
-  beforeLearning=JSON.stringify(current.learning||{});
+  beforeLearning=JSON.stringify(current.learning||{}),
+  tx=(current.transactions||[]).find(row=>String(row.id)===String(id)),
+  willLearn=remember&&tx?.type==='expense'&&!['Other','Uncategorized'].includes(category),
+  basis=live()?window.HouseholdLiveSource.categoryEditBasis(current,id,willLearn):null;
  try{
   model.setCategory(current,id,category,confirm);
-  const tx=(current.transactions||[]).find(row=>String(row.id)===String(id));
   const lesson=remember&&tx?.type==='expense'&&!['Other','Uncategorized'].includes(category)?
    model.learnCategory(current,id,category):null;
   const saved=live()?
-   await window.HouseholdLiveSource.persistCategory(id,current.categoryOverrides?.[id]??null,Boolean(lesson)):
+   await window.HouseholdLiveSource.persistCategory(id,current.categoryOverrides?.[id]??null,Boolean(lesson),basis):
    savePlanning();
   if(live()&&(!saved||saved.saved!==true))throw Error('Category was not saved');
   if(live()&&lesson){
