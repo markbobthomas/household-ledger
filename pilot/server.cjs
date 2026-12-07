@@ -1130,10 +1130,12 @@ async function start(port=Number(env.PORT||8788)){
    if(req.method!=='GET')return respond(403,{error:'Use Edit to change a purchase category or note'});
    try{
     const prepared=preparedFor(ledgerPayload());
-    const budget=require('./category-share-budget.cjs').build(state,prepared);
+    const month=new URL(req.url,'http://localhost').searchParams.get('month');
+    const budget=require('./category-share-budget.cjs').build(state,prepared,month);
     return budget?respond(200,{...budget,revision:settingsRevision()}):
      respond(409,{error:'No bank data to show'});
-   }catch{return respond(503,{error:'Budget is temporarily unavailable. Try again.'})}
+   }catch(error){return error.httpStatus===400?respond(400,{error:'Choose a valid month within the Lite budget window'}):
+    respond(503,{error:'Budget is temporarily unavailable. Try again.'})}
   }
   if(requestPath==='/api/share/budget/edit'){
    if(!canUseLite())return respond(401,{error:'Lite access has ended.'});
@@ -1155,7 +1157,8 @@ async function start(port=Number(env.PORT||8788)){
     if(!req.headers['x-ledger-revision']||req.headers['x-ledger-revision']!==settingsRevision())
      return respond(409,{error:staleMessage,code:'STALE_LEDGER'});
     const module=require('./category-share-budget.cjs');
-    const visible=module.build(state,preparedFor(ledgerPayload()));
+    const month=new URL(req.url,'http://localhost').searchParams.get('month');
+    const visible=module.build(state,preparedFor(ledgerPayload()),month);
     if(['save','remove'].includes(choice?.action)){
      const ids=(visible?.rows||[]).flatMap(r=>r.items||[])
       .filter(i=>['posted','pending'].includes(i.source)&&i.cents>0&&i.id)
@@ -1177,7 +1180,7 @@ async function start(port=Number(env.PORT||8788)){
     }
     return respond(200,{saved:true,categoryChanged,noteChanged});
    }catch(error){return respond(error.httpStatus||503,{
-    error:error.httpStatus===409?staleMessage:
+    error:error.httpStatus===400?'Choose a valid month within the Lite budget window':error.httpStatus===409?staleMessage:
      'Could not confirm the complete edit. Refresh Budget to check the saved values. Bank transactions were not changed.'})}
    finally{release()}
   }

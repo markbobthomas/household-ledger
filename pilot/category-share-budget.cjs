@@ -10,9 +10,17 @@ const T=require('../planner-transactions.js');
 const householdView=require('./household-ledger-view.cjs');
 const {pacificDate}=require('./prepared-forecast.cjs');
 const {keyFor}=require('./amazon-pairing.cjs');
-function build(state,prepared){
+function shiftMonth(month,offset){
+ const [year,m]=month.split('-').map(Number);
+ return new Date(Date.UTC(year,m-1+offset,1)).toISOString().slice(0,7);
+}
+function build(state,prepared,requestedMonth=null){
  if(!state.items?.length)return null;
- const asOf=prepared?.asOf||pacificDate(),month=asOf.slice(0,7);
+ const asOf=prepared?.asOf||pacificDate(),currentMonth=asOf.slice(0,7);
+ const minMonth=shiftMonth(currentMonth,-3),maxMonth=shiftMonth(currentMonth,3);
+ const month=requestedMonth===null?currentMonth:requestedMonth;
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month<minMonth||month>maxMonth)
+  throw Object.assign(Error('Month is outside the Lite budget window'),{httpStatus:400});
  const {state:ledger}=householdView.prepare(state,asOf);
  const all=model.records(ledger).filter(r=>r.date&&r.date<=asOf);
  const settlements=Accounting.budgetCardSettlementIds(all);
@@ -140,7 +148,7 @@ function build(state,prepared){
   const m=Accounting.reportingMeasures(row,settlements,confirmedBills.get(String(row.id)));
   return m.postedSpendingCents>0||m.provisionalPendingSpendingCents>0;
  }).map(row=>String(row.id)));
- const missing=T.budgetObligationGaps({
+ const missing=month<currentMonth?[]:T.budgetObligationGaps({
   asOf,months:new Set([month]),accounts:ledger.accounts||[],
   bankRows:all,countedBankIds,projected:includedForecast,
   predictions:prefs,billMatches:bankMatches
@@ -161,13 +169,13 @@ function build(state,prepared){
     b.date.localeCompare(a.date)||a.merchant.localeCompare(b.merchant))}));
  const totals=Presentation.budgetLedgerTotals({
   postedCents:spentCents,pendingCents,expectedCents},targets);
- return {month,asOf,rows,categories,spentCents,pendingCents,expectedCents,
+ return {month,currentMonth,minMonth,maxMonth,asOf,rows,categories,spentCents,pendingCents,expectedCents,
   usedCents:totals.usedCents,totalBudgetCents:totals.totalBudgetCents,
-  budgetSet:totals.budgetSet,expectedIncluded:!!projection};
+  budgetSet:totals.budgetSet,expectedIncluded:month<currentMonth||!!projection};
 }
 
 // Edit only currently visible posted/pending purchases, never unlisted IDs,
-// account movements, other months, expected forecasts or whole split charges.
+// account movements, out-of-window months, expected forecasts or whole split charges.
 // Pending categories/Notes follow the bank's explicit pending_transaction_id
 // replacement mapping when the charge posts.
 function selection(state,visible,choice){
