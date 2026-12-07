@@ -187,7 +187,7 @@ module.exports=(async()=>{
    // Skip advances without writing a decision. Back from Budget and Refresh
    // restart at the first still-uncategorized purchase.
    await page.getByRole('button',{name:'Skip for now'}).click();
-   await page.getByText('Fictional second purchase').waitFor();
+   await page.locator('#review').getByText('Fictional second purchase',{exact:true}).waitFor();
    const secondSkip=await skipPosition();
    assert.ok(Math.abs(secondSkip.x-firstSkip.x)<1&&
     Math.abs(secondSkip.y-firstSkip.y)<1&&
@@ -203,18 +203,18 @@ module.exports=(async()=>{
    assert.equal(await page.locator('#empty,#budget-button').count(),0,name+': no intermediate completion screen');
    assert.equal(server.writeCount,0,name+': skipping the final item opens Budget without saving a decision');
    await page.getByRole('button',{name:'Back to categorizing'}).click();
-   await page.getByText('Fictional purchase',{exact:true}).waitFor();
+   await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Skip for now'}).click();
-   await page.getByText('Fictional second purchase').waitFor();
+   await page.locator('#review').getByText('Fictional second purchase',{exact:true}).waitFor();
    await page.locator('#reload').click();
-   await page.getByText('Fictional purchase',{exact:true}).waitFor();
+   await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
    assert.equal(server.writeCount,0,name+': Skip and Refresh never save categorization decisions');
    server.addSecond=false;
    await page.locator('#reload').click();
    // The previous purchase is already onscreen. Wait for the new GET to finish
    // before editing; otherwise a response can replace the note draft.
    await page.waitForFunction(()=>document.querySelector('#count')?.textContent==='1 left');
-   await page.getByText('Fictional purchase',{exact:true}).waitFor();
+   await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
    assert.equal(await page.locator('#shared-note').inputValue(),'Household reminder');
    await page.locator('#shared-note').fill('Reviewed together');
    await page.getByRole('button',{name:'Save note'}).click();
@@ -246,7 +246,7 @@ module.exports=(async()=>{
    // The same open tab should pick up fresh work when a recipient returns.
    server.pending=true;
    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
-   await page.getByText('Fictional purchase').waitFor();
+   await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Groceries',exact:true}).click();
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
    assert.equal(await fullLink.isVisible(),true,name+': Full switch stays visible in Budget');
