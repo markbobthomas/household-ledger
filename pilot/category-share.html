@@ -124,12 +124,6 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
    and category choices vary. The review content has scroll clearance. */
 .review-actions{position:fixed;z-index:10;bottom:0;left:50%;transform:translateX(-50%);width:min(540px,100%);padding:10px 18px calc(12px + env(safe-area-inset-bottom));background:#f3f5f7;border-top:1px solid #dce3e9;box-shadow:0 -6px 18px #15202c0a}
 .review-actions .buttons>button{flex:1 1 0;min-width:0;min-height:48px}
-/* One clear main action, optional Refresh, and a separate quiet Full Ledger exit. */
-.completion-actions{display:grid;gap:12px;margin-top:24px}
-.completion-actions>button{width:100%;min-height:50px}
-.completion-footer{border-top:1px solid #dce3e9;padding-top:18px;margin-top:30px;text-align:center}
-.completion-full-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 6px;color:#175dad;font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
-.completion-full-link:hover{color:#0f478a}
 @media(max-width:430px){.card{padding:18px 15px}.buttons{align-items:stretch;flex-wrap:wrap}.buttons>button{flex:1 1 130px}.brand{font-size:14px;letter-spacing:0}}
 
 </style></head><body><main>
@@ -168,15 +162,6 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 <p id="feedback" class="status" role="status" aria-live="polite"></p>
 <div class="review-actions"><div class="buttons"><button id="skip" class="secondary" type="button">Skip for now</button><button id="reload" class="secondary" type="button">Refresh</button></div></div>
 </section>
-<section id="empty" class="hide"><h1 id="emptytitle">All caught up</h1><p id="emptymsg" class="muted"></p>
-<div class="completion-actions">
-<button id="budget-button" class="primary" type="button">See our budget</button>
-<button id="again" class="secondary" type="button" hidden>Refresh</button>
-</div>
-<div class="completion-footer">
-<a id="open-ledger-after-review" class="completion-full-link" href="/">Open full Ledger app</a>
-<p class="full-ledger-note">Full Ledger requires a separate sign-in.</p>
-</div></section>
 <section id="budget" class="hide"><h1>Our budget</h1><p id="budget-period" class="muted context"></p>
 <div class="card"><div class="tiny">BUDGET LEFT THIS MONTH</div><div id="budget-total" class="budget-total"></div>
 <div id="budget-sub" class="budget-sub"></div></div>
@@ -209,9 +194,9 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 const $=id=>document.getElementById(id);
 const presentation=window.HouseholdLedgerPresentation;
 const manage=location.pathname==='/categorize/manage',token=location.hash.slice(1);
-let view={items:[],categories:[]},revision='',index=0,busy=false,link='',budgetData=null;
+let view={items:[],categories:[]},revision='',index=0,busy=false,budgetLoading=false,link='',budgetData=null;
 const text=(id,s)=>$(id).textContent=String(s??'');
-const show=which=>['owner','review','empty','budget','error'].forEach(id=>$(id).classList.toggle('hide',id!==which));
+const show=which=>['owner','review','budget','error'].forEach(id=>$(id).classList.toggle('hide',id!==which));
 function money(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Math.abs(Number(v)||0))}
 function signedMoney(v){return Number(v)<0?'−'+money(v):money(v)}
 // An Amazon product description already appears under a clearly named source;
@@ -296,10 +281,11 @@ function chip(name,item){
  b.onclick=()=>save(item,name);
  return b;
 }
-function render(){
+async function render(){
  text('count',view.items.length+' left');$('count').hidden=false;
- if(!view.items.length){show('empty');text('emptytitle','All caught up');text('emptymsg','There are no spending categories waiting for review.');$('again').hidden=true;return}
- if(index>=view.items.length){show('empty');text('emptytitle','That’s everything for now');text('emptymsg','Refresh to review everything still uncategorized.');$('again').hidden=false;return}
+ // A completed or fully skipped pass goes straight to the existing Budget.
+ // Skips are still temporary; Back to categorizing restarts the live queue.
+ if(index>=view.items.length)return showBudget();
  const item=view.items[index];show('review');
  text('meta',(item.kind==='amazon-item'?'AMAZON ITEM':item.kind==='transaction'?'TRANSACTION':'UPCOMING PAYMENT')+' · '+(item.date||'Date not set'));
  appendRefundBadge($('meta'),item);
@@ -330,7 +316,7 @@ async function load(restart=false){
  const data=await api('/api/share/categorize',undefined,true);
  view=data;revision=data.revision||revision;
  if(restart)index=0;
- render();
+ await render();
 }
 function currentNoteChanged(item){return $('shared-note').value!==displayedNote(item.editableNote)}
 async function writeNote(item){
@@ -339,7 +325,7 @@ async function writeNote(item){
  item.editableNote=note.trim();
 }
 function disableEdits(disabled){
- document.querySelectorAll('.chip,#skip,#reload,#again,#save-note,#shared-note').forEach(b=>b.disabled=disabled);
+ document.querySelectorAll('.chip,#skip,#reload,#save-note,#shared-note,#budget-back').forEach(b=>b.disabled=disabled);
 }
 $('save-note').onclick=async()=>{
  if(busy)return;
@@ -366,7 +352,7 @@ $('skip').onclick=async()=>{
  busy=true;disableEdits(true);
  try{
   if(currentNoteChanged(x))await writeNote(x);
-  index+=1;render();
+  index+=1;await render();
  }catch(e){text('feedback',e.message+'. Note not saved.')}
  finally{busy=false;disableEdits(false)}
 };
@@ -379,10 +365,14 @@ async function restartReview(errorTarget='feedback',fatal=false){
  finally{busy=false;disableEdits(false)}
 }
 $('reload').onclick=()=>restartReview('feedback');
-$('again').onclick=()=>restartReview('emptymsg');
 async function showBudget(expandedCategories=[]){
+ if(budgetLoading)return;
+ budgetLoading=true;$('budget-back').disabled=true;
  if(!Array.isArray(expandedCategories))expandedCategories=[];
- show('budget');text('budget-total','Loading…');text('budget-sub','');$('budget-rows').replaceChildren();
+ const entering=$('budget').classList.contains('hide');
+ show('budget');
+ if(entering)window.scrollTo(0,0);
+ text('budget-total','Loading…');text('budget-sub','');$('budget-rows').replaceChildren();
  text('budget-error','');
  try{
   const result=await api('/api/share/budget',undefined,true);
@@ -538,15 +528,17 @@ async function showBudget(expandedCategories=[]){
    $('budget-rows').append(block);
   }
  }catch(e){text('budget-total','Unavailable');text('budget-error',e.message)}
+ finally{budgetLoading=false;$('budget-back').disabled=false}
 }
-$('budget-button').onclick=showBudget;
 $('budget-back').onclick=()=>restartReview('feedback',true);
 // This is a live queue, not a frozen report. Recheck after returning to the
 // tab so new bank transactions and other household decisions appear.
 function refreshOnReturn(){
- if(manage||busy||token&&!/^[a-f0-9]{64}$/.test(token))return;
+ if(manage||busy||budgetLoading||token&&!/^[a-f0-9]{64}$/.test(token))return;
  const budgetOpen=!$('budget').classList.contains('hide');
- (budgetOpen?showBudget():restartReview('feedback',true)).catch(e=>{show('error');text('errormsg',e.message)});
+ // Preserve the old completed-queue return behavior: new work appears on
+ // return after a fully categorized pass; skipped work waits for explicit Back.
+ (budgetOpen&&view.items.length?showBudget():restartReview('feedback',true)).catch(e=>{show('error');text('errormsg',e.message)});
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshOnReturn()});
 window.addEventListener('pageshow',event=>{if(event.persisted)refreshOnReturn()});
