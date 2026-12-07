@@ -258,6 +258,7 @@ const $=id=>document.getElementById(id);
 const presentation=window.HouseholdLedgerPresentation;
 const manage=location.pathname==='/categorize/manage',token=location.hash.slice(1);
 let view={items:[],categories:[]},revision='',index=0,busy=false,budgetLoading=false,link='',budgetData=null;
+const REWARD_MIN_VISIBLE_MS=4000;
 let rewardTimer=0,rewardStarted=0;
 function hideReward(){clearTimeout(rewardTimer);$('budget-reward').classList.add('hide');$('budget-reward').classList.remove('reward-out')}
 function startReward(){
@@ -267,11 +268,12 @@ function startReward(){
 function finishReward(){
  if($('budget-reward').classList.contains('hide'))return;
  text('reward-detail','Nice work! Your budget is ready.');
- // One gentle bounce minimum, then fade away. Budget is already interactive.
+ // Keep the celebration visible for at least four seconds, then fade.
+ // This timer never gates Budget rendering or interaction.
  rewardTimer=setTimeout(()=>{
   $('budget-reward').classList.add('reward-out');
   rewardTimer=setTimeout(hideReward,240);
- },Math.max(350,1600-(performance.now()-rewardStarted)));
+ },Math.max(350,REWARD_MIN_VISIBLE_MS-(performance.now()-rewardStarted)));
 }
 const text=(id,s)=>$(id).textContent=String(s??'');
 const show=which=>{

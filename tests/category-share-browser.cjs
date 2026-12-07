@@ -242,6 +242,16 @@ module.exports=(async()=>{
    assert.equal(await page.getByText('Possible Amazon item match. Check the item before using it to decide.').count(),0);
    assert.equal(await page.locator('.review-actions #skip').isVisible(),true,
     name+': the Skip action stays visible after note editing');
+   // Measure actual visible duration independently of the Budget request.
+   await page.evaluate(()=>{
+    const reward=document.querySelector('#budget-reward');
+    window.rewardTiming={start:null,fade:null};
+    const observer=new MutationObserver(()=>{
+     if(!reward.classList.contains('hide')&&window.rewardTiming.start===null)window.rewardTiming.start=performance.now();
+     if(reward.classList.contains('reward-out')&&window.rewardTiming.fade===null){window.rewardTiming.fade=performance.now();observer.disconnect()}
+    });
+    observer.observe(reward,{attributes:true,attributeFilter:['class']});
+   });
    let releaseBudget;
    const budgetGate=new Promise(resolve=>{releaseBudget=resolve});
    const delayBudget=async route=>{await budgetGate;await route.continue()};
@@ -263,7 +273,10 @@ module.exports=(async()=>{
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
    await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50')&&!document.querySelector('#budget-back')?.disabled);
    await page.unroute('**/api/share/budget',delayBudget);
+   assert.equal(await page.locator('#budget-back').isEnabled(),true,name+': Budget is usable independently of reward duration');
    await page.locator('#budget-reward').waitFor({state:'hidden'});
+   const timing=await page.evaluate(()=>window.rewardTiming);
+   assert.ok(timing.start!==null&&timing.fade!==null&&timing.fade-timing.start>=3800,name+': reward stays visible for about four seconds before fading, measured '+(timing.fade-timing.start)+'ms');
    assert.equal(await page.locator('#empty,#budget-button').count(),0,name+': final category goes directly to Budget');
    await page.reload();
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
