@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-12-07 — Manual purchase splits (revised design only):** Preserve adjusted amounts with one explicit remainder category. Category labels open the existing category chooser; rename/reselect preserves cents, add an unused category at zero, remove a non-remainder category by returning its cents to the remainder. Switch remainder without changing amounts; select another remainder before removing it. Use whole-dollar slider steps for speed, with tappable exact cent entry; retain exact values until deliberately edited, and send every residual cent only to the designated remainder. Prevent duplicate categories, validate exact cents server-side, preserve all prior accounting safeguards. **Next:** implement after explicit production go-ahead; core and mobile/desktop integration tests required. No app code or live state changed.
+**2026-12-07 — Manual purchase splits (revised design only):** Preserve adjusted amounts with one explicit remainder category. Category labels open the existing category chooser; rename/reselect preserves cents, add an unused category at zero, remove a non-remainder category by returning its cents to the remainder. Switch remainder without changing amounts; select another remainder before removing it. Use whole-dollar slider steps for speed, with tappable exact cent entry; retain exact values until deliberately edited, and send every residual cent only to the designated remainder. Prevent duplicate categories, validate exact cents server-side, preserve all prior accounting safeguards. Use one shared category editor across Full and Lite purchase editing (review, Budget, History, Calendar and merchant detail where available); reuse category chooser on plans without splitting forecasts, preserve Amazon evidence, and exclude transfers, payments and income. One shared reporting allocation resolver, original parent purchase counted once. **Next:** implement after explicit production go-ahead; core and mobile/desktop integration tests required. No app code or live state changed.
 
 **2026-12-07 — Longer Lite celebration (checks pending):** Increase the existing reward's minimum visible duration from 1.6 to 4 seconds, plus its unchanged 240 ms fade. Keep the native animation, all review-pass triggers, reduced-motion handling, immediate Budget rendering and interaction, and cancellation on navigation unchanged. Existing browser regression measures actual visible duration and verifies Budget readiness independently. **Next:** verify core/browser checks, merge and confirm Render deployment.
 
@@ -102,6 +102,10 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-12-07 — Universal transaction category editor (design only)
+
+Owner requests consistent category navigation across transaction surfaces. Proposed one reusable Full/Lite editor, shared allocation validation and reporting, identical split display and a simple unsplit default. Inventory existing Full transaction detail/History/Review and Lite review/Budget paths; keep plan category selection consistent without splitting forecast rows; preserve Amazon evidence and bank/forecast invariants. No application code or production deployment changed.
 
 ### 2026-12-07 — Whole-dollar split sliders (design only)
 
