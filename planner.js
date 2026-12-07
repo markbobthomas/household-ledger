@@ -180,6 +180,28 @@ function requestedReal(){return available()&&localStorage.getItem('household-led
 function live(){return Boolean(liveState&&liveSnapshot)}
 function snapshot(){return live()?liveSnapshot:window.HouseholdBankFeed.getSnapshot(dateToday())}
 function state(){return live()?liveState:demoState}
+function splitTrigger(row){
+ const A=window.HouseholdPurchaseAllocations;
+ if(!live()||!A?.eligible(row)||!window.HouseholdPurchaseEditor)return '';
+ const existing=Boolean(row.purchaseAllocation||row.amazonAllocation||row.splitNeedsReview||state().manualPurchaseSplits?.[row.id]);
+ return '<button type="button" class="btn purchase-split-trigger" data-open-purchase-split="'+escapeHTML(String(row.id))+'">'+
+  (existing?'Edit split':'Split purchase')+'</button>';
+}
+document.addEventListener('click',e=>{
+ const trigger=e.target.closest?.('[data-open-purchase-split]');
+ if(!trigger)return;
+ e.preventDefault();e.stopPropagation();
+ const id=trigger.dataset.openPurchaseSplit,row=model.records(state()).find(t=>String(t.id)===id);
+ const stored=state().manualPurchaseSplits?.[id],allocation=row?.purchaseAllocation||row?.amazonAllocation||stored;
+ if(!window.HouseholdPurchaseAllocations?.eligible(row)||!live())return;
+ const submit=async choice=>{
+  await window.HouseholdLiveSource.persistPurchaseSplit(id,choice);
+  forecastCache=null;serverPreparedForecast=null;historyDataCache=null;invalidatePreparedViews();render();
+ };
+ window.HouseholdPurchaseEditor.open({merchant:row.merchant,amountCents:Math.round(row.amount*100),
+  categories:model.categories(state()),category:row.category,allocation,
+  needsReview:row.splitNeedsReview,existing:Boolean(allocation),onSave:submit,onRemove:submit});
+});
 // Theme colors are display-only metadata; never rebuild forecasts on selection.
 function themeSelection(){
  const config=window.HouseholdLedgerTheme;
@@ -1078,19 +1100,23 @@ function detailHtml(bundle,s){
        '<option value="'+v+'"'+(ownerCreditKind===v?' selected':'')+'>'+label+'</option>').join('')+
       (ownerCreditKind?'<option value="reset">Review again</option>':'')+
      '</select><small data-actual-credit-status role="status"></small></label>':'',
-   categoryEditor='<label class="transaction-actual-category minimal-control-label"><span class="visually-hidden">Category</span>'+
+   categoryEditor=(resolved?.purchaseAllocation||resolved?.splitNeedsReview)&&live()?'<p>Split purchase · '+escapeHTML(assigned)+'</p>':'<label class="transaction-actual-category minimal-control-label"><span class="visually-hidden">Category</span>'+
     '<select data-actual-transaction-category="'+escapeHTML(String(row.id))+'" '+
      'aria-label="Category for '+escapeHTML(row.merchant||'Bank transaction')+'">'+
      selectCategories.map(c=>'<option value="'+escapeHTML(c)+'"'+
       (c===assigned?' selected':'')+'>'+escapeHTML(categoryLabel(c))+'</option>').join('')+
     '</select><small data-actual-category-status role="status"></small></label>';
-  const amazonInfo=Array.isArray(resolved?.amazonAllocation?.lines)?
+  const amazonInfo=Array.isArray(resolved?.purchaseAllocation?.lines)?
+    '<div class="panel mini-panel"><strong>Purchase categories</strong>'+
+     resolved.purchaseAllocation.lines.map(line=>'<div class="future-skip-line"><span>'+
+      escapeHTML(categoryLabel(line.category))+'</span><strong>'+cash(line.cents/100)+'</strong></div>').join('')+'</div>':
+    Array.isArray(resolved?.amazonAllocation?.lines)?
     '<div class="panel mini-panel" data-amazon-item-allocation><strong>Amazon item categories</strong>'+
      resolved.amazonAllocation.lines.map(line=>
       '<div class="future-skip-line"><span>'+escapeHTML(line.title)+
       ' · '+escapeHTML(categoryLabel(line.category))+'</span><strong>'+
       cash(line.cents/100)+'</strong></div>').join('')+
-     '<small>These items share one bank charge. Selecting a new category replaces this item split.</small></div>':'';
+     '<small>These items share one bank charge. Use Edit split to adjust allocations.</small></div>':'';
    const linkedPlans=window.HouseholdPlannerTransactions.historicalScheduleMatches(
    row,activeAccounts(s),state().predictions?.futureRecurringRules||[]);
   const linkedActions=linkedPlans.length?
@@ -1106,7 +1132,7 @@ function detailHtml(bundle,s){
    '<p class="transaction-detail-help">Bank amount and date are read-only. You can correct how an incoming credit is interpreted without changing the bank record. Future predictions are saved separately.</p>';
   return detailShell(row.merchant||'Bank transaction',
    'Bank history · '+cash(row.amount)+' · '+escapeHTML(dayLabel(row.date)),
-   summary+creditTypeEditor+categoryEditor+amazonInfo+transactionNoteForm(bankNoteKey(transactionDetail.account,row.id))+
+   summary+creditTypeEditor+categoryEditor+splitTrigger(resolved)+amazonInfo+transactionNoteForm(bankNoteKey(transactionDetail.account,row.id))+
     recurringDisclosure(linkedActions+(linkedPlans.length?'':recurringDraft?repeatingReviewForm(s):
      '<p class="transaction-detail-help">This bank transaction is read-only and cannot create a repeating plan.</p>')),
    'ACTUAL · BANK-RECORDED');
@@ -3053,13 +3079,13 @@ function historyPage(bundle,s){
    '<span class="history-row-hint ledger-row-hint ledger-transaction-action" aria-hidden="true">'+(isExpanded?'⌃':'›')+'</span></button>'+
    '<div class="ledger-row-category-wrap"><select class="schedule-row-category ledger-row-category" data-history-category="'+
     escapeHTML(String(t.id))+'" aria-label="Category for '+escapeHTML(t.merchant||'bank transaction')+
-    ' on '+escapeHTML(t.date)+'">'+
+    ' on '+escapeHTML(t.date)+'"'+(live()&&(t.purchaseAllocation||t.splitNeedsReview)?' disabled':'')+'>'+
     // Keep the full catalog available without injecting every option's
     // text into every bank row (which can make a merchant text search match
     // an unrelated row merely because e.g. "Mortgage" is an option).
     categories.map(c=>'<option value="'+escapeHTML(c)+'" label="'+escapeHTML(categoryLabel(c))+'"'+
      (c===t.category?' selected':'')+'></option>').join('')+
-   '</select></div><button type="button" class="transaction-note-trigger" data-edit-transaction-note="'+
+   '</select>'+splitTrigger(t)+'</div><button type="button" class="transaction-note-trigger" data-edit-transaction-note="'+
     escapeHTML(bankNoteKey(aid,t.id))+'" data-note-name="'+escapeHTML(t.merchant||'Bank transaction')+
     '" data-note-date="'+escapeHTML(t.date)+'" aria-label="'+
     escapeHTML(transactionNote(bankNoteKey(aid,t.id))?'Edit note for ':'Add note for ')+
@@ -3561,6 +3587,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
       .slice(0,3).map(c=>'<button type="button" class="review-category-chip" data-review-quick-category="'+
        escapeHTML(c)+'" aria-label="Save '+escapeHTML(c)+' category">'+
        escapeHTML(c)+'</button>').join('')+
+     (!item.isPlan?splitTrigger(model.records(state()).find(t=>String(t.id)===String(item.id))):'')+
      '<button type="button" class="review-skip" data-review-skip>Skip for now</button>'+
      '<button type="button" class="review-dismiss" data-review-dismiss-category="'+
       escapeHTML(reviewCategoryDecisionKey(item))+'">Dismiss</button></div>'))+

@@ -279,6 +279,15 @@ function persistCategory(transactionId,category,remember=false,basis=null){
   lastError='';return result;
  });
 }
+function persistPurchaseSplit(id,choice){
+ if(!live)return Promise.reject(Error('Connect Real Bank mode to save a private purchase split'));
+ return enqueue(async()=>{
+  const result=await request('/purchase-split',{...choice,id:String(id)});
+  if(result?.saved!==true||result.scope!=='purchase-split')throw Error('Purchase split save not acknowledged');
+  await installAfterRebase();
+  return result;
+ });
+}
 function deleteCategory(category){
  if(!live)return Promise.reject(new Error('Connect Real Bank mode to delete a category'));
  const task=enqueue(()=>request('/categories/delete',{category:String(category)}));
@@ -371,6 +380,6 @@ function bind(callbacks){
  if(localStorage.getItem(MODE)!=='demo')enter();
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={record,prepare};
-root.HouseholdLiveSource={bind,panel,warningBanner,persist,persistForecast,persistCreditKind,persistCategory,categoryEditBasis,deleteCategory,renameCategory,forgetCategoryRule,enterReal:enter,refresh,mode:selection,
+root.HouseholdLiveSource={bind,panel,warningBanner,persist,persistForecast,persistCreditKind,persistCategory,persistPurchaseSplit,categoryEditBasis,deleteCategory,renameCategory,forgetCategoryRule,enterReal:enter,refresh,mode:selection,
  get loading(){return loading},get error(){return lastError}};
 })(typeof window!=='undefined'?window:globalThis);

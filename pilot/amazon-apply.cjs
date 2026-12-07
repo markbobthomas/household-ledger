@@ -86,7 +86,7 @@ function prepare(result,before={},context={}){
  for(const proposal of mayAutoCategorize?result.suggestions||[]:[]){
   if(!proposal.suggestedCategory)continue;
   const id=proposal.transactionId;
-  if(allocations[id])continue;
+  if(allocations[id]||before.manualPurchaseSplits?.[id]||provenance[id]?.allocationMode==='single')continue;
   if(overrides[id]!==undefined&&overrides[id]!=='Uncategorized')continue;
   if(overrides[id]===proposal.suggestedCategory)continue;
   overrides[id]=proposal.suggestedCategory;
@@ -113,7 +113,7 @@ function prepare(result,before={},context={}){
   // saved-Notes action is allowed to replace that explicit choice.
   const replaceOther=context.replaceOther===true&&candidate.replaceOther===true&&
    overrides[id]==='Other';
-  if(allocations[id]||(overrides[id]!==undefined&&overrides[id]!=='Uncategorized'&&
+  if(allocations[id]||before.manualPurchaseSplits?.[id]||provenance[id]?.allocationMode==='single'||(overrides[id]!==undefined&&overrides[id]!=='Uncategorized'&&
    !replaceOther))continue;
   overrides[id]=candidate.category;
   provenance[id]={source:'amazon-rule',category:overrides[id]};

@@ -88,6 +88,8 @@ function build(state,prepared){
     cents:part.cents,source,...refundInfo,...editableIdentity(row,source),
     lineIndex:part.lineIndex,category:category.name,
     ...(row.purchaseAllocation?{purchaseAllocation:row.purchaseAllocation}:{}),
+    ...(row.amazonAllocation?{importedAllocation:row.amazonAllocation}:{}),
+    ...(row.type==='expense'&&row.amount>0&&!row.refundStatus?{purchaseTotalCents:Math.round(row.amount*100)}:{}),
     ...(row.splitNeedsReview?{splitNeedsReview:true}:{}),
     ...(row.splitRefundNeedsReview?{splitRefundNeedsReview:true}:{})});
   }

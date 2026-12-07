@@ -1189,7 +1189,10 @@ async function start(port=Number(env.PORT||8788)){
     '/ledger-icon-512.png':'image/png',
     '/lite.webmanifest':'application/manifest+json',
     '/brand-palette.css':'text/css; charset=utf-8',
-    '/ledger-presentation.js':'text/javascript; charset=utf-8'
+    '/ledger-presentation.js':'text/javascript; charset=utf-8',
+    '/purchase-allocations.js':'text/javascript; charset=utf-8',
+    '/purchase-editor.js':'text/javascript; charset=utf-8',
+    '/purchase-editor.css':'text/css; charset=utf-8'
    };
    if(req.method==='GET'&&Object.hasOwn(publicBrandTypes,requestPath)){
     let bytes;
@@ -1200,8 +1203,8 @@ async function start(port=Number(env.PORT||8788)){
       bytes=require('../scripts/brand-icons.cjs').renderIcon(requestPath.slice(1),theme);
      else if(requestPath==='/lite.webmanifest')
       bytes=require('../scripts/brand-icons.cjs').renderLiteManifest(theme);
-     else if(requestPath==='/ledger-presentation.js')
-      bytes=await fs.readFile(path.resolve(__dirname,'..','ledger-presentation.js'));
+     else if(['/ledger-presentation.js','/purchase-allocations.js','/purchase-editor.js','/purchase-editor.css'].includes(requestPath))
+      bytes=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)));
      else {
       const baseline=await fs.readFile(path.resolve(__dirname,'..',requestPath.slice(1)),'utf8');
       bytes=Buffer.from(baseline+'\n:root{'+Object.entries(theme).map(([key,color])=>
@@ -1317,7 +1320,7 @@ async function start(port=Number(env.PORT||8788)){
     // BEFORE ledger-data/planner initialization. Injecting in <head> previously
     // captured null dependency constants permanently, even on successful loads.
     page=page.replace(dependency,'<script>\n'+classifier+'\n</script>\n'+
-     '<script src="/pilot/data-source.js?v=household-conflict-rebase-v2"></script>');
+     '<script src="/pilot/data-source.js?v=purchase-splits-v1"></script>');
     body=Buffer.from(page);
    }
    res.writeHead(200,{'Content-Type':name.endsWith('.css')?'text/css':name.endsWith('.html')?'text/html; charset=utf-8':name.endsWith('.png')?'image/png':name.endsWith('.webmanifest')?'application/manifest+json':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self' https://cdn.plaid.com; script-src 'self' 'unsafe-inline' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; frame-src https://*.plaid.com; connect-src 'self' https://*.plaid.com; img-src 'self' data: https://*.plaid.com",
