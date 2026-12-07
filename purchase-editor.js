@@ -92,12 +92,19 @@
    instruction.textContent='Set each amount. Only the remainder category adjusts.';
    if(options.needsReview)instruction.textContent='The bank amount or a category changed. Recheck the split before saving. Previous allocations: '+(options.allocation?.lines||[]).map(l=>l.category+' '+currency(l.cents)).join('; ')+'.';
    save.textContent='Save split';save.onclick=()=>submit(false);
-   // Presentation only: keep the automatic remainder immediately after the first adjustable line.
+   // Presentation only: keep the automatic remainder after all adjustable lines.
    const ordered=draft.lines.filter(l=>l.category!==draft.remainder);
-   ordered.splice(1,0,draft.lines.find(l=>l.category===draft.remainder));
+   ordered.push(draft.lines.find(l=>l.category===draft.remainder));
    for(const line of ordered){
     const name=line.category,isRemainder=name===draft.remainder,block=create('div',undefined,'purchase-split-row'),top=create('div',undefined,'purchase-split-line');
-    const choose=picker(categories.filter(c=>c===name||!draft.lines.some(l=>l.category===c)),name,'Category '+name,v=>{draft=A.replace(draft,name,v);render()});
+    const choose=picker(categories,name,'Category '+name,v=>{
+      if(v!==name&&draft.lines.some(l=>l.category===v)){
+       // Swap labels, not amounts, when the selected category already has a row.
+       const swap=c=>c===name?v:c===v?name:c;
+       draft={...draft,remainder:swap(draft.remainder),lines:draft.lines.map(l=>({...l,category:swap(l.category)}))};
+      }else if(v!==name)draft=A.replace(draft,name,v);
+      render();
+     });
     const value=button(currency(line.cents),()=>{exactWrap.hidden=!exactWrap.hidden;if(!exactWrap.hidden){exact.value=(draft.lines.find(l=>l.category===name).cents/100).toFixed(2);update();exact.focus();exact.select()}},'purchase-split-amount');
     value.setAttribute('aria-label','Exact amount for '+name);value.disabled=isRemainder;
     const exactWrap=create('div',undefined,'purchase-split-exact'),exact=create('input');
@@ -116,7 +123,7 @@
      range=create('input');range.type='range';range.min='0';range.max=String(Math.floor(total/100));range.step='1';
      range.setAttribute('aria-label','Amount for '+name);range.disabled=total<100;
      range.oninput=()=>{try{draft=A.adjust(draft,name,Number(range.value)*100,true);exactWrap.hidden=true;status.textContent='';update()}catch(e){status.textContent=e.message}};
-     block.append(range,exactWrap,button('Use as remainder',()=>{draft=A.changeRemainder(draft,name);render()},'purchase-split-remainder-action'));
+     block.append(range,exactWrap);
     }
     controls.push({category:name,range,value,exact,apply,available});rows.append(block);
    }
