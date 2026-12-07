@@ -40,10 +40,10 @@ module.exports=(async()=>{
    await d.getByRole('button',{name:'Apply'}).click();
    assert.equal(await d.getByRole('button',{name:'Exact amount for Shopping'}).textContent(),'$30.47');
    assert.equal(await d.getByRole('button',{name:'Exact amount for Groceries'}).textContent(),'$49.75');
-   await d.locator('.purchase-split-row').filter({has:d.getByRole('combobox',{name:'Category Dining'})}).getByRole('button',{name:'Use as remainder'}).click();
+   await d.locator('.purchase-split-row').filter({has:page.getByRole('combobox',{name:'Category Dining'})}).getByRole('button',{name:'Use as remainder'}).click();
    assert.deepEqual(await order(),['Groceries','Dining','Shopping']);
    assert.equal(await d.getByRole('button',{name:'Exact amount for Dining'}).textContent(),'$20.01');
-   await d.locator('.purchase-split-row').filter({has:d.getByRole('combobox',{name:'Category Groceries'})}).getByRole('button',{name:'Use as remainder'}).click();
+   await d.locator('.purchase-split-row').filter({has:page.getByRole('combobox',{name:'Category Groceries'})}).getByRole('button',{name:'Use as remainder'}).click();
    assert.deepEqual(await order(),['Shopping','Groceries','Dining']);
    await d.getByRole('button',{name:'Save split'}).click();
    await d.waitFor({state:'detached'});
