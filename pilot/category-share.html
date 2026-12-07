@@ -124,6 +124,19 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
    and category choices vary. The review content has scroll clearance. */
 .review-actions{position:fixed;z-index:10;bottom:0;left:50%;transform:translateX(-50%);width:min(540px,100%);padding:10px 18px calc(12px + env(safe-area-inset-bottom));background:#f3f5f7;border-top:1px solid #dce3e9;box-shadow:0 -6px 18px #15202c0a}
 .review-actions .buttons>button{flex:1 1 0;min-width:0;min-height:48px}
+/* A one-shot reward, independent of Budget's network request and layout. */
+.budget-reward{position:fixed;z-index:20;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);width:min(310px,calc(100% - 36px));padding:17px 18px 15px;text-align:center;background:#fff;border:1px solid var(--ledger-pink);border-radius:24px;box-shadow:0 10px 35px #26352724;pointer-events:none}
+.reward-art{position:relative;width:148px;height:105px;margin:0 auto 4px;isolation:isolate}
+.reward-art svg{display:block;width:100%;height:100%;overflow:visible}
+.reward-house{transform-origin:74px 83px;animation:reward-hop 1050ms cubic-bezier(.22,.8,.3,1) both}
+.reward-spark{transform-box:fill-box;transform-origin:center;animation:reward-spark 1200ms ease-out both}
+.reward-spark:nth-child(2n){animation-delay:90ms}
+.reward-spark:nth-child(3n){animation-delay:180ms}
+.reward-title{font-size:23px;letter-spacing:-.04em;font-weight:800;color:var(--ledger-green-ink)}
+.reward-detail{font-size:13px;color:#656b63;margin:5px 0 0}
+@keyframes reward-hop{0%{transform:scale(.78) translateY(6px)}32%{transform:translateY(-11px) rotate(-7deg)}57%{transform:translateY(1px) rotate(5deg) scale(1.04,.95)}78%{transform:translateY(-4px) rotate(-2deg)}100%{transform:none}}
+@keyframes reward-spark{0%{opacity:0;transform:scale(.25)}28%{opacity:1;transform:scale(1.22)}72%{opacity:1;transform:scale(1)}100%{opacity:.75;transform:scale(.9)}}
+@media(prefers-reduced-motion:reduce){.reward-house,.reward-spark{animation:none}}
 @media(max-width:430px){.card{padding:18px 15px}.buttons{align-items:stretch;flex-wrap:wrap}.buttons>button{flex:1 1 130px}.brand{font-size:14px;letter-spacing:0}}
 
 </style></head><body><main>
@@ -162,7 +175,31 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 <p id="feedback" class="status" role="status" aria-live="polite"></p>
 <div class="review-actions"><div class="buttons"><button id="skip" class="secondary" type="button">Skip for now</button><button id="reload" class="secondary" type="button">Refresh</button></div></div>
 </section>
-<section id="budget" class="hide"><h1>Our budget</h1><p id="budget-period" class="muted context"></p>
+<section id="budget" class="hide"><div id="budget-reward" class="budget-reward hide" role="status" aria-live="polite" aria-atomic="true">
+<div class="reward-art" aria-hidden="true"><svg viewBox="0 0 148 105" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g fill="var(--ledger-pink)">
+<path class="reward-spark" d="M22 19c-5-8-17 1 0 12 17-11 5-20 0-12Z"/>
+<path class="reward-spark" d="M124 19c-4-7-15 1 0 10 15-9 4-17 0-10Z"/>
+<circle class="reward-spark" cx="16" cy="71" r="3"/><circle class="reward-spark" cx="128" cy="66" r="3.5"/>
+<path class="reward-spark" d="m35 5 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+</g>
+<g fill="var(--ledger-green)">
+<path class="reward-spark" d="m112 3 2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5Z"/>
+<path class="reward-spark" d="m11 42 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+<path class="reward-spark" d="m137 40 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+</g>
+<ellipse cx="74" cy="93" rx="30" ry="4" fill="var(--ledger-green)" opacity=".15"/>
+<g class="reward-house">
+<path d="M43 46 74 21 105 46v35a8 8 0 0 1-8 8H51a8 8 0 0 1-8-8Z" fill="var(--ledger-pink)" stroke="var(--ledger-green-ink)" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="m37 49 37-30 37 30" stroke="var(--ledger-green-ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M72 33v19m5-16c-8-5-13 3-5 7s10 9-2 7" stroke="var(--ledger-green-ink)" stroke-width="2" stroke-linecap="round"/>
+<circle cx="60" cy="63" r="2.7" fill="var(--ledger-green-ink)"/><circle cx="88" cy="63" r="2.7" fill="var(--ledger-green-ink)"/>
+<path d="M68 71q6 7 12 0" stroke="var(--ledger-green-ink)" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="53" cy="70" r="4" fill="#fff" opacity=".65"/><circle cx="95" cy="70" r="4" fill="#fff" opacity=".65"/>
+</g></svg></div>
+<div class="reward-title">You did it!</div><p class="reward-detail" id="reward-detail">Getting your budget ready…</p>
+</div>
+<h1>Our budget</h1><p id="budget-period" class="muted context"></p>
 <div class="card"><div class="tiny">BUDGET LEFT THIS MONTH</div><div id="budget-total" class="budget-total"></div>
 <div id="budget-sub" class="budget-sub"></div></div>
 <p class="subhead">Spending by category</p><div id="budget-rows" class="card"></div>
@@ -195,8 +232,23 @@ const $=id=>document.getElementById(id);
 const presentation=window.HouseholdLedgerPresentation;
 const manage=location.pathname==='/categorize/manage',token=location.hash.slice(1);
 let view={items:[],categories:[]},revision='',index=0,busy=false,budgetLoading=false,link='',budgetData=null;
+let rewardTimer=0,rewardStarted=0;
+function hideReward(){clearTimeout(rewardTimer);$('budget-reward').classList.add('hide')}
+function startReward(){
+ hideReward();rewardStarted=performance.now();text('reward-detail','Getting your budget ready…');
+ $('budget-reward').classList.remove('hide');
+}
+function finishReward(){
+ if($('budget-reward').classList.contains('hide'))return;
+ text('reward-detail','All categorized. Nice work!');
+ // Let the short animation finish without delaying or blocking Budget.
+ rewardTimer=setTimeout(hideReward,Math.max(500,1500-(performance.now()-rewardStarted)));
+}
 const text=(id,s)=>$(id).textContent=String(s??'');
-const show=which=>['owner','review','budget','error'].forEach(id=>$(id).classList.toggle('hide',id!==which));
+const show=which=>{
+ if(which!=='budget')hideReward();
+ ['owner','review','budget','error'].forEach(id=>$(id).classList.toggle('hide',id!==which));
+};
 function money(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Math.abs(Number(v)||0))}
 function signedMoney(v){return Number(v)<0?'−'+money(v):money(v)}
 // An Amazon product description already appears under a clearly named source;
@@ -281,11 +333,11 @@ function chip(name,item){
  b.onclick=()=>save(item,name);
  return b;
 }
-async function render(){
+async function render(completed=false){
  text('count',view.items.length+' left');$('count').hidden=false;
  // A completed or fully skipped pass goes straight to the existing Budget.
  // Skips are still temporary; Back to categorizing restarts the live queue.
- if(index>=view.items.length)return showBudget();
+ if(index>=view.items.length)return showBudget([],completed&&view.items.length===0);
  const item=view.items[index];show('review');
  text('meta',(item.kind==='amazon-item'?'AMAZON ITEM':item.kind==='transaction'?'TRANSACTION':'UPCOMING PAYMENT')+' · '+(item.date||'Date not set'));
  appendRefundBadge($('meta'),item);
@@ -312,11 +364,11 @@ async function render(){
  $('more').open=false;
  text('feedback','');
 }
-async function load(restart=false){
+async function load(restart=false,completed=false){
  const data=await api('/api/share/categorize',undefined,true);
  view=data;revision=data.revision||revision;
  if(restart)index=0;
- await render();
+ await render(completed);
 }
 function currentNoteChanged(item){return $('shared-note').value!==displayedNote(item.editableNote)}
 async function writeNote(item){
@@ -343,7 +395,7 @@ async function save(item,category){
  try{
   if(currentNoteChanged(item))await writeNote(item);
   await api('/api/share/categorize',{kind:item.kind,id:item.id,category},true);
-  await load();
+  await load(false,true);
  }catch(e){text('feedback',e.message+'. Category not saved.');if(/changed|refresh/i.test(e.message))try{await load()}catch{}}
  finally{busy=false;disableEdits(false)}
 }
@@ -365,13 +417,14 @@ async function restartReview(errorTarget='feedback',fatal=false){
  finally{busy=false;disableEdits(false)}
 }
 $('reload').onclick=()=>restartReview('feedback');
-async function showBudget(expandedCategories=[]){
+async function showBudget(expandedCategories=[],celebrate=false){
  if(budgetLoading)return;
  budgetLoading=true;$('budget-back').disabled=true;
  if(!Array.isArray(expandedCategories))expandedCategories=[];
  const entering=$('budget').classList.contains('hide');
  show('budget');
  if(entering)window.scrollTo(0,0);
+ if(celebrate&&entering)startReward();else hideReward();
  text('budget-total','Loading…');text('budget-sub','');$('budget-rows').replaceChildren();
  text('budget-error','');
  try{
@@ -527,7 +580,8 @@ async function showBudget(expandedCategories=[]){
    }
    $('budget-rows').append(block);
   }
- }catch(e){text('budget-total','Unavailable');text('budget-error',e.message)}
+  finishReward();
+ }catch(e){hideReward();text('budget-total','Unavailable');text('budget-error',e.message)}
  finally{budgetLoading=false;$('budget-back').disabled=false}
 }
 $('budget-back').onclick=()=>restartReview('feedback',true);
