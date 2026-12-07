@@ -2273,8 +2273,17 @@ async function start(port=Number(env.PORT||8788)){
      let next;
      try{next=require('./amazon-evidence.cjs').confirmCombined(state.transactions,before,body)}
      catch(error){return respond(error.httpStatus||400,{error:String(error.message||'Unable to verify payment').slice(0,180)})}
-     state.ledgerAdjustments=next;
-     try{await save()}catch(error){state.ledgerAdjustments=before;return respond(503,{error:'Could not save verified products'})}
+     const original={...before,predictions:structuredClone(before.predictions||{})};
+     let forecastSaved=false;
+     try{
+      await saveForecast(next.predictions,expected);forecastSaved=true;
+      state.ledgerAdjustments={...next,predictions:state.ledgerAdjustments.predictions};
+      await save();
+     }catch(error){
+      state.ledgerAdjustments=original;
+      if(forecastSaved)try{await saveForecast(original.predictions)}catch{}
+      return respond(error.httpStatus||503,{error:error.httpStatus?error.message:'Could not save verified products'});
+     }
      return respond(200,{saved:true,scope:'amazon-combined-products'});
     }
     const categories=savedCategoryChoices(before.predictions,before.customCategories,
