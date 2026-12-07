@@ -10,7 +10,7 @@ const Categorization=root.HouseholdCategorization||(typeof require==='function'?
 // bank payload arrives, after the following parser-blocking script has run.
 const dataModel=()=>root.HouseholdLedgerData||
  (typeof require==='function'?require('../ledger-data.js'):null);
-let host=null,live=false,loading=false,writeQueue=Promise.resolve(),loadedAccount=null,lastError='',lastErrorKind='bank',serverRevision='',writeGeneration=0;
+let host=null,live=false,loading=false,writeQueue=Promise.resolve(),loadedAccount=null,lastError='',lastErrorKind='bank',serverRevision='',serverForecastRevision='',writeGeneration=0;
 // A refreshed household snapshot invalidates queued edits derived from the old one.
 function enqueue(work){
  const generation=writeGeneration;
@@ -78,9 +78,11 @@ async function request(path,body,{revision=serverRevision,track=true}={}){
  if(!ct.includes('application/json'))throw Error('The private bank server is temporarily unavailable or updating. Try saving again after reopening the page.');
  let result;try{result=await response.json()}catch{throw Error('Bank server response could not be read')}
  if(!response.ok){const error=Error(result.error||'Bank server request failed');error.code=result.code;error.status=response.status;throw error}
- const header=response.headers.get('x-ledger-revision'),nextRevision=typeof header==='string'&&/^[a-f0-9]{64}$/i.test(header)?header:'';
- if(track&&nextRevision)serverRevision=nextRevision;
- return track?result:{result,revision:nextRevision};
+ const validRevision=header=>typeof header==='string'&&/^[a-f0-9]{64}$/i.test(header)?header:'';
+ const nextRevision=validRevision(response.headers.get('x-ledger-revision')),
+  forecastRevision=validRevision(response.headers.get('x-ledger-forecast-revision'));
+ if(track&&nextRevision){serverRevision=nextRevision;serverForecastRevision=forecastRevision}
+ return track?result:{result,revision:nextRevision,forecastRevision};
 }
 function record(t,account){
  const amount=Number(t.amount),pfc=t.category||null;
@@ -144,7 +146,7 @@ function prepare(payload,asOf=today()){
   syncIssues:Array.isArray(payload.syncIssues)?payload.syncIssues:[]};
 }
 async function enter(){
- if(loading)return;serverRevision='';loading=true;lastError='';lastErrorKind='bank';localStorage.setItem(MODE,'real');
+ if(loading)return;serverRevision='';serverForecastRevision='';loading=true;lastError='';lastErrorKind='bank';localStorage.setItem(MODE,'real');
  // The last preference is Real: do not briefly show fictional balances or
  // "bank not connected" while the authenticated bank snapshot loads.
  host.render();
@@ -234,6 +236,23 @@ function categoryEditBasis(current,id,remember=false){
   current.amazonAllocations?.[id]??null,current.humanConfirmedCategoryIds?.includes(String(id))??null,
   remember&&row.type==='expense'?current.learning?.categoryRules?.[model.categoryRuleKey(row)]??null:null]);
 }
+// A successful conflict retry must install the whole authoritative snapshot
+// before its global revision can authorize any later full-settings save.
+async function installAfterRebase(){
+ writeGeneration++;
+ try{
+  const confirmed=await request('',undefined,{track:false});
+  if(!confirmed.revision||!live)throw Error('Snapshot unavailable');
+  const updated=prepare(confirmed.result);
+  host.enterReal(updated.state,updated.snapshot,updated.preparedForecast);
+  loadedAccount=updated.account;serverRevision=confirmed.revision;
+  serverForecastRevision=confirmed.forecastRevision;
+  lastError='';
+ }catch(_refreshError){
+  // The write was confirmed, but never authorize another stale snapshot.
+  lastErrorKind='refresh';lastError='Reload Ledger to refresh the other household changes.';
+ }
+}
 function persistCategory(transactionId,category,remember=false,basis=null){
  if(!live)return Promise.reject(new Error('Connect Real Bank mode to save a private category'));
  const id=String(transactionId),body={transactionId:id,category,...(remember?{remember:true}:{})};
@@ -253,21 +272,8 @@ function persistCategory(transactionId,category,remember=false,basis=null){
    const retry=await request('/category',body,{revision:latest.revision,track:false});
    result=retry.result;
    if(!acknowledged(result))throw Error('Bank category change was not acknowledged');
-   // The save is confirmed. Replace the stale view with authoritative data
-   // before adopting its revision; never allow queued old snapshots to use it.
-   writeGeneration++;
-   try{
-    const confirmed=await request('',undefined,{track:false});
-    if(!confirmed.revision||!live)throw Error('Snapshot unavailable');
-    const updated=prepare(confirmed.result);
-    host.enterReal(updated.state,updated.snapshot,updated.preparedForecast);
-    loadedAccount=updated.account;serverRevision=confirmed.revision;
-   }catch(_refreshError){
-    // A confirmed save is not a failed edit. Keep the old revision so that
-    // stale full-snapshot writes still fail safely until reload.
-    lastErrorKind='refresh';lastError='Reload Ledger to refresh the other household changes.';
-    return result;
-   }
+   await installAfterRebase();
+   return result;
   }
   if(!acknowledged(result))throw Error('Bank category change was not acknowledged');
   lastError='';return result;
@@ -308,15 +314,33 @@ function persistForecast(predictions){
  // Encrypted planning preferences are distinct from the read-only source
  // bank transactions and from historical category corrections.
  const body={predictions:JSON.parse(JSON.stringify(predictions||{}))};
- const task=enqueue(()=>request('/forecasts',body));
+ const acknowledged=result=>result?.saved===true&&result.scope==='predictions';
+ const task=enqueue(async()=>{
+  // Read at queue execution: earlier confirmed writes from this device have
+  // advanced the baseline. Never use a revision from a rejected response.
+  const basis=serverForecastRevision;
+  let result;
+  try{result=await request('/forecasts',body)}catch(error){
+   if(error.status!==409||error.code!=='STALE_LEDGER'||!basis)throw error;
+   const latest=await request('',undefined,{track:false});
+   if(!latest.revision||!latest.result.connected||!live)throw error;
+   if(latest.forecastRevision!==basis)
+    throw Error('Forecast settings changed since this page loaded. Reload Ledger to review the latest predictions before trying again.');
+   // The exact forecast snapshot and account scope are unchanged; only other
+   // household settings changed. Preserve those via the scoped endpoint.
+   // The original global server gate still rejects a race after this read.
+   const retry=await request('/forecasts',body,{revision:latest.revision,track:false});
+   result=retry.result;
+   if(!acknowledged(result))throw Error('The forecast update was not acknowledged');
+   await installAfterRebase();
+   return result;
+  }
+  if(!acknowledged(result))throw Error('The forecast update was not acknowledged');
+  lastError='';return result;
+ });
  // A failed forecast save must reject its own action, but should not poison
  // unrelated subsequent bank refreshes or later successful forecast saves.
- return task.then(result=>{
-  if(!result||result.saved!==true||result.scope!=='predictions')
-   throw Error('The forecast update was not acknowledged');
-  lastError='';
-  return result;
- }).catch(error=>{
+ return task.catch(error=>{
   // Forecast-validation errors are NOT Plaid login problems.
   lastErrorKind='save';
   lastError='The predicted transaction could not be saved: '+error.message;

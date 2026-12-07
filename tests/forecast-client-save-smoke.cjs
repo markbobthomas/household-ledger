@@ -11,16 +11,18 @@ const data={
 };
 let mode='demo',errorOnce=true,networkFailureOnce=false,networkFailureAlways=false;
 let serverRevision='a'.repeat(64),successfulSaves=0,raceAfterRead=false;
-const requests=[];
+const requests=[],crypto=require('node:crypto');
+const forecastToken=()=>crypto.createHash('sha256').update(JSON.stringify([data.adjustments.predictions,data.accounts.map(a=>a.id)])).digest('hex');
 function response(status,body){
+ const rev=serverRevision,forecast=forecastToken();
  return {status,ok:status>=200&&status<300,
-  headers:{get:name=>name==='x-ledger-revision'?serverRevision:'application/json'},json:async()=>body};
+  headers:{get:name=>name==='x-ledger-revision'?rev:name==='x-ledger-forecast-revision'?forecast:'application/json'},json:async()=>body};
 }
 const fetch=async(uri,options={})=>{
  requests.push({uri,options});
  if(uri==='/api/ledger'){
   const snapshot=response(200,JSON.parse(JSON.stringify(data))),revision=serverRevision;
-  if(raceAfterRead){raceAfterRead=false;serverRevision='e'.repeat(64);snapshot.headers.get=name=>name==='x-ledger-revision'?revision:'application/json'}
+  if(raceAfterRead){raceAfterRead=false;serverRevision='e'.repeat(64)}
   return snapshot;
  }
  if(uri==='/api/ledger/category'){
@@ -34,6 +36,8 @@ const fetch=async(uri,options={})=>{
  if(networkFailureAlways)throw new TypeError('Load failed');
  if(networkFailureOnce){networkFailureOnce=false;throw new TypeError('Load failed')}
  if(errorOnce){errorOnce=false;return response(503,{error:'Forecast settings temporarily unavailable'})}
+ if(options.headers['X-Ledger-Revision']!==serverRevision)return response(409,{code:'STALE_LEDGER',error:'Reload Ledger'});
+ data.adjustments.predictions=JSON.parse(options.body).predictions;
  successfulSaves++;
  serverRevision=String.fromCharCode(97+successfulSaves).repeat(64);
  return response(200,{saved:true,scope:'predictions'});
@@ -126,5 +130,31 @@ vm.runInNewContext(script,{window:root,globalThis:root,document,localStorage,
  await assert.rejects(source.persistCategory(id,'Groceries',false,basis),/Reload Ledger/);
  assert.equal(count()-raceStart,2,'No unbounded conflict retries');
  assert.equal(data.adjustments.categoryOverrides[id],'Shopping');
+ // Reload the fixture after the previous true category conflict.
+ await source.enterReal();
+ const forecastCount=()=>requests.filter(r=>r.uri==='/api/ledger/forecasts').length;
+ let n=forecastCount();
+ data.adjustments.categoryOverrides[id]='Dining';serverRevision='a'.repeat(64);
+ const proposed={cashCushion:1500};
+ assert.equal((await source.persistForecast(proposed)).saved,true);
+ assert.equal(forecastCount()-n,2,'An unrelated category edit triggers exactly one forecast retry');
+ assert.equal(loaded.predictions.cashCushion,1500);
+ assert.equal(loaded.categoryOverrides[id],'Dining','The newer category is preserved and visible');
+ n=forecastCount();
+ data.adjustments.predictions={cashCushion:1600};serverRevision='b'.repeat(64);
+ await assert.rejects(source.persistForecast({cashCushion:1700}),/Forecast settings changed/);
+ assert.equal(forecastCount()-n,1,'Do not replay a genuinely stale forecast snapshot');
+ assert.equal(data.adjustments.predictions.cashCushion,1600);
+ await source.enterReal();
+ n=forecastCount();
+ data.adjustments.categoryOverrides[id]='Shopping';serverRevision='c'.repeat(64);raceAfterRead=true;
+ await assert.rejects(source.persistForecast({cashCushion:1700}),/Reload Ledger/);
+ assert.equal(forecastCount()-n,2,'A race after the fresh read still fails closed');
+ assert.equal(data.adjustments.predictions.cashCushion,1600);
+ await source.enterReal();
+ n=forecastCount();
+ data.accounts.push({id:'another-fictional',name:'Another fictional account',type:'depository'});serverRevision='d'.repeat(64);
+ await assert.rejects(source.persistForecast({cashCushion:1700}),/Forecast settings changed/);
+ assert.equal(forecastCount()-n,1,'Account-scope changes prevent replay');
  console.log('PASS private forecast client: encrypted-only edits, in-order writes, one idempotent Safari Load failed retry, and actionable connection errors');
 })().catch(e=>{console.error(e);process.exitCode=1});
