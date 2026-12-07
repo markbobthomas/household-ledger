@@ -107,7 +107,7 @@ module.exports=(async()=>{
       ...(server.pendingBudgetCategory==='Groceries'?[{
        id:'fixture-pending',lineIndex:null,category:'Groceries',
        accountLabel:'Visa ••1234',editableNote:server.pendingBudgetNote,date:'2026-11-23',
-       merchant:'Amazon',source:'pending',cents:1025}]:[]),
+       merchant:'Amazon',source:'pending',cents:1025,purchaseTotalCents:1025}]:[]),
       {date:'2026-11-23',merchant:'Fictional planned charge',source:'expected',cents:1200}]},
      {name:'Dining',spentCents:server.budgetCategory==='Dining'?3025:0,
       pendingCents:0,expectedCents:0,usedCents:server.budgetCategory==='Dining'?3025:0,
@@ -189,6 +189,17 @@ module.exports=(async()=>{
    // restart at the first still-uncategorized purchase.
    await page.getByRole('button',{name:'Skip for now'}).click();
    await page.locator('#review').getByText('Fictional second purchase',{exact:true}).waitFor();
+   await page.locator('#review-split').click();
+   const reviewSplit=page.locator('#review [data-purchase-split-editor]');
+   await reviewSplit.waitFor();
+   assert.equal(await page.locator('#quick').isVisible(),false,name+': regular choices are replaced by inline split');
+   assert.equal(await page.locator('dialog').count(),0,name+': no split pop-out');
+   assert.equal(await reviewSplit.locator('.purchase-split-row').nth(0).locator('input[type=range]').count(),1);
+   assert.equal(await reviewSplit.locator('.purchase-split-row').nth(1).locator('.purchase-split-remainder').count(),1);
+   await reviewSplit.getByRole('button',{name:'Cancel',exact:true}).click();
+   await reviewSplit.waitFor({state:'detached'});
+   assert.equal(await page.locator('#quick').isVisible(),true);
+   assert.equal(server.writeCount,0,name+': canceling the inline review split makes no write');
    const secondSkip=await skipPosition();
    assert.ok(Math.abs(secondSkip.x-firstSkip.x)<1&&
     Math.abs(secondSkip.y-firstSkip.y)<1&&
@@ -420,6 +431,13 @@ module.exports=(async()=>{
     name+': pending edit opens its existing category');
    assert.equal(await page.locator('.budget-edit-form textarea').inputValue(),'Pending purchase note with an unusually long item description that should truncate while Amazon remains legible',
     name+': pending note remains editable');
+   await page.locator('.budget-edit-form .purchase-split-trigger').click();
+   const budgetSplit=page.locator('.budget-edit-form [data-purchase-split-editor]');
+   await budgetSplit.waitFor();
+   assert.equal(await page.locator('.budget-edit-form > select').isDisabled(),true);
+   await budgetSplit.getByRole('button',{name:'Cancel',exact:true}).click();
+   await budgetSplit.waitFor({state:'detached'});
+   assert.equal(await page.locator('.budget-edit-form > select').isDisabled(),false);
    await page.locator('.budget-edit-form select').selectOption('Shopping');
    await page.locator('.budget-edit-form textarea').fill('Corrected pending note');
    await page.locator('.budget-edit-form button.primary').click();
