@@ -2177,10 +2177,14 @@ async function start(port=Number(env.PORT||8788)){
     let renamed;
     try{renamed=M.renameCategory(decision,body.from,body.to)}
     catch(error){return respond(400,{error:String(error.message||error)})}
+    if(['Uncategorized','Income','Transfer','Savings'].includes(renamed.to)&&Object.values(before.manualPurchaseSplits||{}).some(a=>a.lines?.some(l=>l.category===renamed.from)))
+     return respond(409,{error:'A category used in a purchase split must remain a spending category.'});
     try{
      await saveForecast(decision.predictions);
      state.ledgerAdjustments={...before,predictions:decision.predictions,
       categoryOverrides:decision.categoryOverrides,learning:decision.learning,
+       manualPurchaseSplits:Object.fromEntries(Object.entries(before.manualPurchaseSplits||{}).map(([id,a])=>
+        [id,{...a,remainder:a.remainder===renamed.from?renamed.to:a.remainder,lines:(a.lines||[]).map(l=>({...l,category:l.category===renamed.from?renamed.to:l.category}))}])),
        amazonAllocations:Object.fromEntries(Object.entries(before.amazonAllocations||{}).map(([id,a])=>
         [id,{...a,lines:(a.lines||[]).map(l=>({...l,category:l.category===renamed.from?renamed.to:l.category}))}]))};
      await save();
@@ -2212,6 +2216,8 @@ async function start(port=Number(env.PORT||8788)){
     let removed;
     try{removed=M.removeCategory(decision,body.category)}
     catch(error){return respond(400,{error:String(error.message||error)})}
+    if(Object.values(before.manualPurchaseSplits||{}).some(a=>a.lines?.some(l=>l.category===removed)))
+     return respond(409,{error:'Reassign this category in its purchase splits before deleting it.'});
     try{
      await saveForecast(decision.predictions);
      state.ledgerAdjustments={...before,predictions:decision.predictions,
@@ -2404,7 +2410,7 @@ async function start(port=Number(env.PORT||8788)){
      preservedAmazon={...(previousPrivate.amazonAllocations||{})},
      preservedSplits={...(previousPrivate.manualPurchaseSplits||{})};
     for(const id of Object.keys(preservedSplits)){
-     if(!body.categoryOverrides||body.categoryOverrides[id]!==previousPrivate.categoryOverrides?.[id])
+     if(body.categoryOverrides&&body.categoryOverrides[id]!==previousPrivate.categoryOverrides?.[id])
       return respond(409,{error:'Edit or remove this purchase split explicitly.'});
     }
     if(body.categoryOverrides)for(const id of new Set([
@@ -2420,7 +2426,7 @@ async function start(port=Number(env.PORT||8788)){
      if(body.categoryOverrides[id]===undefined)delete preservedOrigins[id];
      else preservedOrigins[id]={source:'manual',category:body.categoryOverrides[id]};
     }
-    state.ledgerAdjustments={...Object.fromEntries(allowed.filter(k=>body[k]!==undefined).map(k=>[k,body[k]])),
+    state.ledgerAdjustments={...previousPrivate,...Object.fromEntries(allowed.filter(k=>body[k]!==undefined).map(k=>[k,body[k]])),
      amazonAllocations:preservedAmazon,manualPurchaseSplits:preservedSplits,
      amazonEvidence:preservedEvidence,categoryProvenance:preservedOrigins};
     await save();

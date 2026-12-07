@@ -90,7 +90,7 @@ function build(state,prepared){
     ...(row.purchaseAllocation?{purchaseAllocation:row.purchaseAllocation}:{}),
     ...(row.amazonAllocation?{importedAllocation:row.amazonAllocation}:{}),
     ...(row.type==='expense'&&row.amount>0&&!row.refundStatus?{purchaseTotalCents:Math.round(row.amount*100)}:{}),
-    ...(row.splitNeedsReview?{splitNeedsReview:true}:{}),
+    ...(row.splitNeedsReview?{splitNeedsReview:true,purchaseAllocation:ledger.manualPurchaseSplits?.[row.id]}:{}),
     ...(row.splitRefundNeedsReview?{splitRefundNeedsReview:true}:{})});
   }
  }

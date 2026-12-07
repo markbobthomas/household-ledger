@@ -12,9 +12,9 @@ const token='a'.repeat(64);
 module.exports=(async()=>{
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
-  if(url.pathname==='/ledger-presentation.js'){
-   res.writeHead(200,{'Content-Type':'text/javascript'});
-   return res.end(fs.readFileSync(path.join(__dirname,'../ledger-presentation.js'),'utf8'));
+  if(['/ledger-presentation.js','/purchase-allocations.js','/purchase-editor.js','/purchase-editor.css'].includes(url.pathname)){
+   res.writeHead(200,{'Content-Type':url.pathname.endsWith('.css')?'text/css':'text/javascript'});
+   return res.end(fs.readFileSync(path.join(__dirname,'..',url.pathname.slice(1)),'utf8'));
   }
   if(url.pathname==='/brand-palette.css'){
    res.writeHead(200,{'Content-Type':'text/css'});
@@ -59,7 +59,7 @@ module.exports=(async()=>{
       {label:'Saved note',text:server.note},
       {label:'Amazon product details',text:'Possible Amazon: Fictional lunch bag'}
      ],suggested:null}]:[]),...(server.addSecond?[{kind:'transaction',id:'fixture-2',
-      merchant:'Fictional second purchase',date:'2026-11-18',amount:16.75,
+      merchant:'Fictional second purchase',date:'2026-11-18',amount:16.75,purchaseTotalCents:1675,
       category:'Other',reason:'Missing category',notes:[],editableNote:'',suggested:null}]:[])]});
   if(url.pathname==='/api/share/categorize'&&req.method==='POST'){
    const chunks=[];req.on('data',x=>chunks.push(x));return req.on('end',()=>{

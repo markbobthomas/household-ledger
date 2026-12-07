@@ -52,7 +52,7 @@
     const line=draft.lines.find(l=>l.category===category),rem=draft.lines.find(l=>l.category===draft.remainder);
     if(!line||!rem)continue;
     value.textContent=currency(line.cents);
-    if(range){range.max=String(Math.floor(total/100));range.value=String(Math.min(Math.floor(total/100),Math.round(line.cents/100)))}
+    if(range){range.max=String(Math.floor((line.cents+rem.cents)/100));range.value=String(Math.min(Math.floor((line.cents+rem.cents)/100),Math.floor(line.cents/100)))}
     if(available)available.textContent='Available '+currency(line.cents+rem.cents);
     if(apply&&exact){const cents=A.parseExact(exact.value);apply.disabled=cents===null||cents>line.cents+rem.cents}
    }

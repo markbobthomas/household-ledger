@@ -150,9 +150,10 @@ function change(state,choice,allowedCategories){
   if(before.manualPurchaseSplits?.[choice.id])throw Error('Edit or remove this purchase split explicitly');
   const overrides={...(before.categoryOverrides||{}),[choice.id]:choice.category};
   const amazonAllocations={...(before.amazonAllocations||{})};
-  delete amazonAllocations[choice.id];
+  const explicitSingle=before.categoryProvenance?.[choice.id]?.allocationMode==='single';
+  if(!explicitSingle)delete amazonAllocations[choice.id];
   const categoryProvenance={...(before.categoryProvenance||{}),
-   [choice.id]:{source:'manual',category:choice.category}};
+   [choice.id]:{source:'manual',category:choice.category,...(explicitSingle?{allocationMode:'single'}:{})}};
   return {...before,categoryOverrides:overrides,amazonAllocations,categoryProvenance};
  }
  const key={schedule:'futureRecurringRules',oneoff:'futureTransactionAdds',bill:'paymentBills'}[choice.kind];
