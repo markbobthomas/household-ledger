@@ -325,7 +325,7 @@ async function writeNote(item){
  item.editableNote=note.trim();
 }
 function disableEdits(disabled){
- document.querySelectorAll('.chip,#skip,#reload,#save-note,#shared-note').forEach(b=>b.disabled=disabled);
+ document.querySelectorAll('.chip,#skip,#reload,#save-note,#shared-note,#budget-back').forEach(b=>b.disabled=disabled);
 }
 $('save-note').onclick=async()=>{
  if(busy)return;
