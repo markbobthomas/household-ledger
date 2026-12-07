@@ -216,6 +216,8 @@ function migrate(input){
  const old=input&&typeof input==='object'?input:{};
  const categoryOverrides=old.categoryOverrides&&typeof old.categoryOverrides==='object'&&!Array.isArray(old.categoryOverrides)?copy(old.categoryOverrides):{};
  const amazonAllocations=old.amazonAllocations&&typeof old.amazonAllocations==='object'&&!Array.isArray(old.amazonAllocations)?copy(old.amazonAllocations):{};
+ const manualPurchaseSplits=old.manualPurchaseSplits&&typeof old.manualPurchaseSplits==='object'&&!Array.isArray(old.manualPurchaseSplits)?copy(old.manualPurchaseSplits):{};
+ const manualSingleCategoryIds=Array.isArray(old.manualSingleCategoryIds)?old.manualSingleCategoryIds.map(String):[];
  const amazonRefunds=old.amazonRefunds&&typeof old.amazonRefunds==='object'&&!Array.isArray(old.amazonRefunds)?copy(old.amazonRefunds):{};
  const reviews=old.reviews&&typeof old.reviews==='object'&&!Array.isArray(old.reviews)?copy(old.reviews):{categoryConfirmed:{},predictionConfirmed:{}};
  reviews.categoryConfirmed=reviews.categoryConfirmed&&typeof reviews.categoryConfirmed==='object'?reviews.categoryConfirmed:{};
@@ -260,7 +262,7 @@ function migrate(input){
   }
   return record;
  });
- return {version:VERSION,transactions,accounts,items:Array.isArray(old.items)?copy(old.items):[],categoryOverrides,amazonAllocations,amazonRefunds,predictions,reviews,learning,sync,customCategories:[],
+ return {version:VERSION,transactions,accounts,items:Array.isArray(old.items)?copy(old.items):[],categoryOverrides,amazonAllocations,manualPurchaseSplits,manualSingleCategoryIds,amazonRefunds,predictions,reviews,learning,sync,customCategories:[],
   categoryAutomation:old.categoryAutomation||{automatic:true,ai:false},
   humanConfirmedCategoryIds:Array.isArray(old.humanConfirmedCategoryIds)?old.humanConfirmedCategoryIds.map(String):null};
 }
@@ -399,8 +401,8 @@ function resolution(state,t,index,recurringCategories){
 function records(state){
  const learned=state.learning?.categoryRules||{};
  const index=Object.keys(learned).length?categorySafetyIndex(state):null;
- const repeats=confirmedRepeatCategoryIndex(state);
- return Accounting.reconcile(state).transactions.map(t=>{
+ const repeats=confirmedRepeatCategoryIndex(state),allowed=new Set(categories(state).filter(c=>!['Uncategorized','Income','Transfer','Savings'].includes(c))),single=new Set(state.manualSingleCategoryIds||[]);
+ const rows=Accounting.reconcile(state).transactions.map(t=>{
   const imported=state.amazonAllocations?.[t.id],
    lines=Array.isArray(imported?.lines)?imported.lines:null,
    amount=Math.round(Number(t.amount)*100);
@@ -414,8 +416,29 @@ function records(state){
    lines.every(l=>typeof l.title==='string'&&typeof l.category==='string'&&
     Number.isSafeInteger(l.cents)&&l.cents>0)&&
    lines.reduce((n,l)=>n+l.cents,0)===amount&&imported.amountCents===amount;
-  return {...t,...resolution(state,t,index,repeats),originalCategory:t.category||'Other',
-   ...(valid?{amazonAllocation:imported}:{})};
+  const manual=state.manualPurchaseSplits?.[t.id],manualLines=manual?.lines;
+  const safeManual=manual&&t.type==='expense'&&String(t.accountId)===manual.accountId&&
+   manual.amountCents===amount&&Number.isSafeInteger(amount)&&amount>0&&
+   Array.isArray(manualLines)&&manualLines.length>=2&&
+   new Set(manualLines.map(l=>l?.category)).size===manualLines.length&&
+   manualLines.every(l=>l&&allowed.has(l.category)&&Number.isSafeInteger(l.cents)&&l.cents>0)&&
+   manualLines.reduce((n,l)=>n+l.cents,0)===amount&&manualLines.some(l=>l.category===manual.remainder);
+  const resolved=resolution(state,t,index,repeats);
+  const useImported=valid&&!manual&&!single.has(String(t.id));
+  return {...t,...resolved,originalCategory:t.category||'Other',
+   ...(useImported?{amazonAllocation:imported}:{}),
+   ...(safeManual?{purchaseAllocation:manual}:{}),
+   ...(manual&&!safeManual?{splitNeedsReview:true,category:'Uncategorized'}:{}),
+   ...(t.type==='refund'&&state.categoryOverrides?.[t.id]&&
+    (!Array.isArray(state.humanConfirmedCategoryIds)||state.humanConfirmedCategoryIds.includes(String(t.id)))?
+    {manualRefundCategory:state.categoryOverrides[t.id]}:{})};
+ });
+ const refundAttribution=Accounting.manualRefundAttributions(rows);
+ return rows.map(row=>{
+  const refund=refundAttribution.get(String(row.id));
+  if(!refund)return row;
+  return {...row,splitRefundCategories:refund.categories,
+   ...(refund.needsReview?{splitRefundNeedsReview:true,category:'Uncategorized'}:{})};
  });
 }
 // The same category registry and manual overrides serve Bank History and Review.
@@ -457,11 +480,12 @@ function categoryReviewQueue(state){
     low=!manual&&(score!==null&&score<.7||
      ['merchant-match','suggested','unclassified'].includes(t.method)||
      ['merchant-match','unclassified'].includes(t.source?.categoryOrigin));
-   if(!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
+   if(!t.splitNeedsReview&&!t.splitRefundNeedsReview&&!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
    return {kind:'transaction',id:String(t.id),category,
     creditKind:uncertainCredit,
     cardCredit:uncertainCredit&&t.accountingKind==='unclassified_card_credit',
-    reason:uncertainCredit?(t.accountType==='credit'?
+    ...(t.splitRefundNeedsReview?{splitRefundNeedsReview:true,refundCategories:t.splitRefundCategories}:{}),
+    reason:t.splitRefundNeedsReview?'Partial refund — select its original purchase category':t.splitNeedsReview?'Purchase split needs review — bank amount or category changed':uncertainCredit?(t.accountType==='credit'?
      'Card credit — choose Refund, Card payment, or Other credit':
      'Incoming credit — choose Income, Refund, or Transfer'):
      refundConflict?'Merchant refund — confirm the purchase category':
@@ -808,6 +832,7 @@ function remapTransactionMetadata(adjustments,accountId,previous,id){
  if(!previous||previous===id)return adjustments;
  move(adjustments.categoryOverrides,previous,id);
  move(adjustments.amazonAllocations,previous,id);
+ move(adjustments.manualPurchaseSplits,previous,id);
  move(adjustments.amazonEvidence,previous,id);
  move(adjustments.amazonRefunds,previous,id);
  move(adjustments.categoryProvenance,previous,id);

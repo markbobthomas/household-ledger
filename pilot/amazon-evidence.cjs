@@ -129,6 +129,7 @@ function review(transactions={},adjustments={},categories=[]){
   else if(imported){if(saved.startsWith('Amazon: '))confirmed++;else possible++}
   else unmatched++;
   const existing=overrides[tx.id]||null,origin=provenance[tx.id];
+  if(adjustments.manualPurchaseSplits?.[tx.id]||origin?.allocationMode==='single')continue;
   const allocation=adjustments.amazonAllocations?.[tx.id];
   const splitLines=Array.isArray(allocation?.lines)?allocation.lines:null;
   const safeSplit=splitLines&&splitLines.length&&allocation.amountCents===amount(tx)&&

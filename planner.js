@@ -180,6 +180,28 @@ function requestedReal(){return available()&&localStorage.getItem('household-led
 function live(){return Boolean(liveState&&liveSnapshot)}
 function snapshot(){return live()?liveSnapshot:window.HouseholdBankFeed.getSnapshot(dateToday())}
 function state(){return live()?liveState:demoState}
+function splitTrigger(row){
+ const A=window.HouseholdPurchaseAllocations;
+ if(!live()||!A?.eligible(row)||!window.HouseholdPurchaseEditor)return '';
+ const existing=Boolean(row.purchaseAllocation||row.amazonAllocation||row.splitNeedsReview||state().manualPurchaseSplits?.[row.id]);
+ return '<button type="button" class="btn purchase-split-trigger" data-open-purchase-split="'+escapeHTML(String(row.id))+'">'+
+  (existing?'Edit split':'Split purchase')+'</button>';
+}
+document.addEventListener('click',e=>{
+ const trigger=e.target.closest?.('[data-open-purchase-split]');
+ if(!trigger)return;
+ e.preventDefault();e.stopPropagation();
+ const id=trigger.dataset.openPurchaseSplit,row=model.records(state()).find(t=>String(t.id)===id);
+ const stored=state().manualPurchaseSplits?.[id],allocation=row?.purchaseAllocation||row?.amazonAllocation||stored;
+ if(!window.HouseholdPurchaseAllocations?.eligible(row)||!live())return;
+ const submit=async choice=>{
+  await window.HouseholdLiveSource.persistPurchaseSplit(id,choice);
+  forecastCache=null;serverPreparedForecast=null;historyDataCache=null;invalidatePreparedViews();render();
+ };
+ window.HouseholdPurchaseEditor.open({merchant:row.merchant,amountCents:Math.round(row.amount*100),
+  categories:model.categories(state()),category:row.category,allocation,
+  needsReview:row.splitNeedsReview,existing:Boolean(allocation),onSave:submit,onRemove:submit});
+});
 // Theme colors are display-only metadata; never rebuild forecasts on selection.
 function themeSelection(){
  const config=window.HouseholdLedgerTheme;
@@ -1078,19 +1100,23 @@ function detailHtml(bundle,s){
        '<option value="'+v+'"'+(ownerCreditKind===v?' selected':'')+'>'+label+'</option>').join('')+
       (ownerCreditKind?'<option value="reset">Review again</option>':'')+
      '</select><small data-actual-credit-status role="status"></small></label>':'',
-   categoryEditor='<label class="transaction-actual-category minimal-control-label"><span class="visually-hidden">Category</span>'+
+   categoryEditor=(resolved?.purchaseAllocation||resolved?.splitNeedsReview)&&live()?'<p>Split purchase · '+escapeHTML(assigned)+'</p>':'<label class="transaction-actual-category minimal-control-label"><span class="visually-hidden">Category</span>'+
     '<select data-actual-transaction-category="'+escapeHTML(String(row.id))+'" '+
      'aria-label="Category for '+escapeHTML(row.merchant||'Bank transaction')+'">'+
      selectCategories.map(c=>'<option value="'+escapeHTML(c)+'"'+
       (c===assigned?' selected':'')+'>'+escapeHTML(categoryLabel(c))+'</option>').join('')+
     '</select><small data-actual-category-status role="status"></small></label>';
-  const amazonInfo=Array.isArray(resolved?.amazonAllocation?.lines)?
+  const amazonInfo=Array.isArray(resolved?.purchaseAllocation?.lines)?
+    '<div class="panel mini-panel"><strong>Purchase categories</strong>'+
+     resolved.purchaseAllocation.lines.map(line=>'<div class="future-skip-line"><span>'+
+      escapeHTML(categoryLabel(line.category))+'</span><strong>'+cash(line.cents/100)+'</strong></div>').join('')+'</div>':
+    Array.isArray(resolved?.amazonAllocation?.lines)?
     '<div class="panel mini-panel" data-amazon-item-allocation><strong>Amazon item categories</strong>'+
      resolved.amazonAllocation.lines.map(line=>
       '<div class="future-skip-line"><span>'+escapeHTML(line.title)+
       ' · '+escapeHTML(categoryLabel(line.category))+'</span><strong>'+
       cash(line.cents/100)+'</strong></div>').join('')+
-     '<small>These items share one bank charge. Selecting a new category replaces this item split.</small></div>':'';
+     '<small>These items share one bank charge. Use Edit split to adjust allocations.</small></div>':'';
    const linkedPlans=window.HouseholdPlannerTransactions.historicalScheduleMatches(
    row,activeAccounts(s),state().predictions?.futureRecurringRules||[]);
   const linkedActions=linkedPlans.length?
@@ -1106,7 +1132,7 @@ function detailHtml(bundle,s){
    '<p class="transaction-detail-help">Bank amount and date are read-only. You can correct how an incoming credit is interpreted without changing the bank record. Future predictions are saved separately.</p>';
   return detailShell(row.merchant||'Bank transaction',
    'Bank history · '+cash(row.amount)+' · '+escapeHTML(dayLabel(row.date)),
-   summary+creditTypeEditor+categoryEditor+amazonInfo+transactionNoteForm(bankNoteKey(transactionDetail.account,row.id))+
+   summary+creditTypeEditor+categoryEditor+splitTrigger(resolved)+amazonInfo+transactionNoteForm(bankNoteKey(transactionDetail.account,row.id))+
     recurringDisclosure(linkedActions+(linkedPlans.length?'':recurringDraft?repeatingReviewForm(s):
      '<p class="transaction-detail-help">This bank transaction is read-only and cannot create a repeating plan.</p>')),
    'ACTUAL · BANK-RECORDED');
@@ -2301,22 +2327,22 @@ function historyInsights(rows,view,options={}){
     posted=categorySpendingCents(r,options.cardSettlementIds,bill),
     provisional=pendingBudgetCents(r,options.cardSettlementIds,bill),
     portions=new Map();
-   for(const line of presentation.budgetParts(r,posted,String(bill?.category||r.category||'Other'))){
-    const part=portions.get(line.category)||{cents:0,titles:[]};
-    part.cents+=line.cents;
+   for(const line of presentation.budgetParts(r,posted||provisional,String(bill?.category||r.category||'Other'))){
+    const part=portions.get(line.category)||{cents:0,pending:0,titles:[]};
+    if(posted)part.cents+=line.cents;else part.pending+=line.cents;
     if(line.title)part.titles.push(line.title);
     portions.set(line.category,part);
    }
    for(const [category,part] of portions){
     const g=groups.get(category)||{name:category,cents:0,count:0,pendingCents:0,pendingCount:0,
      expectedCents:0,expectedCount:0,items:[]};
-    g.cents+=part.cents;g.pendingCents+=provisional;
+    g.cents+=part.cents;g.pendingCents+=part.pending;
     if(part.cents)g.count++;
-    if(provisional)g.pendingCount++;
-    if(part.cents||provisional)g.items.push({date:r.refundBankDate||r.date,
+    if(part.pending)g.pendingCount++;
+    if(part.cents||part.pending)g.items.push({date:r.refundBankDate||r.date,
      merchant:presentation.budgetMerchantLabel(historyMerchantName(r),
       part.titles.join('; ').slice(0,135)),
-     cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
+     cents:part.cents+part.pending,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
      accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),
      accountName:accountLabelById(window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))),
@@ -2687,16 +2713,9 @@ function financialRecapPage(bundle,s){
   const bill=confirmedBills.get(String(row.id)),
    cents=categorySpendingCents(row,settlements,bill);
   if(!cents)continue;
-  const lines=row.amazonAllocation?.lines,
-   valid=cents>0&&Array.isArray(lines)&&lines.length&&
-    lines.reduce((n,l)=>n+Number(l.cents||0),0)===cents;
-  if(valid)for(const line of lines){
+  for(const line of presentation.budgetParts(row,cents,bill?.category||row.category||'Other')){
    const category=model.canonicalCategory(state(),line.category)||'Uncategorized';
    spendCategories.set(category,(spendCategories.get(category)||0)+line.cents);
-  }
-  else{
-   const category=model.canonicalCategory(state(),bill?.category||row.category)||'Other';
-   spendCategories.set(category,(spendCategories.get(category)||0)+cents);
   }
  }
   const topSpending=[...spendCategories].filter(([,cents])=>cents>0)
@@ -2898,7 +2917,8 @@ function historyPage(bundle,s){
   if(displayView==='list'&&historySizeFilter>=0&&(purchaseReportCents(t,budgetCardSettlements)<=0||historyBandIndex(Math.abs(Number(t.amount)||0))!==historySizeFilter))return false;
   const aid=window.HouseholdPlannerHistory.accountOf(t,accounts);
   if(historyAccount!=='all'&&historyAccount!==aid)return false;
-  if(displayView!=='categories'&&historyCategoryFilter&&String(t.category||'Other')!==historyCategoryFilter)return false;
+  if(displayView!=='categories'&&historyCategoryFilter&&String(t.category||'Other')!==historyCategoryFilter&&
+   !(t.purchaseAllocation?.lines||t.amazonAllocation?.lines||[]).some(l=>l.category===historyCategoryFilter))return false;
   if(displayView!=='list'||!historySearch)return true;
   return [t.merchant,t.description,t.date,t.category,t.account,t.amount]
    .some(v=>String(v||'').toLowerCase().includes(historySearch.toLowerCase()));
@@ -3060,13 +3080,13 @@ function historyPage(bundle,s){
    '<span class="history-row-hint ledger-row-hint ledger-transaction-action" aria-hidden="true">'+(isExpanded?'⌃':'›')+'</span></button>'+
    '<div class="ledger-row-category-wrap"><select class="schedule-row-category ledger-row-category" data-history-category="'+
     escapeHTML(String(t.id))+'" aria-label="Category for '+escapeHTML(t.merchant||'bank transaction')+
-    ' on '+escapeHTML(t.date)+'">'+
+    ' on '+escapeHTML(t.date)+'"'+(live()&&(t.purchaseAllocation||t.splitNeedsReview)?' disabled':'')+'>'+
     // Keep the full catalog available without injecting every option's
     // text into every bank row (which can make a merchant text search match
     // an unrelated row merely because e.g. "Mortgage" is an option).
     categories.map(c=>'<option value="'+escapeHTML(c)+'" label="'+escapeHTML(categoryLabel(c))+'"'+
      (c===t.category?' selected':'')+'></option>').join('')+
-   '</select></div><button type="button" class="transaction-note-trigger" data-edit-transaction-note="'+
+   '</select>'+splitTrigger(t)+'</div><button type="button" class="transaction-note-trigger" data-edit-transaction-note="'+
     escapeHTML(bankNoteKey(aid,t.id))+'" data-note-name="'+escapeHTML(t.merchant||'Bank transaction')+
     '" data-note-date="'+escapeHTML(t.date)+'" aria-label="'+
     escapeHTML(transactionNote(bankNoteKey(aid,t.id))?'Edit note for ':'Add note for ')+
@@ -3542,7 +3562,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
      (item.isPlan?'<span class="transaction-title-line"><strong class="transaction-merchant-title">'+
        escapeHTML(item.merchant)+'</strong></span>':
        transactionTitleWithNote(item.merchant,bankNoteKey(item.accountId||'',item.id)))+
-     '<small>'+(item.creditKind?'Incoming credit — type needs review':label)+
+     '<small>'+(item.splitRefundNeedsReview?escapeHTML(item.reason):item.creditKind?'Incoming credit — type needs review':label)+
       (item.suggested?' · Suggested: '+escapeHTML(item.suggested):'')+'</small></span>'+
      '<strong class="ledger-transaction-amount">'+cash(item.amount)+'</strong>'+
      '<span class="ledger-transaction-action" aria-hidden="true">›</span></button>'+
@@ -3568,6 +3588,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
       .slice(0,3).map(c=>'<button type="button" class="review-category-chip" data-review-quick-category="'+
        escapeHTML(c)+'" aria-label="Save '+escapeHTML(c)+' category">'+
        escapeHTML(c)+'</button>').join('')+
+     (!item.isPlan?splitTrigger(model.records(state()).find(t=>String(t.id)===String(item.id))):'')+
      '<button type="button" class="review-skip" data-review-skip>Skip for now</button>'+
      '<button type="button" class="review-dismiss" data-review-dismiss-category="'+
       escapeHTML(reviewCategoryDecisionKey(item))+'">Dismiss</button></div>'))+

@@ -131,7 +131,7 @@ function prepare(payload,asOf=today()){
   transactions:rows,items:[],
   accounts:banks.map(a=>({id:a.id,name:a.name,type:a.type,subtype:a.subtype,
    institution:'Connected via Plaid',itemId:a.itemId||'connected-bank-item'})),
-  ...Object.fromEntries(['categoryOverrides','predictions','reviews','learning','customCategories','amazonAllocations','amazonRefunds','categoryAutomation','humanConfirmedCategoryIds']
+  ...Object.fromEntries(['categoryOverrides','predictions','reviews','learning','customCategories','amazonAllocations','manualPurchaseSplits','manualSingleCategoryIds','amazonRefunds','categoryAutomation','humanConfirmedCategoryIds']
    .filter(k=>adjustments[k]!==undefined).map(k=>[k,adjustments[k]]))
  });
  const snapshot={asOf,mode:'plaid',connected:true,source:'Plaid bank-reported balances',
@@ -233,7 +233,7 @@ function categoryEditBasis(current,id,remember=false){
  if(!row)return null;
  return JSON.stringify([row.accountId,row.type,row.amount,row.date,row.merchant,row.description,
   row.pending,row.category,model.categoryFor(current,String(id)),current.categoryOverrides?.[id]??null,
-  current.amazonAllocations?.[id]??null,current.humanConfirmedCategoryIds?.includes(String(id))??null,
+  current.amazonAllocations?.[id]??null,current.manualPurchaseSplits?.[id]??null,current.manualSingleCategoryIds?.includes(String(id))??null,current.humanConfirmedCategoryIds?.includes(String(id))??null,
   remember&&row.type==='expense'?current.learning?.categoryRules?.[model.categoryRuleKey(row)]??null:null]);
 }
 // A successful conflict retry must install the whole authoritative snapshot
@@ -277,6 +277,15 @@ function persistCategory(transactionId,category,remember=false,basis=null){
   }
   if(!acknowledged(result))throw Error('Bank category change was not acknowledged');
   lastError='';return result;
+ });
+}
+function persistPurchaseSplit(id,choice){
+ if(!live)return Promise.reject(Error('Connect Real Bank mode to save a private purchase split'));
+ return enqueue(async()=>{
+  const result=await request('/purchase-split',{...choice,id:String(id)});
+  if(result?.saved!==true||result.scope!=='purchase-split')throw Error('Purchase split save not acknowledged');
+  await installAfterRebase();
+  return result;
  });
 }
 function deleteCategory(category){
@@ -371,6 +380,6 @@ function bind(callbacks){
  if(localStorage.getItem(MODE)!=='demo')enter();
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={record,prepare};
-root.HouseholdLiveSource={bind,panel,warningBanner,persist,persistForecast,persistCreditKind,persistCategory,categoryEditBasis,deleteCategory,renameCategory,forgetCategoryRule,enterReal:enter,refresh,mode:selection,
+root.HouseholdLiveSource={bind,panel,warningBanner,persist,persistForecast,persistCreditKind,persistCategory,persistPurchaseSplit,categoryEditBasis,deleteCategory,renameCategory,forgetCategoryRule,enterReal:enter,refresh,mode:selection,
  get loading(){return loading},get error(){return lastError}};
 })(typeof window!=='undefined'?window:globalThis);

@@ -49,4 +49,18 @@ assert.equal(P.budgetMerchantLabel('Amazon',''),'Amazon');
 assert.deepEqual(P.transactionDisplay({id:'x',merchant:'Amazon',
  editableNote:'Possible Amazon: Garden hose',accountLabel:'Visa',source:'pending'}),
  {merchant:'Amazon',note:'Garden hose',source:'Pending',account:'Visa',editable:true});
-console.log('PASS shared Full/Lite presentation');
+const Accounting=require('../accounting.js');
+const original={id:'p',type:'expense',date:'2026-12-01',amount:100.23,purchaseAllocation:{amountCents:10023,lines:[{category:'Groceries',cents:6023},{category:'Shopping',cents:4000}]}};
+const credit={id:'r',type:'refund',date:'2026-12-02',amount:20,refundOfTransactionId:'p'};
+let result=Accounting.manualRefundAttributions([original,credit]);
+assert.deepEqual(result.get('r').parts,[{category:'Uncategorized',cents:-2000,title:''}]);
+assert.equal(result.get('r').needsReview,true);
+result=Accounting.manualRefundAttributions([original,{...credit,manualRefundCategory:'Shopping'}]);
+assert.deepEqual(result.get('r').parts,[{category:'Shopping',cents:-2000,title:''}]);
+assert.equal(result.get('r').needsReview,false);
+const full=[original,{...credit,manualRefundCategory:'Shopping'},{...credit,id:'r2',amount:80.23,date:'2026-12-03'}];
+result=Accounting.manualRefundAttributions(full);
+const sum={};for(const x of result.values())for(const part of x.parts)sum[part.category]=(sum[part.category]||0)+part.cents;
+assert.deepEqual(sum,{Shopping:-4000,Groceries:-6023});
+assert.equal([...result.values()].some(x=>x.needsReview),false);
+console.log('PASS shared Full/Lite presentation and manual split refund attribution');
