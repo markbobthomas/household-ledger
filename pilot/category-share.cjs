@@ -61,13 +61,14 @@ function snapshot(state){
  }
  const transactions=candidates.transactions.filter(t=>!t.creditKind&&
   source.has(t.id)&&(!itemizedNeedsReview.has(String(t.id))||source.get(t.id)?.splitNeedsReview)&&
-  (!ownerChosenOther.has(String(t.id))||source.get(t.id)?.splitNeedsReview))
+  (!ownerChosenOther.has(String(t.id))||source.get(t.id)?.splitNeedsReview||source.get(t.id)?.splitRefundNeedsReview))
   .map(t=>{
    const original=source.get(t.id);
    return withNotes({kind:'transaction',id:t.id,...refundInfo(t.id),merchant:t.merchant.slice(0,140),
     amount:t.amount,date:t.date,reason:t.reason,category:t.category,
     ...(original.type==='expense'&&original.amount>0&&!original.refundStatus?{purchaseTotalCents:Math.round(original.amount*100)}:{}),
     ...(original.splitNeedsReview?{splitNeedsReview:true,purchaseAllocation:adjustments.manualPurchaseSplits?.[t.id]}:{}),
+    ...(original.splitRefundNeedsReview?{splitRefundNeedsReview:true,refundCategories:original.splitRefundCategories}:{}),
     suggested:adjustments.categoryAiChecks?.[keyFor(state.transactions[original.id])]?.category||t.suggested||null},chargeNotes(original.id),
     notes[keyFor(state.transactions[original.id])]||'');
   });

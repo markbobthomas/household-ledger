@@ -2917,7 +2917,8 @@ function historyPage(bundle,s){
   if(displayView==='list'&&historySizeFilter>=0&&(purchaseReportCents(t,budgetCardSettlements)<=0||historyBandIndex(Math.abs(Number(t.amount)||0))!==historySizeFilter))return false;
   const aid=window.HouseholdPlannerHistory.accountOf(t,accounts);
   if(historyAccount!=='all'&&historyAccount!==aid)return false;
-  if(displayView!=='categories'&&historyCategoryFilter&&String(t.category||'Other')!==historyCategoryFilter)return false;
+  if(displayView!=='categories'&&historyCategoryFilter&&String(t.category||'Other')!==historyCategoryFilter&&
+   !(t.purchaseAllocation?.lines||t.amazonAllocation?.lines||[]).some(l=>l.category===historyCategoryFilter))return false;
   if(displayView!=='list'||!historySearch)return true;
   return [t.merchant,t.description,t.date,t.category,t.account,t.amount]
    .some(v=>String(v||'').toLowerCase().includes(historySearch.toLowerCase()));
@@ -3561,7 +3562,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
      (item.isPlan?'<span class="transaction-title-line"><strong class="transaction-merchant-title">'+
        escapeHTML(item.merchant)+'</strong></span>':
        transactionTitleWithNote(item.merchant,bankNoteKey(item.accountId||'',item.id)))+
-     '<small>'+(item.creditKind?'Incoming credit — type needs review':label)+
+     '<small>'+(item.splitRefundNeedsReview?escapeHTML(item.reason):item.creditKind?'Incoming credit — type needs review':label)+
       (item.suggested?' · Suggested: '+escapeHTML(item.suggested):'')+'</small></span>'+
      '<strong class="ledger-transaction-amount">'+cash(item.amount)+'</strong>'+
      '<span class="ledger-transaction-action" aria-hidden="true">›</span></button>'+

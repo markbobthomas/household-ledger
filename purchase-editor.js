@@ -68,7 +68,7 @@
     return;
    }
    instruction.textContent='Set each amount. Only the remainder category adjusts.';
-   if(options.needsReview)instruction.textContent='The bank amount or a category changed. Recheck the split before saving. Your previous split is preserved until you save.';
+   if(options.needsReview)instruction.textContent='The bank amount or a category changed. Recheck the split before saving. Previous allocations: '+(options.allocation?.lines||[]).map(l=>l.category+' '+currency(l.cents)).join('; ')+'.';
    save.textContent='Save split';save.onclick=()=>submit(false);
    for(const line of draft.lines){
     const name=line.category,isRemainder=name===draft.remainder,block=create('div',undefined,'purchase-split-row'),top=create('div',undefined,'purchase-split-line');

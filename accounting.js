@@ -506,13 +506,52 @@ function classifyPlaidSource({amount,merchant,description,pfc},account,categoriz
 // original budget month/category. Activity, statements, Plaid records and
 // checking/card balances keep their real dates and signed amounts. The full
 // as-of history must be supplied so cross-month credits are attributed once.
+function manualRefundAttributions(allRows){
+ const originals=new Map(allRows.filter(t=>t.type==='expense'&&t.purchaseAllocation).map(t=>[String(t.id),t]));
+ const groups=new Map(),result=new Map();
+ for(const credit of allRows.filter(t=>t.type==='refund'&&t.refundOfTransactionId)
+   .sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.id).localeCompare(String(b.id)))){
+  const id=String(credit.refundOfTransactionId);
+  if(!originals.has(id))continue;
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(credit);
+ }
+ for(const [id,credits] of groups){
+  const original=originals.get(id),parts=original.purchaseAllocation.lines,total=original.purchaseAllocation.amountCents;
+  const remaining=new Map(parts.map(l=>[l.category,l.cents]));
+  const credited=credits.reduce((n,c)=>n+Math.round(Number(c.amount)*100),0);
+  const full=credited===total;
+  for(const credit of credits){
+   const cents=Math.round(Number(credit.amount)*100),chosen=credit.manualRefundCategory;
+   if(!Number.isSafeInteger(cents)||cents<=0)continue;
+   let allocation=[];
+   if(full){
+    // The entire original purchase has been reversed. Allocate across remaining
+    // original categories without inventing any extra refund or negative capacity.
+    let left=cents;
+    const ordered=[...remaining.keys()].sort((a,b)=>Number(b===chosen)-Number(a===chosen));
+    for(const category of ordered){
+     const use=Math.min(left,remaining.get(category));
+     if(use){remaining.set(category,remaining.get(category)-use);allocation.push({category,cents:-use,title:''});left-=use}
+    }
+    if(left)allocation.push({category:'Uncategorized',cents:-left,title:''});
+   }else if(chosen&&remaining.has(chosen)&&remaining.get(chosen)>=cents){
+    remaining.set(chosen,remaining.get(chosen)-cents);
+    allocation=[{category:chosen,cents:-cents,title:''}];
+   }else allocation=[{category:'Uncategorized',cents:-cents,title:''}];
+   result.set(String(credit.id),{parts:allocation,needsReview:allocation.some(p=>p.category==='Uncategorized'),
+    categories:parts.map(p=>p.category)});
+  }
+ }
+ return result;
+}
 function budgetAttributedRows(allRows,selectedRows){
  const originals=new Map(allRows.filter(t=>t.type==='expense'&&t.id!==undefined)
   .map(t=>[String(t.id),t]));
  const selected=new Set(selectedRows.map(t=>String(t.id)));
  const result=selectedRows.filter(t=>!(t.type==='refund'&&
   t.refundOfTransactionId&&originals.has(String(t.refundOfTransactionId))));
- const credited=new Map();
+ const credited=new Map(),manualRefunds=manualRefundAttributions(allRows);
  const credits=allRows.filter(t=>t.type==='refund'&&t.refundOfTransactionId)
   .sort((a,b)=>String(a.date).localeCompare(String(b.date))||
    String(a.id).localeCompare(String(b.id)));
@@ -523,11 +562,6 @@ function budgetAttributedRows(allRows,selectedRows){
      parts.some(p=>!Number.isSafeInteger(p.cents)||p.cents<=0||
       typeof p.category!=='string')||
      parts.reduce((sum,p)=>sum+p.cents,0)!==total)return null;
-  if(original.purchaseAllocation){
-   const full=creditedCents===total;
-   return [...parts.map(p=>({category:p.category,cents:full?p.cents:0,title:p.title||''})),
-    {category:'Uncategorized',cents:full?0:creditedCents,title:''}];
-  }
   let remainder=creditedCents;
   return parts.map((p,i)=>{
    const cents=i===parts.length-1?remainder:
@@ -545,12 +579,13 @@ function budgetAttributedRows(allRows,selectedRows){
   credited.set(String(original.id),before+value);
   if(!selected.has(String(original.id)))continue;
   const beforeParts=splitCents(original,before),afterParts=splitCents(original,before+value);
-  const budgetRefundParts=beforeParts&&afterParts?
+  const manual=manualRefunds.get(String(credit.id));
+  const budgetRefundParts=manual?manual.parts:beforeParts&&afterParts?
    afterParts.map((part,i)=>({...part,cents:beforeParts[i].cents-part.cents})).filter(p=>p.cents):null;
   result.push({...credit,date:original.date,category:original.category||'Other',
    refundBankDate:credit.date,
    ...(budgetRefundParts?{budgetRefundParts}:{}),
-   ...(original.purchaseAllocation&&before+value<total?{splitRefundNeedsReview:true}:{})});
+   ...(manual?.needsReview?{splitRefundNeedsReview:true}:{})});
  }
  return result;
 }
@@ -662,7 +697,7 @@ function budgetCardSettlementIds(rows){
 }
 const api={accountType,registerAccounts,accountsFor,reconcile,recognizedIncome,
  classifyPlaidSource,cardActivityCents,categorizedOutflowCents,
- reportingMeasures,forecastSpendingCents,budgetCardSettlementIds,budgetAttributedRows};
+ reportingMeasures,forecastSpendingCents,budgetCardSettlementIds,budgetAttributedRows,manualRefundAttributions};
 root.HouseholdAccounting=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

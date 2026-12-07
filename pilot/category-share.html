@@ -375,7 +375,7 @@ async function render(completed=false){
  appendRefundBadge($('meta'),item);
   text('merchant',item.merchant);text('amount',money(item.amount));
  $('shared-note').value=displayedNote(item.editableNote);text('note-feedback','');
- text('reason',item.category&&item.category!=='Other'&&item.category!=='Uncategorized'?'Current suggestion: '+item.category:'');
+ text('reason',item.splitRefundNeedsReview?item.reason:item.category&&item.category!=='Other'&&item.category!=='Uncategorized'?'Current suggestion: '+item.category:'');
  const itemNotes=Array.isArray(item.notes)?item.notes:
   item.note?[{label:'Saved note',text:item.note}]:[];
  $('note').classList.toggle('hide',!itemNotes.some(n=>n.label!=='Saved note'));
@@ -388,11 +388,12 @@ async function render(completed=false){
   wrapper.append(small,document.createTextNode(displayedNote(entry.text)));
   $('note').append(wrapper);
  }
- const suggested=new Set([item.suggested,item.category].filter(x=>x&&view.categories.includes(x)&&!['Other','Uncategorized'].includes(x)));
+ const choices=item.splitRefundNeedsReview?view.categories.filter(c=>item.refundCategories?.includes(c)):view.categories;
+ const suggested=new Set([item.suggested,item.category].filter(x=>x&&choices.includes(x)&&!['Other','Uncategorized'].includes(x)));
  const preferred=['Groceries','Dining','Shopping','Kids & Family','Healthcare','Home & Maintenance'];
- const quick=[...suggested,...preferred].filter((x,i,a)=>view.categories.includes(x)&&a.indexOf(x)===i).slice(0,6);
+ const quick=[...suggested,...(item.splitRefundNeedsReview?choices:preferred)].filter((x,i,a)=>choices.includes(x)&&a.indexOf(x)===i).slice(0,6);
  $('quick').replaceChildren(...quick.map(n=>chip(n,item)));
- $('extra').replaceChildren(...view.categories.filter(n=>!quick.includes(n)).map(n=>chip(n,item)));
+ $('extra').replaceChildren(...choices.filter(n=>!quick.includes(n)).map(n=>chip(n,item)));
  $('more').open=false;
  const split=$('review-split');split.hidden=!window.HouseholdPurchaseEditor||!item.purchaseTotalCents;
  split.textContent=item.splitNeedsReview?'Edit split':'Split purchase';

@@ -402,7 +402,7 @@ function records(state){
  const learned=state.learning?.categoryRules||{};
  const index=Object.keys(learned).length?categorySafetyIndex(state):null;
  const repeats=confirmedRepeatCategoryIndex(state),allowed=new Set(categories(state).filter(c=>!['Uncategorized','Income','Transfer','Savings'].includes(c))),single=new Set(state.manualSingleCategoryIds||[]);
- return Accounting.reconcile(state).transactions.map(t=>{
+ const rows=Accounting.reconcile(state).transactions.map(t=>{
   const imported=state.amazonAllocations?.[t.id],
    lines=Array.isArray(imported?.lines)?imported.lines:null,
    amount=Math.round(Number(t.amount)*100);
@@ -428,7 +428,17 @@ function records(state){
   return {...t,...resolved,originalCategory:t.category||'Other',
    ...(useImported?{amazonAllocation:imported}:{}),
    ...(safeManual?{purchaseAllocation:manual}:{}),
-   ...(manual&&!safeManual?{splitNeedsReview:true,category:'Uncategorized'}:{})};
+   ...(manual&&!safeManual?{splitNeedsReview:true,category:'Uncategorized'}:{}),
+   ...(t.type==='refund'&&state.categoryOverrides?.[t.id]&&
+    (!Array.isArray(state.humanConfirmedCategoryIds)||state.humanConfirmedCategoryIds.includes(String(t.id)))?
+    {manualRefundCategory:state.categoryOverrides[t.id]}:{})};
+ });
+ const refundAttribution=Accounting.manualRefundAttributions(rows);
+ return rows.map(row=>{
+  const refund=refundAttribution.get(String(row.id));
+  if(!refund)return row;
+  return {...row,splitRefundCategories:refund.categories,
+   ...(refund.needsReview?{splitRefundNeedsReview:true,category:'Uncategorized'}:{})};
  });
 }
 // The same category registry and manual overrides serve Bank History and Review.
@@ -470,11 +480,12 @@ function categoryReviewQueue(state){
     low=!manual&&(score!==null&&score<.7||
      ['merchant-match','suggested','unclassified'].includes(t.method)||
      ['merchant-match','unclassified'].includes(t.source?.categoryOrigin));
-   if(!t.splitNeedsReview&&!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
+   if(!t.splitNeedsReview&&!t.splitRefundNeedsReview&&!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
    return {kind:'transaction',id:String(t.id),category,
     creditKind:uncertainCredit,
     cardCredit:uncertainCredit&&t.accountingKind==='unclassified_card_credit',
-    reason:t.splitNeedsReview?'Purchase split needs review — bank amount or category changed':uncertainCredit?(t.accountType==='credit'?
+    ...(t.splitRefundNeedsReview?{splitRefundNeedsReview:true,refundCategories:t.splitRefundCategories}:{}),
+    reason:t.splitRefundNeedsReview?'Partial refund — select its original purchase category':t.splitNeedsReview?'Purchase split needs review — bank amount or category changed':uncertainCredit?(t.accountType==='credit'?
      'Card credit — choose Refund, Card payment, or Other credit':
      'Incoming credit — choose Income, Refund, or Transfer'):
      refundConflict?'Merchant refund — confirm the purchase category':
