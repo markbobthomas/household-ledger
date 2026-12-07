@@ -49,7 +49,7 @@ const syncIssueMessage=issues=>{
 };
 const warningBanner=()=>live&&lastError?
  '<div class="notice danger" role="alert"><div><strong>'+
- (lastErrorKind==='save'?'Could not save changes.':'Bank connection needs attention.')+
+ (lastErrorKind==='save'?'Could not save changes.':lastErrorKind==='refresh'?'Saved; refresh needed.':'Bank connection needs attention.')+
  '</strong> '+esc(lastError)+'</div>'+
  (lastErrorKind==='bank'?'<a class="btn" href="/bank-connect">Bank connections &amp; recovery</a>':'')+
  '</div>':'';
@@ -265,7 +265,7 @@ function persistCategory(transactionId,category,remember=false,basis=null){
    }catch(_refreshError){
     // A confirmed save is not a failed edit. Keep the old revision so that
     // stale full-snapshot writes still fail safely until reload.
-    lastErrorKind='save';lastError='Category saved. Reload Ledger to refresh the other household changes.';
+    lastErrorKind='refresh';lastError='Reload Ledger to refresh the other household changes.';
     return result;
    }
   }
