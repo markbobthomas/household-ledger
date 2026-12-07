@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-12-07 — Inline shared purchase split editor (release checks pending):** Owner requested the automatic remainder immediately below the first slider and removal of the separate split pop-out. Full transaction details, Activity and Review, and Lite review/Budget now mount the same editor within the current transaction. The display order does not change stored allocation order or exact-cent accounting; normal category controls are suspended while editing, and cancel restores them. Cache-bumped both interfaces; Chromium/WebKit tests cover placement, remainder switching, cancellation and exact totals. Merge and private Render verification remain pending.
+
 **2026-12-07 — Manual split refund review (draft PR #986):** Added shared conservative refund attribution. Partial refunds stay Unassigned until an explicit category from the original split can cover the credit, and appear in Review; a fully refunded purchase reverses its original categories exactly. A partial credit exceeding any one remaining allocation still requires future multi-category refund editing; no guessed distribution. Activity category filters include split categories, and stale editor displays the previous amounts. Syntax and pure refund tests passed locally in the execution environment; latest mandatory CI and deployment still outstanding.
 
 **2026-12-07 — Split safety and release fixtures (draft PR #986):** Added category rename preservation, explicit deletion guard for categories used in splits, legacy write protection, stale split recovery metadata, and browser/API regression coverage. Still pending CI execution and any remaining integration defects. No deployment until mandatory checks and outstanding refund review/authorization issues are resolved.
@@ -116,6 +118,9 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+**2026-12-07 — Inline shared purchase split editor (release checks pending):** Owner requested the automatic remainder immediately below the first slider and removal of the separate split pop-out. Full transaction details, Activity and Review, and Lite review/Budget now mount the same editor within the current transaction. The display order does not change stored allocation order or exact-cent accounting; normal category controls are suspended while editing, and cancel restores them. Cache-bumped both interfaces; Chromium/WebKit tests cover placement, remainder switching, cancellation and exact totals. Merge and private Render verification remain pending.
+
 
 ### 2026-12-07 — Universal transaction category editor (design only)
 
