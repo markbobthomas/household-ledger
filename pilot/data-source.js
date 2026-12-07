@@ -131,7 +131,7 @@ function prepare(payload,asOf=today()){
   transactions:rows,items:[],
   accounts:banks.map(a=>({id:a.id,name:a.name,type:a.type,subtype:a.subtype,
    institution:'Connected via Plaid',itemId:a.itemId||'connected-bank-item'})),
-  ...Object.fromEntries(['categoryOverrides','predictions','reviews','learning','customCategories','amazonAllocations','amazonRefunds','categoryAutomation','humanConfirmedCategoryIds']
+  ...Object.fromEntries(['categoryOverrides','predictions','reviews','learning','customCategories','amazonAllocations','manualPurchaseSplits','manualSingleCategoryIds','amazonRefunds','categoryAutomation','humanConfirmedCategoryIds']
    .filter(k=>adjustments[k]!==undefined).map(k=>[k,adjustments[k]]))
  });
  const snapshot={asOf,mode:'plaid',connected:true,source:'Plaid bank-reported balances',
@@ -233,7 +233,7 @@ function categoryEditBasis(current,id,remember=false){
  if(!row)return null;
  return JSON.stringify([row.accountId,row.type,row.amount,row.date,row.merchant,row.description,
   row.pending,row.category,model.categoryFor(current,String(id)),current.categoryOverrides?.[id]??null,
-  current.amazonAllocations?.[id]??null,current.humanConfirmedCategoryIds?.includes(String(id))??null,
+  current.amazonAllocations?.[id]??null,current.manualPurchaseSplits?.[id]??null,current.manualSingleCategoryIds?.includes(String(id))??null,current.humanConfirmedCategoryIds?.includes(String(id))??null,
   remember&&row.type==='expense'?current.learning?.categoryRules?.[model.categoryRuleKey(row)]??null:null]);
 }
 // A successful conflict retry must install the whole authoritative snapshot

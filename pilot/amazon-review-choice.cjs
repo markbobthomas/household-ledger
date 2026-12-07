@@ -16,6 +16,8 @@ function change(transactions,adjustments={},body,categories=[]){
   reject('Choose a valid Amazon purchase category',400);
  const tx=transactions[body.transactionId];
  if(!Evidence.isAmazon(tx))reject('Unknown posted Amazon charge',400);
+ if(adjustments.manualPurchaseSplits?.[tx.id]||adjustments.categoryProvenance?.[tx.id]?.allocationMode==='single')
+  reject('This purchase has an explicit manual category allocation');
  const category=categories.find(c=>c.toLowerCase()===body.category.toLowerCase());
  if(!category||['Uncategorized','Income','Transfer','Savings'].includes(category))
   reject('Invalid spending category',400);

@@ -10,7 +10,8 @@ function prepare(state,asOf){
   adjustments=state.ledgerAdjustments||{},
   humanConfirmedCategoryIds=Object.keys(adjustments.categoryOverrides||{})
    .filter(id=>review.confirmed(adjustments,id)),
-  normalized={...adjustments,humanConfirmedCategoryIds};
+  normalized={...adjustments,humanConfirmedCategoryIds,
+   manualSingleCategoryIds:Object.keys(adjustments.categoryProvenance||{}).filter(id=>adjustments.categoryProvenance[id]?.allocationMode==='single')};
  if(accounts.length)return feed.prepare({
   connected:true,account:accounts[0],accounts,
   transactions:Object.values(state.transactions||{}),adjustments:normalized
@@ -19,7 +20,7 @@ function prepare(state,asOf){
  // Never present a synthetic bank account to satisfy the normalizer.
  return {state:model.migrate({transactions:[],accounts:[],
   ...Object.fromEntries(['categoryOverrides','predictions','reviews','learning',
-   'customCategories','amazonAllocations','amazonRefunds','categoryAutomation',
+   'customCategories','amazonAllocations','manualPurchaseSplits','manualSingleCategoryIds','amazonRefunds','categoryAutomation',
    'humanConfirmedCategoryIds'].filter(k=>normalized[k]!==undefined)
    .map(k=>[k,normalized[k]]))})};
 }

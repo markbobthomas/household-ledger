@@ -426,7 +426,7 @@ async function sync(){
    }
    for(const t of page.removed){
     if(!next[t.transaction_id]||ids.has(next[t.transaction_id].accountId)||!next[t.transaction_id].accountId){
-     delete next[t.transaction_id];delete overrides[t.transaction_id];delete adjustments.amazonAllocations?.[t.transaction_id];
+     delete next[t.transaction_id];delete overrides[t.transaction_id];delete adjustments.amazonAllocations?.[t.transaction_id];delete adjustments.manualPurchaseSplits?.[t.transaction_id];
       delete adjustments.amazonEvidence?.[t.transaction_id];
       delete adjustments.amazonRefunds?.[t.transaction_id];
       delete adjustments.categoryProvenance?.[t.transaction_id];
@@ -437,7 +437,7 @@ async function sync(){
  const legacyId=state.accounts.length===1?state.accounts[0].id:null;
  for(const t of Object.values(next))if(!t.accountId&&legacyId)t.accountId=legacyId;
  const selectedIds=new Set(stages.flatMap(s=>s.accounts.map(a=>a.id)));
- for(const [id,t] of Object.entries(next))if(t.accountId&&!selectedIds.has(t.accountId)){delete next[id];delete overrides[id];delete adjustments.amazonAllocations?.[id];
+ for(const [id,t] of Object.entries(next))if(t.accountId&&!selectedIds.has(t.accountId)){delete next[id];delete overrides[id];delete adjustments.amazonAllocations?.[id];delete adjustments.manualPurchaseSplits?.[id];
   delete adjustments.amazonEvidence?.[id];delete adjustments.amazonRefunds?.[id];
   delete adjustments.categoryProvenance?.[id]}
  const committed={...state,transactions:next,accounts:stages.flatMap(s=>s.accounts),
@@ -828,6 +828,19 @@ async function cloudTick(){
 async function html(){return fs.readFile(path.join(__dirname,'index.html'),'utf8')}
 // The same authenticated payload still owns all immutable bank facts. The
 // prepared projection is a derived, versioned extra attached atomically to it.
+// Called only while the household edit queue is held, after auth and revision validation.
+async function persistPurchaseSplit(choice,scope){
+ const before=state.ledgerAdjustments||{},model=require('../ledger-data.js');
+ const ledger=require('./household-ledger-view.cjs').prepare(state).state;
+ const row=model.records(ledger).find(t=>String(t.id)===choice?.id);
+ let next;
+ try{next=require('./purchase-split-storage.cjs').apply(state,row,choice,model.categories(ledger),scope)}
+ catch(error){return {error:String(error.message||'Invalid purchase split')}}
+ state.ledgerAdjustments=next;
+ try{await save()}catch(error){state.ledgerAdjustments=before;throw error}
+ invalidatePrepared();schedulePrepared();
+ return {saved:true,scope:'purchase-split'};
+}
 function ledgerPayload(){
  if(!state.items.length)return {connected:false,account:null,accounts:[],transactions:[],
   adjustments:{},remoteDisconnectPending:pendingRevocations().length};
@@ -846,7 +859,9 @@ function ledgerPayload(){
    r?.version===1&&r.source==='amazon-browser').map(([id,r])=>
    [id,{version:1,accountId:r.accountId,purchaseCents:r.purchaseCents,
     amountCents:r.amountCents,date:r.date,source:r.source}]));
-  return {...publicSettings,amazonRefunds:refundBadges,humanConfirmedCategoryIds:
+  return {...publicSettings,amazonRefunds:refundBadges,
+   manualSingleCategoryIds:Object.keys(_privateOrigins||{}).filter(id=>_privateOrigins[id]?.allocationMode==='single'),
+   humanConfirmedCategoryIds:
    Object.keys(publicSettings.categoryOverrides||{}).filter(id=>
     require('./category-ai-automation.cjs').confirmed(state.ledgerAdjustments||{},id))}})()};
 }
@@ -1086,6 +1101,11 @@ async function start(port=Number(env.PORT||8788)){
     if(!req.headers['x-ledger-revision']||req.headers['x-ledger-revision']!==settingsRevision())
      return respond(409,{error:staleMessage,code:'STALE_LEDGER'});
     const share=require('./category-share.cjs'),view=share.snapshot(state);
+    if(['save','remove'].includes(choice?.action)){
+     const result=await persistPurchaseSplit(choice,{kind:'lite',
+      visibleIds:view.items.filter(i=>i.kind==='transaction').map(i=>i.id)});
+     return respond(result.error?409:200,result);
+    }
     if(share.noteSelectionIsValid(view,choice)){
      // Personal notes are forecast metadata only; never edit original Plaid
      // records, product evidence or the live transaction classification.
@@ -1136,6 +1156,13 @@ async function start(port=Number(env.PORT||8788)){
      return respond(409,{error:staleMessage,code:'STALE_LEDGER'});
     const module=require('./category-share-budget.cjs');
     const visible=module.build(state,preparedFor(ledgerPayload()));
+    if(['save','remove'].includes(choice?.action)){
+     const ids=(visible?.rows||[]).flatMap(r=>r.items||[])
+      .filter(i=>['posted','pending'].includes(i.source)&&i.cents>0&&i.id)
+      .map(i=>String(i.id));
+     const result=await persistPurchaseSplit(choice,{kind:'lite',visibleIds:ids});
+     return respond(result.error?409:200,result);
+    }
     const entry=visible&&module.selection(state,visible,choice);
     if(!entry)return respond(409,{error:'This purchase changed or cannot be edited in Lite. Refresh Budget.'});
     const {adjustments,categoryChanged,noteChanged}=module.change(state,choice,entry);
@@ -1678,7 +1705,7 @@ async function start(port=Number(env.PORT||8788)){
     return respond(409,{error:staleMessage,code:'STALE_LEDGER'});
    if(accountRemovalBusy&&[
     '/api/ledger/forecasts','/api/ledger/adjustments','/api/ledger/category',
-     '/api/ledger/category-rule','/api/ledger/categories/delete','/api/ledger/categories/rename',
+     '/api/ledger/purchase-split','/api/ledger/category-rule','/api/ledger/categories/delete','/api/ledger/categories/rename',
     '/api/ledger/credit-kind','/api/ledger/amazon-import','/api/ledger/amazon-browser-import',
     '/api/ledger/amazon-review-choice','/api/exchange',
     '/api/sync','/api/disconnect','/api/accounts/remove'
@@ -1891,7 +1918,9 @@ async function start(port=Number(env.PORT||8788)){
       indices.add(s.index);
       const tx=state.transactions?.[p.transactionId],
        old=overrides[p.transactionId];
-      if(!tx||String(tx.accountId)!==String(p.accountId)||
+      if(before.manualPurchaseSplits?.[p.transactionId]||
+         before.categoryProvenance?.[p.transactionId]?.allocationMode==='single'||
+         !tx||String(tx.accountId)!==String(p.accountId)||
          notes[p.noteKey]!==p.note||
          (allocations[p.transactionId]&&!Number.isSafeInteger(p.lineIndex))||
          (Number.isSafeInteger(p.lineIndex)&&(
@@ -2244,6 +2273,14 @@ async function start(port=Number(env.PORT||8788)){
     }
     return respond(200,{saved:true,scope:result.scope});
    }
+   if(requestPath==='/api/ledger/purchase-split'){
+    if(!state.items.length)return respond(409,{error:'No bank account connected'});
+    if(!expected||expected!==settingsRevision())return respond(409,{error:staleMessage,code:'STALE_LEDGER'});
+    if(!/^application\/json(?:;|$)/i.test(String(req.headers['content-type']||'')))
+     return respond(400,{error:'Invalid purchase split'});
+    const result=await persistPurchaseSplit(body,{kind:'owner'});
+    return respond(result.error?409:200,result);
+   }
    if(requestPath==='/api/ledger/category'){
     // Scoped, read-only-source classification adjustment. Never upload entire
     // bank history or a stale prediction snapshot to change one row's category.
@@ -2261,6 +2298,10 @@ async function start(port=Number(env.PORT||8788)){
      allowedCats.find(c=>c.toLowerCase()===String(body.category).toLowerCase());
     if(body.category!==null&&!selected)return respond(400,{error:'Invalid category'});
     const before=state.ledgerAdjustments||{};
+    if(before.manualPurchaseSplits?.[id])
+     return respond(409,{error:'Edit or remove this purchase split explicitly.'});
+    if(body.category===null&&before.categoryProvenance?.[id]?.allocationMode==='single')
+     return respond(409,{error:'Choose a category explicitly.'});
     const overrides={...(before.categoryOverrides||{})};
     if(body.category===null)delete overrides[id];else overrides[id]=selected;
     let learned=null,nextLearning=null;
@@ -2282,10 +2323,11 @@ async function start(port=Number(env.PORT||8788)){
      }
     }
     const amazonAllocations={...(before.amazonAllocations||{})};
-    delete amazonAllocations[id]; // A later manual choice replaces the imported split.
+    const explicitSingle=before.categoryProvenance?.[id]?.allocationMode==='single';
+    if(!explicitSingle)delete amazonAllocations[id]; // Legacy imported split behavior until shared editor integration.
     const categoryProvenance={...(before.categoryProvenance||{})};
     if(body.category===null)delete categoryProvenance[id];
-    else categoryProvenance[id]={source:'manual',category:selected};
+    else categoryProvenance[id]={source:'manual',category:selected,...(explicitSingle?{allocationMode:'single'}:{})};
     state.ledgerAdjustments={...before,categoryOverrides:overrides,amazonAllocations,
      categoryProvenance,
      ...(nextLearning?{learning:nextLearning}:{})};
@@ -2356,17 +2398,27 @@ async function start(port=Number(env.PORT||8788)){
     const previousPrivate=state.ledgerAdjustments||{},
      preservedEvidence={...(previousPrivate.amazonEvidence||{})},
      preservedOrigins={...(previousPrivate.categoryProvenance||{})},
-     preservedAmazon={...(previousPrivate.amazonAllocations||{})};
+     preservedAmazon={...(previousPrivate.amazonAllocations||{})},
+     preservedSplits={...(previousPrivate.manualPurchaseSplits||{})};
+    for(const id of Object.keys(preservedSplits)){
+     if(!body.categoryOverrides||body.categoryOverrides[id]!==previousPrivate.categoryOverrides?.[id])
+      return respond(409,{error:'Edit or remove this purchase split explicitly.'});
+    }
     if(body.categoryOverrides)for(const id of new Set([
       ...Object.keys(previousPrivate.categoryOverrides||{}),
       ...Object.keys(body.categoryOverrides)])){
      if(body.categoryOverrides[id]===previousPrivate.categoryOverrides?.[id])continue;
-     delete preservedAmazon[id]; // Bulk manual choices supersede item splits.
+     if(preservedOrigins[id]?.allocationMode==='single'){
+      if(body.categoryOverrides[id]===undefined)return respond(409,{error:'Edit this purchase classification explicitly.'});
+      preservedOrigins[id]={source:'manual',category:body.categoryOverrides[id],allocationMode:'single'};
+      continue;
+     }
+     delete preservedAmazon[id]; // Legacy behavior for imported item splits.
      if(body.categoryOverrides[id]===undefined)delete preservedOrigins[id];
      else preservedOrigins[id]={source:'manual',category:body.categoryOverrides[id]};
     }
     state.ledgerAdjustments={...Object.fromEntries(allowed.filter(k=>body[k]!==undefined).map(k=>[k,body[k]])),
-     amazonAllocations:preservedAmazon,
+     amazonAllocations:preservedAmazon,manualPurchaseSplits:preservedSplits,
      amazonEvidence:preservedEvidence,categoryProvenance:preservedOrigins};
     await save();
     // Keep compatibility with the older adjustments route, while the new
@@ -2529,15 +2581,16 @@ async function start(port=Number(env.PORT||8788)){
      const overrides={...(state.ledgerAdjustments?.categoryOverrides||{})};
      for(const txId of removedIds)delete overrides[txId];
      const amazonAllocations={...(state.ledgerAdjustments?.amazonAllocations||{})},
+      manualPurchaseSplits={...(state.ledgerAdjustments?.manualPurchaseSplits||{})},
       amazonEvidence={...(state.ledgerAdjustments?.amazonEvidence||{})},
       categoryProvenance={...(state.ledgerAdjustments?.categoryProvenance||{})};
-     for(const txId of removedIds){delete amazonAllocations[txId];
+     for(const txId of removedIds){delete amazonAllocations[txId];delete manualPurchaseSplits[txId];
       delete amazonEvidence[txId];delete categoryProvenance[txId]}
      const next={...state,accounts:state.accounts.filter(a=>String(a.id)!==id),
       items:state.items.flatMap(i=>i.id!==item.id?[i]:
        revoke?[]:[{...i,accountIds:i.accountIds.filter(a=>a!==id)}]),
       transactions,ledgerAdjustments:{...state.ledgerAdjustments,categoryOverrides:overrides,
-       amazonAllocations,amazonEvidence,categoryProvenance},
+       amazonAllocations,manualPurchaseSplits,amazonEvidence,categoryProvenance},
       ...(revoke?{pendingRevocations:[...pendingRevocations(),
        {id:item.id,token:item.token}]}:{})};
      // Commit FIRST. Failed disk persistence never triggers Plaid revocation.

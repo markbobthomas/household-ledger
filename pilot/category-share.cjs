@@ -145,6 +145,7 @@ function change(state,choice,allowedCategories){
   return result.next;
  }
  if(choice.kind==='transaction'){
+  if(before.manualPurchaseSplits?.[choice.id])throw Error('Edit or remove this purchase split explicitly');
   const overrides={...(before.categoryOverrides||{}),[choice.id]:choice.category};
   const amazonAllocations={...(before.amazonAllocations||{})};
   delete amazonAllocations[choice.id];

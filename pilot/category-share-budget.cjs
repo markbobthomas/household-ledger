@@ -187,6 +187,7 @@ function selection(state,visible,choice){
     !Number.isSafeInteger(entry.cents)||entry.cents<=0)return null;
  if(entry.source==='pending'&&(choice.lineIndex!==null||
     Math.round(Number(raw.amount)*100)!==entry.cents))return null;
+ if(state.ledgerAdjustments?.manualPurchaseSplits?.[choice.id]&&entry.category!==choice.category)return null;
  const split=state.ledgerAdjustments?.amazonAllocations?.[choice.id];
  // Split identities must be validated again against the immutable bank
  // charge, not trusted from an arbitrary browser payload.

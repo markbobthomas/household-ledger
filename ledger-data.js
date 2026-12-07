@@ -216,6 +216,8 @@ function migrate(input){
  const old=input&&typeof input==='object'?input:{};
  const categoryOverrides=old.categoryOverrides&&typeof old.categoryOverrides==='object'&&!Array.isArray(old.categoryOverrides)?copy(old.categoryOverrides):{};
  const amazonAllocations=old.amazonAllocations&&typeof old.amazonAllocations==='object'&&!Array.isArray(old.amazonAllocations)?copy(old.amazonAllocations):{};
+ const manualPurchaseSplits=old.manualPurchaseSplits&&typeof old.manualPurchaseSplits==='object'&&!Array.isArray(old.manualPurchaseSplits)?copy(old.manualPurchaseSplits):{};
+ const manualSingleCategoryIds=Array.isArray(old.manualSingleCategoryIds)?old.manualSingleCategoryIds.map(String):[];
  const amazonRefunds=old.amazonRefunds&&typeof old.amazonRefunds==='object'&&!Array.isArray(old.amazonRefunds)?copy(old.amazonRefunds):{};
  const reviews=old.reviews&&typeof old.reviews==='object'&&!Array.isArray(old.reviews)?copy(old.reviews):{categoryConfirmed:{},predictionConfirmed:{}};
  reviews.categoryConfirmed=reviews.categoryConfirmed&&typeof reviews.categoryConfirmed==='object'?reviews.categoryConfirmed:{};
@@ -260,7 +262,7 @@ function migrate(input){
   }
   return record;
  });
- return {version:VERSION,transactions,accounts,items:Array.isArray(old.items)?copy(old.items):[],categoryOverrides,amazonAllocations,amazonRefunds,predictions,reviews,learning,sync,customCategories:[],
+ return {version:VERSION,transactions,accounts,items:Array.isArray(old.items)?copy(old.items):[],categoryOverrides,amazonAllocations,manualPurchaseSplits,manualSingleCategoryIds,amazonRefunds,predictions,reviews,learning,sync,customCategories:[],
   categoryAutomation:old.categoryAutomation||{automatic:true,ai:false},
   humanConfirmedCategoryIds:Array.isArray(old.humanConfirmedCategoryIds)?old.humanConfirmedCategoryIds.map(String):null};
 }
@@ -808,6 +810,7 @@ function remapTransactionMetadata(adjustments,accountId,previous,id){
  if(!previous||previous===id)return adjustments;
  move(adjustments.categoryOverrides,previous,id);
  move(adjustments.amazonAllocations,previous,id);
+ move(adjustments.manualPurchaseSplits,previous,id);
  move(adjustments.amazonEvidence,previous,id);
  move(adjustments.amazonRefunds,previous,id);
  move(adjustments.categoryProvenance,previous,id);
