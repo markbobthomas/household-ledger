@@ -1,5 +1,5 @@
 'use strict';
-// Fictional desktop + iPhone UI: final one-tap budget, no full Ledger sign-in.
+// Fictional desktop + iPhone UI: automatic Budget, no full Ledger sign-in.
 const assert=require('node:assert/strict');
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {chromium,webkit}=require('./browser-harness.cjs');
@@ -184,8 +184,8 @@ module.exports=(async()=>{
    assert.ok(firstSkip.height>=44&&firstSkip.y>=0&&
     firstSkip.y+firstSkip.height<=firstSkip.viewportHeight,
     name+': Skip is an accessible visible bottom action');
-   // Skip advances without writing a decision. Both Refresh controls restart at
-   // the first still-uncategorized purchase, including previously passed items.
+   // Skip advances without writing a decision. Back from Budget and Refresh
+   // restart at the first still-uncategorized purchase.
    await page.getByRole('button',{name:'Skip for now'}).click();
    await page.getByText('Fictional second purchase').waitFor();
    const secondSkip=await skipPosition();
@@ -198,21 +198,11 @@ module.exports=(async()=>{
    assert.ok(Math.abs(scrolledSkip.y-firstSkip.y)<1,
     name+': Skip stays fixed even while the review scrolls');
    await page.getByRole('button',{name:'Skip for now'}).click();
-   await page.getByRole('heading',{name:'That’s everything for now'}).waitFor();
-   assert.equal(await page.locator('#again').textContent(),'Refresh');
-   // Completion buttons stack with room to tap, and Full Ledger stays separate.
-   const completion=await page.evaluate(()=>{
-    const rect=id=>document.getElementById(id).getBoundingClientRect();
-    const budget=rect('budget-button'),refresh=rect('again'),full=rect('open-ledger-after-review');
-    return {actionGap:refresh.top-budget.bottom,footerGap:full.top-refresh.bottom,
-     widthDifference:Math.abs(budget.width-refresh.width),
-     horizontalOverflow:document.body.scrollWidth>window.innerWidth};
-   });
-   assert.ok(completion.actionGap>=10,name+': completion buttons have room between them');
-   assert.ok(completion.footerGap>=24,name+': Full Ledger link stays in a separate footer');
-   assert.ok(completion.widthDifference<=1,name+': completion buttons have equal width');
-   assert.equal(completion.horizontalOverflow,false,name+': completion has no sideways overflow');
-   await page.locator('#again').click();
+   await page.getByRole('heading',{name:'Our budget'}).waitFor();
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
+   assert.equal(await page.locator('#empty,#budget-button').count(),0,name+': no intermediate completion screen');
+   assert.equal(server.writeCount,0,name+': skipping the final item opens Budget without saving a decision');
+   await page.getByRole('button',{name:'Back to categorizing'}).click();
    await page.getByText('Fictional purchase',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Skip for now'}).click();
    await page.getByText('Fictional second purchase').waitFor();
@@ -241,13 +231,16 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.review-actions #skip').isVisible(),true,
     name+': the Skip action stays visible after note editing');
    await page.getByRole('button',{name:'Groceries',exact:true}).click();
-   await page.getByRole('heading',{name:'All caught up'}).waitFor();
+   await page.getByRole('heading',{name:'Our budget'}).waitFor();
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
+   assert.equal(await page.locator('#empty,#budget-button').count(),0,name+': final category goes directly to Budget');
    await page.reload();
-   await page.getByRole('heading',{name:'All caught up'}).waitFor();
+   await page.getByRole('heading',{name:'Our budget'}).waitFor();
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
    const fullLink=page.getByRole('link',{name:'Open full Ledger',exact:true});
-   const finishLink=page.locator('#open-ledger-after-review');
-   assert.equal(await finishLink.getAttribute('href'),'/',name+': end of review retains Full link');
-   assert.equal(await finishLink.isVisible(),true);
+   await page.getByRole('button',{name:'Back to categorizing'}).click();
+   await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50')&&!document.querySelector('#budget-back')?.disabled);
+   assert.equal(await page.getByRole('heading',{name:'Our budget'}).isVisible(),true,name+': an empty queue returns directly to Budget');
    assert.equal(await fullLink.getAttribute('href'),'/',name+': Full switch has no bearer');
    assert.equal(await fullLink.isVisible(),true);
    // The same open tab should pick up fresh work when a recipient returns.
@@ -255,8 +248,6 @@ module.exports=(async()=>{
    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
    await page.getByText('Fictional purchase').waitFor();
    await page.getByRole('button',{name:'Groceries',exact:true}).click();
-   await page.getByRole('heading',{name:'All caught up'}).waitFor();
-   await page.getByRole('button',{name:'See our budget'}).click();
    await page.getByRole('heading',{name:'Our budget'}).waitFor();
    assert.equal(await fullLink.isVisible(),true,name+': Full switch stays visible in Budget');
    const budgetLink=page.locator('#open-ledger-after-budget');
