@@ -23,16 +23,20 @@ function validate(body,now=new Date()){
      !Number.isSafeInteger(row.amountCents)||row.amountCents<1||row.amountCents>20000000||
      !/^\d{3}-\d{7}-\d{7}$/.test(String(row.orderId||''))||
      !['charge','refund'].includes(row.kind)||row.productScope!=='order'||
+     (row.orderIds!==undefined&&(row.kind!=='charge'||!Array.isArray(row.orderIds)||
+      row.orderIds.length<2||row.orderIds.length>5||new Set(row.orderIds).size!==row.orderIds.length||
+      row.orderIds[0]!==row.orderId||row.orderIds.some(id=>typeof id!=='string'||!/^\d{3}-\d{7}-\d{7}$/.test(id))||
+      row.orderIds.join('|')!==[...row.orderIds].sort().join('|')))||
      (row.kind==='refund'?row.status!=='credited':row.status!==undefined)||
      !['read','unreadable','not-checked'].includes(row.detailStatus||'read')||
      !Array.isArray(row.titles)||row.titles.length>40||
      ((row.detailStatus||'read')==='read'?row.titles.length<1:row.titles.length!==0)||
      row.titles.some(t=>typeof t!=='string'||t.trim().length<5||t.length>240||
       /[\x00-\x1f]/.test(t)))throw Error('Amazon payment report contains an incomplete or unverified row');
-  const key=[row.kind,row.orderId,row.transactionDate,row.amountCents].join('|');
+  const key=[row.kind,(row.orderIds||[row.orderId]).join('|'),row.transactionDate,row.amountCents].join('|');
   if(seen.has(key))continue;seen.add(key);
   payments.push({transactionDate:row.transactionDate,amountCents:row.amountCents,
-   orderId:row.orderId,kind:row.kind,
+   orderId:row.orderId,...(row.orderIds?{orderIds:[...row.orderIds]}:{}),kind:row.kind,
    ...(row.kind==='refund'?{status:'credited'}:{}),productScope:'order',
    titles:[...new Set(row.titles.map(t=>t.trim()))],
    detailStatus:row.detailStatus||'read'});

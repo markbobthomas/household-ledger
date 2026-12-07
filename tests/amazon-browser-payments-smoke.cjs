@@ -78,10 +78,18 @@ const multiOrder=P.scanPayments({body:{innerText:visiblePage+
  '\nNov 24, 2026·AMZN Mktp US\n'+
  'Order #123-8888888-8888888\nOrder #123-7777777-7777777\n'+
  '-$101.86\nCharged'},querySelectorAll:()=>[...partialCards,multiOrderDom]});
-assert.equal(multiOrder.ambiguousCharges,1);
+assert.equal(multiOrder.ambiguousCharges,0);
+assert.equal(multiOrder.combinedCharges,1);
 assert(multiOrder.complete);
-assert(!multiOrder.rows.some(r=>r.amountCents===10186),
+assert.equal(multiOrder.rows.filter(r=>r.amountCents===10186).length,1);
+assert.equal(multiOrder.rows.find(r=>r.amountCents===10186).orderIds.length,2,
  'DOM child must not assign multi-order settlement to one arbitrary order');
+assert.deepEqual(suspicious.reviewDetails[0].amounts,[2000,1000]);
+assert.equal(suspicious.reviewDetails[0].reason,'missing-or-ambiguous-amount');
+const group={...row,orderIds:[id,'999-2222222-3333333']};
+assert.deepEqual(V.validate({payments:[group]},now)[0].orderIds,group.orderIds);
+assert.throws(()=>V.validate({payments:[{...group,orderIds:[id,id]}]},now));
+assert.throws(()=>V.validate({payments:[{...group,orderIds:['999-2222222-3333333',id]}]},now));
 const invalidDateScan=P.scanPayments({body:{innerText:visiblePage+
  '\nNov 32, 2026·AMZN Mktp US\nOrder #123-6666666-6666666\n'+
  '-$20.00\nCharged'},querySelectorAll:()=>partialCards});
@@ -230,7 +238,8 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert(incomplete.data.unmatchedDetails.some(item=>
    item.amountCents===pendingRow.amountCents&&item.reason==='products-unreadable'),
    'Private report must state when linked products are unreadable');
-  const pending=await req(route,'POST',{payments:[pendingRow]},headers);
+  const combinedPending={...pendingRow,orderIds:[pendingRow.orderId,'999-2222222-3333333'],titles:[...pendingRow.titles,'Fictional paper notebooks']};
+  const pending=await req(route,'POST',{payments:[combinedPending]},headers);
   assert.equal(pending.status,200,JSON.stringify(pending.data));
   assert.equal(pending.data.eligibleBankCharges,1,
    'Already-noted posted charge is not incorrectly reported as unresolved');
@@ -240,6 +249,10 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(pending.data.pendingUnmatchedBankCharges,0);
   assert.equal(pending.data.postedUnmatchedBankCharges,0);
   const pendingNote=decrypt(file+'.forecasts').transactionNotes[pendingKey];
+  assert.match(pendingNote,/Fictional paper notebooks/);
+  const groupEvidence=decrypt(file).ledgerAdjustments.amazonEvidence[pendingTx.id];
+  assert.equal(groupEvidence.match,'possible');
+  assert.deepEqual(groupEvidence.choices[0].orderIds,combinedPending.orderIds);
   assert.match(pendingNote,/^Possible Amazon: Fictional wool desk mat/,
    'Pending may receive only a clearly provisional product Note');
   assert.equal(decrypt(file).ledgerAdjustments.categoryOverrides[pendingTx.id],undefined,

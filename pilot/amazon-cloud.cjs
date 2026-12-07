@@ -423,16 +423,17 @@ function preparePayments(state,payments,categories,targets){
    notesOnly:true};
   // A pending bank authorization is provisional, even with a unique
   // Amazon payment: never claim a confirmed settlement or item category.
-  if(payment.productScope==='payment'&&tx.pending!==true){
+  if(payment.productScope==='payment'&&tx.pending!==true&&!payment.orderIds){
    matches.push({...shared,confidence:'exact',
     source:'payment-transaction-no-item-prices',
     note:pairing.itemNote(items)});
   }else{
    suggestions.push({...shared,confidence:'possible',
-    source:tx.pending===true?'payment-pending-bank-authorization':
+    source:payment.orderIds?'payment-combined-order-products-not-shipment-verified':
+     tx.pending===true?'payment-pending-bank-authorization':
      'payment-order-products-not-shipment-verified',
     note:pairing.itemNote(items,'Possible Amazon: '),
-    choices:[{orderId:payment.orderId,date:payment.transactionDate,items}],
+    choices:[{orderId:payment.orderId,...(payment.orderIds?{orderIds:payment.orderIds}:{}),date:payment.transactionDate,items}],
     suggestedCategory:null});
   }
  }

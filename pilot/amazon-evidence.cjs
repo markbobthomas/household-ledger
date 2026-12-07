@@ -19,6 +19,7 @@ function fromMatch(m){
  const candidate=String(m.confidence||'')==='exact';
  const choices=candidate?[{orderId:m.orderId,items:lines(m.items),date:m.date}]:
   (m.choices||[]).slice(0,3).map(c=>({orderId:String(c.orderId||'').slice(0,100),
+    ...(Array.isArray(c.orderIds)?{orderIds:c.orderIds.slice(0,5)}:{}),
     date:String(c.date||''),items:lines(c.items)}));
  if(!choices.length||choices.every(c=>!c.items.length))return null;
  return {version:1,source:'amazon-import',accountId:String(m.accountId||''),
@@ -41,6 +42,7 @@ function category(record,categories=[]){
     record.uncertainty==='cloud-unverified-settlement'||
     record.uncertainty==='payment-transaction-no-item-prices'||
     record.uncertainty==='payment-order-products-not-shipment-verified'||
+    record.uncertainty==='payment-combined-order-products-not-shipment-verified'||
     record.uncertainty==='payment-pending-bank-authorization')return null;
  let chosen=null;
  for(const choice of record.choices){
