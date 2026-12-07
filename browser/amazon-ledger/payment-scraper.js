@@ -106,7 +106,7 @@
   const raw=String(doc?.body?.innerText||doc?.body?.textContent||'').slice(0,240000);
   const bullet=/(?:^|[\r\n])\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\s*[·•]\s*/gi;
   const anchors=[...raw.matchAll(bullet)].slice(0,600);
-  const rows=[],skipped={},blocked=new Set();
+  const rows=[],skipped={},blocked=new Set(),combined=[],reviewDetails=[];
   let visibleCharges=0,unparsedVisibleCharges=0,ambiguousCharges=0;
   for(let i=0;i<anchors.length;i++){
    const block=raw.slice(anchors[i].index,anchors[i+1]?.index||raw.length).slice(0,1500);
@@ -125,17 +125,28 @@
     const ambiguous=['not-settled-charge','missing-or-ambiguous-order',
      'missing-or-ambiguous-amount'].includes(reason);
     if(ambiguous){
-     ambiguousCharges++;
-     const day=date(anchors[i][0]);
-     if(day)for(const cents of unique((block.match(/\$\s*[\d,]+\.\d{2}\b/g)||[])
-      .map(money)))blocked.add(day+'|'+cents);
+     const day=date(anchors[i][0]),ids=unique(block.match(ORDER)||[]).sort(),
+      amounts=unique((block.match(/\$\s*[\d,]+\.\d{2}\b/g)||[]).map(money)),
+      debits=(block.match(/-\s*\$\s*[\d,]+\.\d{2}\b/g)||[]).map(x=>money(x.replace(/^-\s*/,'')));
+     if(day)for(const cents of amounts)blocked.add(day+'|'+cents);
+     // Only a single explicit debit in a visible charge block can establish
+     // a combined settlement. Whole-order titles still remain Possible.
+     if(!unsettled&&reason==='missing-or-ambiguous-order'&&day&&
+       ids.length>=2&&ids.length<=5&&amounts.length===1&&debits.length===1&&
+       debits[0]===amounts[0]&&amounts[0]>0){
+      combined.push({transactionDate:day,amountCents:amounts[0],orderId:ids[0],
+       orderIds:ids,kind:'charge',productScope:'order',titles:[]});
+     }else{
+      ambiguousCharges++;
+      reviewDetails.push({date:day||null,amounts,orderCount:ids.length,reason});
+     }
     }else unparsedVisibleCharges++;
     continue;
    }
    rows.push(parsed.row);
   }
   return {rows,skipped,visibleCharges,unparsedVisibleCharges,
-   ambiguousCharges,blocked:[...blocked]};
+   ambiguousCharges,blocked:[...blocked],combined,reviewDetails};
  }
  function scanPayments(doc){
   const elements=Array.from(doc.querySelectorAll(
@@ -184,6 +195,17 @@
   // that amount/date from all candidates rather than attach a wrong item.
   const blocked=new Set(visible.blocked);
   const safeRows=rows.filter(row=>!blocked.has(row.transactionDate+'|'+row.amountCents));
+  const reviewDetails=[...visible.reviewDetails];
+  let ambiguousCharges=visible.ambiguousCharges;
+  for(const row of visible.combined){
+   const same=x=>x.transactionDate===row.transactionDate&&x.amountCents===row.amountCents;
+   if(visible.combined.filter(same).length!==1||visible.rows.some(same)||
+     visible.reviewDetails.some(x=>x.date===row.transactionDate&&x.amounts.includes(row.amountCents))){
+    ambiguousCharges++;reviewDetails.push({date:row.transactionDate,amounts:[row.amountCents],
+     orderCount:row.orderIds.length,reason:'competing-payment-entry'});continue;
+   }
+   safeRows.push(row);
+  }
   // No "success" for a signed-in but unreadable page (the prior agent bug).
   // DOM wrappers are sorted by text length during extraction; restore
   // newest-first payment order before choosing up to 30 linked orders.
@@ -193,13 +215,14 @@
    a.orderId.localeCompare(b.orderId)||a.amountCents-b.amountCents);
   return {rows:safeRows.slice(0,MAX_ROWS),refunds:refunds.slice(0,MAX_ROWS),skipped,pages:1,
    visibleCharges:visible.visibleCharges,visibleRefunds:returned.visibleRefunds,
-   ambiguousCharges:visible.ambiguousCharges,
+   ambiguousCharges,reviewDetails:reviewDetails.slice(0,40),
+   combinedCharges:safeRows.filter(r=>r.orderIds).length,
    unparsedVisibleCharges:visible.unparsedVisibleCharges,
    unparsedVisibleRefunds:returned.unparsedVisibleRefunds,
    complete:(safeRows.length>0||refunds.length>0)&&
     visible.unparsedVisibleCharges===0&&returned.unparsedVisibleRefunds===0&&
     safeRows.length+refunds.length<=MAX_ROWS&&
-    visible.visibleCharges<=safeRows.length+visible.ambiguousCharges&&
+    visible.visibleCharges<=safeRows.length+ambiguousCharges&&
     returned.visibleRefunds<=refunds.length};
  }
  function scanOrder(doc,id){

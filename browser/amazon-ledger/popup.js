@@ -50,7 +50,8 @@ function showRunStatus(run,data,active=false,unavailable=false){
    '\nRefunds requiring identification: '+Number(run.refundsUnmatched||0)+
    '\nOrders checked: '+Number(run.ordersChecked||0)+
    (run.visibleCharges?'\nVisible charge entries identified: '+Number(run.visibleCharges):'')+
-   (run.ambiguousCharges?'\nAmbiguous multi-order charge entries skipped: '+Number(run.ambiguousCharges):'')+
+   (run.ambiguousCharges?'\nAmazon entries needing review: '+Number(run.ambiguousCharges):'')+
+   (run.combinedCharges?'\nCombined-order payments identified: '+Number(run.combinedCharges):'')+
    '\nNotes saved: '+Number(run.notes||0)+
    '\nRecovered from earlier Amazon evidence: '+Number(run.restored||0)+
    '\nPossible matches: '+Number(run.possible||0)+
@@ -67,6 +68,18 @@ function showRunStatus(run,data,active=false,unavailable=false){
    (run.truncated?'\nOnly 30 linked orders checked; others may be unexamined.':'')+
    '\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
    'A completed scan with 0 Notes saved did not add Notes.';
+  if(Array.isArray(run.reviewDetails)&&run.reviewDetails.length){
+   const why={'not-settled-charge':'Conflicting payment/refund status',
+    'missing-or-ambiguous-order':'Missing or ambiguous order IDs',
+    'missing-or-ambiguous-amount':'Multiple or unclear amounts',
+    'competing-payment-entry':'Competing payment entries'};
+   detail+='\nAmazon entries to check in Payments (date · visible amounts · reason):'+
+    run.reviewDetails.slice(0,40).map(x=>'\n'+(x.date||'Date unknown')+' · '+
+     (x.amounts||[]).filter(Number.isSafeInteger).map(n=>'$'+(n/100).toFixed(2)).join(' / ')+
+     ' · '+(why[x.reason]||'Unverified charge')).join('');
+  }
+  if(run.combinedCharges||run.ambiguousCharges)
+   detail+='\nReview matching purchases in Ledger → Transactions → Activity. Check the product Notes against Amazon, then use the purchase category editor to split known amounts. No item prices were inferred.';
   const reasons={
    'payment-not-read':'Amazon payment not read',
    'multiple-payments':'More than one matching Amazon payment',

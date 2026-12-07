@@ -313,7 +313,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   if(!eligibleRows.length)throw Error(
    'The visible Amazon Payments list contains no settlements within the last 47 days.');
   const maxOrders=mobile?MOBILE_ORDERS:30,
-   ids=[...new Set(eligibleRows.filter(p=>p.kind==='charge').map(p=>p.orderId))].slice(0,maxOrders),
+   ids=[...new Set(eligibleRows.filter(p=>p.kind==='charge').flatMap(p=>p.orderIds||[p.orderId]))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
   // order details are unreadable we record incomplete, never invent titles.
@@ -328,11 +328,13 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   // Preserve payment-only rows for private missing-Note diagnostics. Such rows
   // never supply product titles and cannot create or categorize a new item.
   const payments=eligibleRows.map(p=>{
-   const items=titles.get(p.orderId);
-   return {transactionDate:p.transactionDate,amountCents:p.amountCents,
-    orderId:p.orderId,kind:p.kind,
+   const group=p.orderIds||[p.orderId],parts=group.map(id=>titles.get(id));
+    const items=parts.every(Array.isArray)?(parts.every(x=>x.length)?[...new Set(parts.flat())]:[]):undefined;
+    const safeItems=items&&items.length<=40?items:items?[]:undefined;
+    return {transactionDate:p.transactionDate,amountCents:p.amountCents,
+     orderId:p.orderId,...(p.orderIds?{orderIds:p.orderIds}:{}),kind:p.kind,
     ...(p.kind==='refund'?{status:'credited'}:{}),productScope:'order',
-    titles:items||[],detailStatus:items?(items.length?'read':'unreadable'):'not-checked'};
+    titles:safeItems||[],detailStatus:safeItems?(safeItems.length?'read':'unreadable'):'not-checked'};
   });
   const readable=payments.filter(p=>p.titles.length).length;
   withinTime();
@@ -365,7 +367,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    productsFound:readable,
    unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
    notChecked:payments.filter(p=>p.detailStatus==='not-checked').length,
-   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge').map(p=>p.orderId)).size,
+   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge').flatMap(p=>p.orderIds||[p.orderId])).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0),
    bankCandidates:Number(saved.eligibleBankCharges||0),
@@ -380,7 +382,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    unmatchedDetails:Array.isArray(saved.unmatchedDetails)?saved.unmatchedDetails.slice(0,40):[],
    visibleCharges:Number(scan.visibleCharges||0),
    visibleRefunds:Number(scan.visibleRefunds||0),
-   ambiguousCharges:Number(scan.ambiguousCharges||0)};
+   ambiguousCharges:Number(scan.ambiguousCharges||0),
+    combinedCharges:Number(scan.combinedCharges||0),reviewDetails:scan.reviewDetails||[]};
  }finally{
   if(ownAmazonTab&&amazonTab)try{await chrome.tabs.remove(amazonTab.id)}catch{}
   if(ownLedgerTab&&ledgerTab)try{await chrome.tabs.remove(ledgerTab.id)}catch{}
@@ -464,7 +467,8 @@ async function checkNow({foreground=true}={}){
     protectedNotes:result.protectedNotes,restored:result.restored,
     notChecked:result.notChecked,unmatchedDetails:result.unmatchedDetails,
     visibleCharges:result.visibleCharges,
-    ambiguousCharges:result.ambiguousCharges};
+    ambiguousCharges:result.ambiguousCharges,combinedCharges:result.combinedCharges,
+    reviewDetails:result.reviewDetails};
    await chrome.storage.local.set({lastAutoSuccess:finishedAt,
     lastAutoError:'',lastAutoResult:result,lastRunStatus:run});
    return result;
