@@ -2268,6 +2268,15 @@ async function start(port=Number(env.PORT||8788)){
    if(requestPath==='/api/ledger/amazon-review-choice'){
     if(!state.items.length)return respond(409,{error:'Connect a bank account first'});
     const before=state.ledgerAdjustments||{};
+    if(body?.action==='confirm-combined'){
+     if(!expected||expected!==settingsRevision())return respond(409,{error:staleMessage,code:'STALE_LEDGER'});
+     let next;
+     try{next=require('./amazon-evidence.cjs').confirmCombined(state.transactions,before,body)}
+     catch(error){return respond(error.httpStatus||400,{error:String(error.message||'Unable to verify payment').slice(0,180)})}
+     state.ledgerAdjustments=next;
+     try{await save()}catch(error){state.ledgerAdjustments=before;return respond(503,{error:'Could not save verified products'})}
+     return respond(200,{saved:true,scope:'amazon-combined-products'});
+    }
     const categories=savedCategoryChoices(before.predictions,before.customCategories,
      before.categoryOverrides);
     let result;
