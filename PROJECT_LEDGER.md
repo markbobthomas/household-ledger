@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-**2026-12-07 — Manual purchase splits (design only):** Test a fictional Lite prototype before production implementation. A single immutable purchase owns category allocations; proportional sliders redistribute unlocked amounts with deterministic cent rounding, optional locks and exact dollar entry. Generalize existing Amazon reporting allocation logic; do not create bank rows. **Next:** approve interaction, then implement with shared Full/Lite reporting, verified pending replacement, amount-change review, refund handling and concurrency/automation protections; require core and mobile/desktop tests. No app code or deployment change requested.
+**2026-12-07 — Manual purchase splits (revised design only):** Supersede proportional redistribution: preserve other amounts, designate one explicit remainder category to absorb changes; switching that designation changes no amounts. Consider an unallocated draft balance or explicit pairwise transfers as alternatives. Server must validate exact cents, preserve source facts and all previously documented safety requirements. **Next:** validate revised fictional UX before implementation. No app code or deployment change requested.
 
 **2026-12-07 — Longer Lite celebration (checks pending):** Increase the existing reward's minimum visible duration from 1.6 to 4 seconds, plus its unchanged 240 ms fade. Keep the native animation, all review-pass triggers, reduced-motion handling, immediate Budget rendering and interaction, and cancellation on navigation unchanged. Existing browser regression measures actual visible duration and verifies Budget readiness independently. **Next:** verify core/browser checks, merge and confirm Render deployment.
 
@@ -102,6 +102,10 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+### 2026-12-07 — Revised purchase split interaction (design only)
+
+User rejected proportional movement of already-adjusted categories. Proposed selectable remainder category allows independent sliders and exact total at all times; only the selected amount and remainder change. Retain prior accounting, identity, refund, concurrency and automation safeguards. Alternative draft unallocated balance requires exact sum on save. No production changes or deployment requested.
 
 ### 2026-12-07 — Manual purchase split safety plan (design only)
 
