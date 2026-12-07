@@ -46,6 +46,13 @@ let amazonAiPreview=null;
 // even while a previous approved batch is awaiting the provider.
 let aiCategoryStopRequested=false,autoCategoryStopRequested=false;
 const settingsRevision=()=>crypto.createHmac('sha256',key).update(JSON.stringify(state.ledgerAdjustments||{})).digest('hex');
+// Separate comparison token for the complete forecast snapshot and its scope.
+// A category-only change cannot change this token, but any forecast setting,
+// category-definition or account-identity change must prevent automatic replay.
+const forecastRevision=()=>crypto.createHmac('sha256',key).update('forecast-scope-v1:')
+ .update(JSON.stringify([state.ledgerAdjustments?.predictions||{},state.ledgerAdjustments?.customCategories||[],
+  state.accounts.map(a=>[a.id,a.itemId||null,a.type,a.subtype]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]))
+ .digest('hex');
  // A long-lived scoped link derives from a random seed in the encrypted
  // household snapshot. The owner can recover it without storing the bearer token.
  const categoryShareHash=token=>crypto.createHmac('sha256',key).update('category-share-v1:'+token).digest('hex');
@@ -63,7 +70,7 @@ const settingsRevision=()=>crypto.createHmac('sha256',key).update(JSON.stringify
   return hashes.some(hash=>/^[a-f0-9]{64}$/.test(String(hash||''))&&
    crypto.timingSafeEqual(Buffer.from(hash,'hex'),candidate));
  }
-const staleMessage='Ledger was updated on another device. This edit was not saved. Reload the page to review the latest changes.';
+const staleMessage='Ledger has newer saved changes. This edit was not saved. Reload the page to review the latest changes.';
 function normalizeState(){
  if(!Array.isArray(state.items))state.items=[];
  if(state.item?.token&&state.accountId&&!state.items.some(i=>i.id===state.item.id))
@@ -964,6 +971,8 @@ async function start(port=Number(env.PORT||8788)){
   const requestPath=new URL(req.url,'http://localhost').pathname;
   const respond=(status,data)=>{const headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
     if(requestPath.startsWith('/api/'))headers['X-Ledger-Revision']=settingsRevision();
+    if(status>=200&&status<300&&(requestPath==='/api/ledger'||requestPath.startsWith('/api/ledger/')))
+     headers['X-Ledger-Forecast-Revision']=forecastRevision();
     if(req.method==='POST'&&status>=200&&status<300&&
        (requestPath.startsWith('/api/ledger/')&&!['/api/ledger/forecasts','/api/ledger/amazon-import',
         '/api/ledger/amazon-ai','/api/ledger/amazon-browser-import','/api/ledger/category-share',
@@ -1281,7 +1290,7 @@ async function start(port=Number(env.PORT||8788)){
     // BEFORE ledger-data/planner initialization. Injecting in <head> previously
     // captured null dependency constants permanently, even on successful loads.
     page=page.replace(dependency,'<script>\n'+classifier+'\n</script>\n'+
-     '<script src="/pilot/data-source.js"></script>');
+     '<script src="/pilot/data-source.js?v=household-conflict-rebase-v2"></script>');
     body=Buffer.from(page);
    }
    res.writeHead(200,{'Content-Type':name.endsWith('.css')?'text/css':name.endsWith('.html')?'text/html; charset=utf-8':name.endsWith('.png')?'image/png':name.endsWith('.webmanifest')?'application/manifest+json':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self' https://cdn.plaid.com; script-src 'self' 'unsafe-inline' https://cdn.plaid.com; style-src 'self' 'unsafe-inline'; frame-src https://*.plaid.com; connect-src 'self' https://*.plaid.com; img-src 'self' data: https://*.plaid.com",

@@ -126,7 +126,7 @@ function post(route,body={},cookie='',extra={}){
   assert.doesNotMatch(ledger.body,/<script src="categorization\.js"><\/script>/,
    'Private Calendar never depends on a separate categorization network request');
   const accountingIndex=ledger.body.indexOf('accounting.js?v='),
-   privateIndex=ledger.body.indexOf('<script src="/pilot/data-source.js"></script>'),
+   privateIndex=ledger.body.search(/<script src="\/pilot\/data-source\.js(?:\?[^"]*)?"><\/script>/),
    modelIndex=ledger.body.indexOf('ledger-data.js?v=');
   assert.ok(accountingIndex>=0&&accountingIndex<privateIndex&&privateIndex<modelIndex,
    'Private bank adapter loads after the accounting/classifier modules and before the data model');

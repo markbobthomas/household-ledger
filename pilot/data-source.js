@@ -10,7 +10,17 @@ const Categorization=root.HouseholdCategorization||(typeof require==='function'?
 // bank payload arrives, after the following parser-blocking script has run.
 const dataModel=()=>root.HouseholdLedgerData||
  (typeof require==='function'?require('../ledger-data.js'):null);
-let host=null,live=false,loading=false,writeQueue=Promise.resolve(),loadedAccount=null,lastError='',lastErrorKind='bank',serverRevision='';
+let host=null,live=false,loading=false,writeQueue=Promise.resolve(),loadedAccount=null,lastError='',lastErrorKind='bank',serverRevision='',serverForecastRevision='',writeGeneration=0;
+// A refreshed household snapshot invalidates queued edits derived from the old one.
+function enqueue(work){
+ const generation=writeGeneration;
+ const task=writeQueue.catch(()=>{}).then(()=>{
+  if(generation!==writeGeneration)throw Error('Ledger refreshed while this edit was queued. Review the latest values and try again.');
+  return work();
+ });
+ writeQueue=task.catch(()=>{});
+ return task;
+}
 // Share sanitized HTML escaping with the rest of Ledger; remain safe in isolated harnesses.
 const esc=(root.HouseholdLedgerPresentation||(typeof require==='function'?
  require('../ledger-presentation.js'):null))?.escapeHTML||
@@ -39,16 +49,16 @@ const syncIssueMessage=issues=>{
 };
 const warningBanner=()=>live&&lastError?
  '<div class="notice danger" role="alert"><div><strong>'+
- (lastErrorKind==='save'?'Could not save changes.':'Bank connection needs attention.')+
+ (lastErrorKind==='save'?'Could not save changes.':lastErrorKind==='refresh'?'Saved; refresh needed.':'Bank connection needs attention.')+
  '</strong> '+esc(lastError)+'</div>'+
  (lastErrorKind==='bank'?'<a class="btn" href="/bank-connect">Bank connections &amp; recovery</a>':'')+
  '</div>':'';
 const selection=()=>live?'real':'demo';
-async function request(path,body){
+async function request(path,body,{revision=serverRevision,track=true}={}){
  const url='/api/ledger'+path,options={cache:'no-store',credentials:'same-origin',
   method:body===undefined?'GET':'POST',
   headers:body===undefined?{}:{'Content-Type':'application/json','X-Pilot-Action':'1',
-   ...(serverRevision?{'X-Ledger-Revision':serverRevision}:{})},
+   ...(revision?{'X-Ledger-Revision':revision}:{})},
   ...(body===undefined?{}:{body:JSON.stringify(body)})};
  let response;
  try{response=await fetch(url,options)}
@@ -67,10 +77,12 @@ async function request(path,body){
  const ct=response.headers.get('content-type')||'';
  if(!ct.includes('application/json'))throw Error('The private bank server is temporarily unavailable or updating. Try saving again after reopening the page.');
  let result;try{result=await response.json()}catch{throw Error('Bank server response could not be read')}
- if(!response.ok)throw Error(result.error||'Bank server request failed');
- const nextRevision=response.headers.get('x-ledger-revision');
- if(typeof nextRevision==='string'&&/^[a-f0-9]{64}$/i.test(nextRevision))serverRevision=nextRevision;
- return result;
+ if(!response.ok){const error=Error(result.error||'Bank server request failed');error.code=result.code;error.status=response.status;throw error}
+ const validRevision=header=>typeof header==='string'&&/^[a-f0-9]{64}$/i.test(header)?header:'';
+ const nextRevision=validRevision(response.headers.get('x-ledger-revision')),
+  forecastRevision=validRevision(response.headers.get('x-ledger-forecast-revision'));
+ if(track&&nextRevision){serverRevision=nextRevision;serverForecastRevision=forecastRevision}
+ return track?result:{result,revision:nextRevision,forecastRevision};
 }
 function record(t,account){
  const amount=Number(t.amount),pfc=t.category||null;
@@ -134,7 +146,7 @@ function prepare(payload,asOf=today()){
   syncIssues:Array.isArray(payload.syncIssues)?payload.syncIssues:[]};
 }
 async function enter(){
- if(loading)return;serverRevision='';loading=true;lastError='';lastErrorKind='bank';localStorage.setItem(MODE,'real');
+ if(loading)return;serverRevision='';serverForecastRevision='';loading=true;lastError='';lastErrorKind='bank';localStorage.setItem(MODE,'real');
  // The last preference is Real: do not briefly show fictional balances or
  // "bank not connected" while the authenticated bank snapshot loads.
  host.render();
@@ -205,32 +217,71 @@ function panel(){
 }
 function persistCreditKind(transactionId,kind){
  if(!live)return Promise.reject(new Error('Connect Real Bank mode to review an incoming credit'));
- const task=writeQueue.catch(()=>{}).then(()=>request('/credit-kind',{
+ const task=enqueue(()=>request('/credit-kind',{
   transactionId:String(transactionId),kind:String(kind)
  }));
- writeQueue=task.catch(()=>{});
  return task.then(result=>{
   if(!result||result.saved!==true||result.scope!=='credit-kind')
    throw Error('Incoming-credit decision was not acknowledged by the private server');
   lastError='';return result;
  });
 }
-function persistCategory(transactionId,category,remember=false){
+// Compare only the source row and decisions affected by a category edit.
+// A different bill, theme, note or category elsewhere is not a conflict.
+function categoryEditBasis(current,id,remember=false){
+ const model=dataModel(),row=(current.transactions||[]).find(t=>String(t.id)===String(id));
+ if(!row)return null;
+ return JSON.stringify([row.accountId,row.type,row.amount,row.date,row.merchant,row.description,
+  row.pending,row.category,model.categoryFor(current,String(id)),current.categoryOverrides?.[id]??null,
+  current.amazonAllocations?.[id]??null,current.humanConfirmedCategoryIds?.includes(String(id))??null,
+  remember&&row.type==='expense'?current.learning?.categoryRules?.[model.categoryRuleKey(row)]??null:null]);
+}
+// A successful conflict retry must install the whole authoritative snapshot
+// before its global revision can authorize any later full-settings save.
+async function installAfterRebase(){
+ writeGeneration++;
+ try{
+  const confirmed=await request('',undefined,{track:false});
+  if(!confirmed.revision||!live)throw Error('Snapshot unavailable');
+  const updated=prepare(confirmed.result);
+  host.enterReal(updated.state,updated.snapshot,updated.preparedForecast);
+  loadedAccount=updated.account;serverRevision=confirmed.revision;
+  serverForecastRevision=confirmed.forecastRevision;
+  lastError='';
+ }catch(_refreshError){
+  // The write was confirmed, but never authorize another stale snapshot.
+  lastErrorKind='refresh';lastError='Reload Ledger to refresh the other household changes.';
+ }
+}
+function persistCategory(transactionId,category,remember=false,basis=null){
  if(!live)return Promise.reject(new Error('Connect Real Bank mode to save a private category'));
- const task=writeQueue.catch(()=>{}).then(()=>request('/category',{
-  transactionId:String(transactionId),category,...(remember?{remember:true}:{})
- }));
- writeQueue=task.catch(()=>{});
- return task.then(result=>{
-  if(!result||result.saved!==true||result.scope!=='category')
-   throw Error('Bank category change was not acknowledged');
+ const id=String(transactionId),body={transactionId:id,category,...(remember?{remember:true}:{})};
+ const acknowledged=result=>result?.saved===true&&result.scope==='category';
+ return enqueue(async()=>{
+  let result;
+  try{result=await request('/category',body)}catch(error){
+   if(error.status!==409||error.code!=='STALE_LEDGER'||!basis)throw error;
+   // Do not adopt a newer whole-household revision without its actual data.
+   // Read the current server snapshot privately (no Plaid sync), compare the
+   // original row, then retry exactly once using the freshly read revision.
+   const latest=await request('',undefined,{track:false});
+   if(!latest.revision||!latest.result.connected||!live)throw error;
+   const fresh=prepare(latest.result);
+   if(categoryEditBasis(fresh.state,id,remember)!==basis)
+    throw Error('This transaction or its category rule changed. Reload Ledger to review the latest category before trying again.');
+   const retry=await request('/category',body,{revision:latest.revision,track:false});
+   result=retry.result;
+   if(!acknowledged(result))throw Error('Bank category change was not acknowledged');
+   await installAfterRebase();
+   return result;
+  }
+  if(!acknowledged(result))throw Error('Bank category change was not acknowledged');
   lastError='';return result;
  });
 }
 function deleteCategory(category){
  if(!live)return Promise.reject(new Error('Connect Real Bank mode to delete a category'));
- const task=writeQueue.catch(()=>{}).then(()=>request('/categories/delete',{category:String(category)}));
- writeQueue=task.catch(()=>{});
+ const task=enqueue(()=>request('/categories/delete',{category:String(category)}));
  return task.then(result=>{
   if(!result||result.saved!==true||result.scope!=='category-deletion')
    throw Error('Category deletion was not acknowledged by the private server');
@@ -239,10 +290,9 @@ function deleteCategory(category){
 }
 function renameCategory(from,to){
  if(!live)return Promise.reject(new Error('Connect Real Bank mode to rename a category'));
- const task=writeQueue.catch(()=>{}).then(()=>request('/categories/rename',{
+ const task=enqueue(()=>request('/categories/rename',{
   from:String(from),to:String(to)
  }));
- writeQueue=task.catch(()=>{});
  return task.then(result=>{
   if(!result||result.saved!==true||result.scope!=='category-rename')
    throw Error('Category rename was not acknowledged by the private server');
@@ -251,8 +301,7 @@ function renameCategory(from,to){
 }
 function forgetCategoryRule(ruleKey){
  if(!live)return Promise.reject(new Error('Connect Real Bank mode to remove a learned category'));
- const task=writeQueue.catch(()=>{}).then(()=>request('/category-rule',{ruleKey:String(ruleKey)}));
- writeQueue=task.catch(()=>{});
+ const task=enqueue(()=>request('/category-rule',{ruleKey:String(ruleKey)}));
  return task.then(result=>{
   if(!result||result.saved!==true||result.scope!=='category-rule')
    throw Error('Removing the learned category was not acknowledged');
@@ -265,16 +314,33 @@ function persistForecast(predictions){
  // Encrypted planning preferences are distinct from the read-only source
  // bank transactions and from historical category corrections.
  const body={predictions:JSON.parse(JSON.stringify(predictions||{}))};
- const task=writeQueue.catch(()=>{}).then(()=>request('/forecasts',body));
+ const acknowledged=result=>result?.saved===true&&result.scope==='predictions';
+ const task=enqueue(async()=>{
+  // Read at queue execution: earlier confirmed writes from this device have
+  // advanced the baseline. Never use a revision from a rejected response.
+  const basis=serverForecastRevision;
+  let result;
+  try{result=await request('/forecasts',body)}catch(error){
+   if(error.status!==409||error.code!=='STALE_LEDGER'||!basis)throw error;
+   const latest=await request('',undefined,{track:false});
+   if(!latest.revision||!latest.result.connected||!live)throw error;
+   if(latest.forecastRevision!==basis)
+    throw Error('Forecast settings changed since this page loaded. Reload Ledger to review the latest predictions before trying again.');
+   // The exact forecast snapshot and account scope are unchanged; only other
+   // household settings changed. Preserve those via the scoped endpoint.
+   // The original global server gate still rejects a race after this read.
+   const retry=await request('/forecasts',body,{revision:latest.revision,track:false});
+   result=retry.result;
+   if(!acknowledged(result))throw Error('The forecast update was not acknowledged');
+   await installAfterRebase();
+   return result;
+  }
+  if(!acknowledged(result))throw Error('The forecast update was not acknowledged');
+  lastError='';return result;
+ });
  // A failed forecast save must reject its own action, but should not poison
  // unrelated subsequent bank refreshes or later successful forecast saves.
- writeQueue=task.catch(()=>{});
- return task.then(result=>{
-  if(!result||result.saved!==true||result.scope!=='predictions')
-   throw Error('The forecast update was not acknowledged');
-  lastError='';
-  return result;
- }).catch(error=>{
+ return task.catch(error=>{
   // Forecast-validation errors are NOT Plaid login problems.
   lastErrorKind='save';
   lastError='The predicted transaction could not be saved: '+error.message;
@@ -286,13 +352,12 @@ function persist(data){
  const body={categoryOverrides:data.categoryOverrides||{},predictions:data.predictions||{},
   reviews:data.reviews||{},learning:data.learning||{},customCategories:data.customCategories||[]};
  // Capture this exact snapshot; serialize writes so rapid edits cannot reverse their order.
- writeQueue=writeQueue.catch(()=>{}).then(()=>request('/adjustments',body)).catch(e=>{
+ return enqueue(()=>request('/adjustments',body)).catch(e=>{
   lastErrorKind='save';
   lastError='Your latest real-data change was not saved: '+e.message;
   const flash=document.getElementById('flash');if(flash)flash.textContent=lastError;
   return null;
  });
- return writeQueue;
 }
 function bind(callbacks){
  host=callbacks;
@@ -306,6 +371,6 @@ function bind(callbacks){
  if(localStorage.getItem(MODE)!=='demo')enter();
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={record,prepare};
-root.HouseholdLiveSource={bind,panel,warningBanner,persist,persistForecast,persistCreditKind,persistCategory,deleteCategory,renameCategory,forgetCategoryRule,enterReal:enter,refresh,mode:selection,
+root.HouseholdLiveSource={bind,panel,warningBanner,persist,persistForecast,persistCreditKind,persistCategory,categoryEditBasis,deleteCategory,renameCategory,forgetCategoryRule,enterReal:enter,refresh,mode:selection,
  get loading(){return loading},get error(){return lastError}};
 })(typeof window!=='undefined'?window:globalThis);

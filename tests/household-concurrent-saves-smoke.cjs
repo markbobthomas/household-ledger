@@ -12,7 +12,7 @@ process.env.PILOT_STATE_PATH=path.join(temp,'pilot.enc');
 const key=crypto.createHash('sha256').update(secret).digest();
 const initial={items:[{id:'fictional-item',token:'fictional-only',accountIds:['checking']}],
  accounts:[{id:'checking',name:'Checking',type:'depository',subtype:'checking',current:4000}],
- transactions:{},lastSync:'2026-10-30T12:00:00Z',
+ transactions:{'fictional-purchase':{id:'fictional-purchase',accountId:'checking',date:'2026-10-20',merchant:'Fictional shop',name:'Fictional shop',amount:15,pending:false}},lastSync:'2026-10-30T12:00:00Z',
  ledgerAdjustments:{predictions:{cashCushion:400,futureRecurringRules:[]}}};
 function encrypt(value){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key,iv);
  const data=Buffer.concat([c.update(Buffer.from(JSON.stringify(value))),c.final()]);
@@ -30,15 +30,26 @@ const {start}=require('../pilot/server.cjs');
     headers:{Authorization:auth,'Content-Type':'application/json','X-Pilot-Action':'1',
       ...(revision?{'X-Ledger-Revision':revision}:{})},
     ...(body===undefined?{}:{body:JSON.stringify(body)})});
-   return {status:response.status,revision:response.headers.get('x-ledger-revision'),body:await response.json()};
+   return {status:response.status,revision:response.headers.get('x-ledger-revision'),forecastRevision:response.headers.get('x-ledger-forecast-revision'),body:await response.json()};
   };
   const a=await send('/api/ledger'),b=await send('/api/ledger');
   assert.match(a.revision,/^[a-f0-9]{64}$/);
   assert.equal(a.revision,b.revision,'Both devices start from the same revision');
+  assert.match(a.forecastRevision,/^[a-f0-9]{64}$/);
+  const categorized=await send('/api/ledger/category',{transactionId:'fictional-purchase',category:'Dining'},a.revision);
+  assert.equal(categorized.status,200);
+  assert.notEqual(categorized.revision,a.revision);
+  assert.equal(categorized.forecastRevision,a.forecastRevision,'Category-only edits leave forecast scope unchanged');
+  const staleForecast=await send('/api/ledger/forecasts',{predictions:{cashCushion:499}},a.revision);
+  assert.equal(staleForecast.status,409,'Server global gate stays intact; client must obtain a fresh snapshot');
+  a.revision=categorized.revision;b.revision=categorized.revision;
+  // Capture bank storage after the intentional category override for subsequent forecast-only writes.
+  const bankAfterCategory=fs.readFileSync(process.env.PILOT_STATE_PATH,'utf8');
   const p1={cashCushion:500,futureRecurringRules:[]},p2={cashCushion:600,futureRecurringRules:[]};
   const saved=await send('/api/ledger/forecasts',{predictions:p1},a.revision);
   assert.equal(saved.status,200);
   assert.notEqual(saved.revision,a.revision);
+  assert.notEqual(saved.forecastRevision,a.forecastRevision,'Forecast settings change the scope token');
   const stale=await send('/api/ledger/forecasts',{predictions:p2},b.revision);
   assert.equal(stale.status,409,'Outdated second device must be rejected');
   assert.equal(stale.body.code,'STALE_LEDGER');
@@ -61,7 +72,7 @@ const {start}=require('../pilot/server.cjs');
    'Two simultaneous stale-snapshot writes cannot silently overwrite each other');
   const last=await send('/api/ledger');
   assert.ok([700,800].includes(last.body.adjustments.predictions.cashCushion));
-  assert.equal(fs.readFileSync(process.env.PILOT_STATE_PATH,'utf8'),original,
+  assert.equal(fs.readFileSync(process.env.PILOT_STATE_PATH,'utf8'),bankAfterCategory,
    'Bank connections, balances and source history must not be rewritten');
   // Forecast and whole-settings requests must be serialized as one household edit queue.
   const mixedRevision=(await send('/api/ledger')).revision;
@@ -83,6 +94,7 @@ const {start}=require('../pilot/server.cjs');
   server=await start(0);
   const restored=await send('/api/ledger');
   assert.equal(restored.revision,newest.revision,'Revision is stable after a restart');
+  assert.equal(restored.forecastRevision,newest.forecastRevision,'Forecast scope token is restart stable');
   assert.deepEqual(restored.body.adjustments.predictions,newest.body.adjustments.predictions);
   console.log('PASS: stale-device protection, idempotent retries, serialized races and restart-safe revisions');
  }finally{if(server)await new Promise(resolve=>server.close(resolve));fs.rmSync(temp,{recursive:true,force:true});}
