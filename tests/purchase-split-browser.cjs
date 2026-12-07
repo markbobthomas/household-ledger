@@ -34,7 +34,9 @@ module.exports=(async()=>{
    await d.getByRole('textbox',{name:'Dollars for Shopping'}).fill('30.47');
    await d.getByRole('button',{name:'Apply'}).click();
    await d.getByRole('combobox',{name:'Add category'}).selectOption('Dining');
-   assert.deepEqual(await order(),['Shopping','Groceries','Dining']);
+   assert.deepEqual(await order(),['Shopping','Dining','Groceries']);
+   assert.equal(await d.locator('.purchase-split-row').last().locator('.purchase-split-remainder').count(),1);
+   assert.equal(await d.getByRole('button',{name:'Use as remainder'}).count(),0);
    await d.getByRole('button',{name:'Exact amount for Dining'}).click();
    await d.getByRole('textbox',{name:'Dollars for Dining'}).fill('20.01');
    await d.getByRole('button',{name:'Apply'}).click();
@@ -50,17 +52,22 @@ module.exports=(async()=>{
    await d.getByRole('button',{name:'Exact amount for Shopping'}).click();
    await d.getByRole('textbox',{name:'Dollars for Shopping'}).fill('30.47');
    await d.getByRole('button',{name:'Apply'}).click();
-   await d.locator('.purchase-split-row').filter({has:page.getByRole('combobox',{name:'Category Dining'})}).getByRole('button',{name:'Use as remainder'}).click();
-   assert.deepEqual(await order(),['Groceries','Dining','Shopping']);
-   assert.equal(await d.getByRole('button',{name:'Exact amount for Dining'}).textContent(),'$20.01');
-   await d.locator('.purchase-split-row').filter({has:page.getByRole('combobox',{name:'Category Groceries'})}).getByRole('button',{name:'Use as remainder'}).click();
+   await d.getByRole('combobox',{name:'Category Groceries'}).selectOption('Dining');
    assert.deepEqual(await order(),['Shopping','Groceries','Dining']);
+   assert.equal(await d.getByRole('button',{name:'Exact amount for Dining'}).textContent(),'$49.75');
+   assert.equal(await d.getByRole('button',{name:'Exact amount for Groceries'}).textContent(),'$20.01');
+   assert.equal(await d.getByRole('button',{name:'Exact amount for Shopping'}).textContent(),'$30.47');
+   assert.equal(await d.locator('.purchase-split-row').last().locator('.purchase-split-remainder').count(),1);
+   await d.getByRole('combobox',{name:'Category Dining'}).selectOption('Groceries');
+   assert.deepEqual(await order(),['Shopping','Dining','Groceries']);
    await d.getByRole('button',{name:'Save split'}).click();
    await d.waitFor({state:'detached'});
    const saved=await page.evaluate(()=>window.saved);
    assert.equal(await page.locator('#category').isDisabled(),false);
    assert.equal(saved.split.lines.reduce((sum,l)=>sum+l.cents,0),10023);
    assert.deepEqual(saved.split.lines.map(l=>l.cents),[4975,3047,2001]);
+   assert.equal(saved.split.remainder,'Groceries');
+   assert.deepEqual(saved.split.lines.map(l=>l.category),['Groceries','Shopping','Dining']);
   }finally{await context.close();await browser.close()}
  }
  console.log('PASS shared purchase split exact-cent editing in Chromium and WebKit');
