@@ -17,8 +17,11 @@ function open(filename){
  d.setAuthTag(Buffer.from(b.tag,'base64'));
  return JSON.parse(Buffer.concat([d.update(Buffer.from(b.data,'base64')),d.final()]).toString());
 }
+// Live Budget endpoints use the current Pacific month; keep only the live
+// fixture relative to that clock. Later pure-function cases pin their own asOf.
+const liveDate=require('../pilot/prepared-forecast.cjs').pacificDate();
 const tx={id:'fictional-purchase',accountId:'fake-checking',itemId:'fake-item',
- date:'2026-11-10',name:'Fictional marketplace',merchant:'Fictional marketplace',
+ date:liveDate,name:'Fictional marketplace',merchant:'Fictional marketplace',
  amount:42.25,pending:false,category:null};
 const legacyToken='b'.repeat(64),legacyHash=crypto.createHmac('sha256',key)
  .update('category-share-v1:'+legacyToken).digest('hex');
@@ -26,13 +29,13 @@ const fixture={categoryShare:{hash:legacyHash,expiresAt:Date.now()+5*24*60*60*10
  items:[{id:'fake-item',token:'dummy-token-not-connected',cursor:null,accountIds:['fake-checking']}],
  accounts:[{id:'fake-checking',itemId:'fake-item',name:'Fictional Checking',
   type:'depository',subtype:'checking',current:100,available:100}],
- transactions:{[tx.id]:tx},lastSync:'2026-11-10T11:00:00Z',
+ transactions:{[tx.id]:tx},lastSync:liveDate+'T11:00:00Z',
  ledgerAdjustments:{predictions:{
   accountNicknames:{'fake-checking':'Household Checking'},
   transactionNotes:{['bank:'+JSON.stringify(['fake-checking','fictional-purchase'])]:'Amazon: Fictional water bottle'},
   futureRecurringRules:[{id:'future-1',merchant:'Fictional recurring bill',
    accountId:'fake-checking',type:'expense',frequency:'monthly',
-   anchorDate:'2026-11-01',amount:13,category:'Uncategorized'}]
+   anchorDate:liveDate.slice(0,7)+'-01',amount:13,category:'Uncategorized'}]
  }}};
 fs.writeFileSync(file,seal(fixture),{mode:0o600});
 const env={...process.env,PORT:String(port),PILOT_PASSWORD:pass,PILOT_ENCRYPTION_KEY:secret,
