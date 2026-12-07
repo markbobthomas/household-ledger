@@ -77,22 +77,19 @@ function build(state,prepared){
   const refundInfo={refundStatus:row.refundStatus||null,
    refundedAmountCents:row.refundedAmountCents||0};
   const bankCategory=confirmedBills.get(String(row.id))?.category||row.category||'Other';
-  for(const part of Presentation.budgetParts(row,posted,bankCategory)){
+  for(const part of Presentation.budgetParts(row,posted||pending,bankCategory)){
    if(!part.cents)continue; // Pending is added once in the source-aware path below.
    const category=group(part.category),
     source=row.pending?'pending':'posted',
     title=part.lineIndex!==null?
      Presentation.budgetMerchantLabel(merchant,part.title).slice(0,140):merchant;
-   category.spentCents+=part.cents;
+   if(pending)category.pendingCents+=part.cents;else category.spentCents+=part.cents;
    category.items.push({date:row.refundBankDate||row.date,merchant:title,
     cents:part.cents,source,...refundInfo,...editableIdentity(row,source),
-    lineIndex:part.lineIndex,category:category.name});
-  }
-  if(pending){
-   const category=group(confirmedBills.get(String(row.id))?.category||row.category||'Other');
-   category.pendingCents+=pending;
-   category.items.push({date:row.date,merchant,cents:pending,source:'pending',...refundInfo,
-    ...editableIdentity(row,'pending'),lineIndex:null,category:category.name});
+    lineIndex:part.lineIndex,category:category.name,
+    ...(row.purchaseAllocation?{purchaseAllocation:row.purchaseAllocation}:{}),
+    ...(row.splitNeedsReview?{splitNeedsReview:true}:{}),
+    ...(row.splitRefundNeedsReview?{splitRefundNeedsReview:true}:{})});
   }
  }
  const projection=prepared?.bundle?.projection,includedForecast=[];
@@ -185,10 +182,20 @@ function selection(state,visible,choice){
  const raw=state.transactions?.[choice.id];
  if(!entry||!raw||!entry.id||Boolean(raw.pending)!==(entry.source==='pending')||
     !Number.isSafeInteger(entry.cents)||entry.cents<=0)return null;
+ const manual=state.ledgerAdjustments?.manualPurchaseSplits?.[choice.id];
+ if(manual){
+  // Legacy category editor may save a note but must never change any split.
+  if(entry.category!==choice.category)return null;
+  if(entry.purchaseAllocation){
+   if(choice.lineIndex===null||manual.lines[choice.lineIndex]?.cents!==entry.cents)return null;
+   return entry;
+  }
+  return choice.lineIndex===null?entry:null;
+ }
  if(entry.source==='pending'&&(choice.lineIndex!==null||
     Math.round(Number(raw.amount)*100)!==entry.cents))return null;
- if(state.ledgerAdjustments?.manualPurchaseSplits?.[choice.id]&&entry.category!==choice.category)return null;
- const split=state.ledgerAdjustments?.amazonAllocations?.[choice.id];
+ const split=state.ledgerAdjustments?.categoryProvenance?.[choice.id]?.allocationMode==='single'?null:
+  state.ledgerAdjustments?.amazonAllocations?.[choice.id];
  // Split identities must be validated again against the immutable bank
  // charge, not trusted from an arbitrary browser payload.
  if(choice.lineIndex!==null){
@@ -216,7 +223,7 @@ function change(state,choice,entry){
     [choice.lineIndex]:{source:'manual',category:choice.category}}};
  }else if(categoryChanged){
   overrides[id]=choice.category;
-  provenance[id]={source:'manual',category:choice.category};
+  provenance[id]={source:'manual',category:choice.category,...(provenance[id]?.allocationMode==='single'?{allocationMode:'single'}:{})};
  }
  const predictions=previous.predictions||{},transactionNotes={...(predictions.transactionNotes||{})},
   noteKey=keyFor(state.transactions[id]),value=choice.note.trim(),

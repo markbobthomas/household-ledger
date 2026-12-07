@@ -60,12 +60,13 @@ function snapshot(state){
    itemizedNeedsReview.add(String(id));
  }
  const transactions=candidates.transactions.filter(t=>!t.creditKind&&
-  source.has(t.id)&&!itemizedNeedsReview.has(String(t.id))&&
-  !ownerChosenOther.has(String(t.id)))
+  source.has(t.id)&&(!itemizedNeedsReview.has(String(t.id))||source.get(t.id)?.splitNeedsReview)&&
+  (!ownerChosenOther.has(String(t.id))||source.get(t.id)?.splitNeedsReview))
   .map(t=>{
    const original=source.get(t.id);
    return withNotes({kind:'transaction',id:t.id,...refundInfo(t.id),merchant:t.merchant.slice(0,140),
     amount:t.amount,date:t.date,reason:t.reason,category:t.category,
+    ...(original.splitNeedsReview?{splitNeedsReview:true}:{}),
     suggested:adjustments.categoryAiChecks?.[keyFor(state.transactions[original.id])]?.category||t.suggested||null},chargeNotes(original.id),
     notes[keyFor(state.transactions[original.id])]||'');
   });

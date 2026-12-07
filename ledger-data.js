@@ -401,7 +401,7 @@ function resolution(state,t,index,recurringCategories){
 function records(state){
  const learned=state.learning?.categoryRules||{};
  const index=Object.keys(learned).length?categorySafetyIndex(state):null;
- const repeats=confirmedRepeatCategoryIndex(state);
+ const repeats=confirmedRepeatCategoryIndex(state),allowed=new Set(categories(state).filter(c=>!['Uncategorized','Income','Transfer','Savings'].includes(c))),single=new Set(state.manualSingleCategoryIds||[]);
  return Accounting.reconcile(state).transactions.map(t=>{
   const imported=state.amazonAllocations?.[t.id],
    lines=Array.isArray(imported?.lines)?imported.lines:null,
@@ -416,8 +416,19 @@ function records(state){
    lines.every(l=>typeof l.title==='string'&&typeof l.category==='string'&&
     Number.isSafeInteger(l.cents)&&l.cents>0)&&
    lines.reduce((n,l)=>n+l.cents,0)===amount&&imported.amountCents===amount;
-  return {...t,...resolution(state,t,index,repeats),originalCategory:t.category||'Other',
-   ...(valid?{amazonAllocation:imported}:{})};
+  const manual=state.manualPurchaseSplits?.[t.id],manualLines=manual?.lines;
+  const safeManual=manual&&t.type==='expense'&&String(t.accountId)===manual.accountId&&
+   manual.amountCents===amount&&Number.isSafeInteger(amount)&&amount>0&&
+   Array.isArray(manualLines)&&manualLines.length>=2&&
+   new Set(manualLines.map(l=>l?.category)).size===manualLines.length&&
+   manualLines.every(l=>l&&allowed.has(l.category)&&Number.isSafeInteger(l.cents)&&l.cents>0)&&
+   manualLines.reduce((n,l)=>n+l.cents,0)===amount&&manualLines.some(l=>l.category===manual.remainder);
+  const resolved=resolution(state,t,index,repeats);
+  const useImported=valid&&!manual&&!single.has(String(t.id));
+  return {...t,...resolved,originalCategory:t.category||'Other',
+   ...(useImported?{amazonAllocation:imported}:{}),
+   ...(safeManual?{purchaseAllocation:manual}:{}),
+   ...(manual&&!safeManual?{splitNeedsReview:true,category:'Uncategorized'}:{})};
  });
 }
 // The same category registry and manual overrides serve Bank History and Review.
@@ -459,11 +470,11 @@ function categoryReviewQueue(state){
     low=!manual&&(score!==null&&score<.7||
      ['merchant-match','suggested','unclassified'].includes(t.method)||
      ['merchant-match','unclassified'].includes(t.source?.categoryOrigin));
-   if(!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
+   if(!t.splitNeedsReview&&!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
    return {kind:'transaction',id:String(t.id),category,
     creditKind:uncertainCredit,
     cardCredit:uncertainCredit&&t.accountingKind==='unclassified_card_credit',
-    reason:uncertainCredit?(t.accountType==='credit'?
+    reason:t.splitNeedsReview?'Purchase split needs review — bank amount or category changed':uncertainCredit?(t.accountType==='credit'?
      'Card credit — choose Refund, Card payment, or Other credit':
      'Incoming credit — choose Income, Refund, or Transfer'):
      refundConflict?'Merchant refund — confirm the purchase category':

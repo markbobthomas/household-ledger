@@ -2301,22 +2301,22 @@ function historyInsights(rows,view,options={}){
     posted=categorySpendingCents(r,options.cardSettlementIds,bill),
     provisional=pendingBudgetCents(r,options.cardSettlementIds,bill),
     portions=new Map();
-   for(const line of presentation.budgetParts(r,posted,String(bill?.category||r.category||'Other'))){
-    const part=portions.get(line.category)||{cents:0,titles:[]};
-    part.cents+=line.cents;
+   for(const line of presentation.budgetParts(r,posted||provisional,String(bill?.category||r.category||'Other'))){
+    const part=portions.get(line.category)||{cents:0,pending:0,titles:[]};
+    if(posted)part.cents+=line.cents;else part.pending+=line.cents;
     if(line.title)part.titles.push(line.title);
     portions.set(line.category,part);
    }
    for(const [category,part] of portions){
     const g=groups.get(category)||{name:category,cents:0,count:0,pendingCents:0,pendingCount:0,
      expectedCents:0,expectedCount:0,items:[]};
-    g.cents+=part.cents;g.pendingCents+=provisional;
+    g.cents+=part.cents;g.pendingCents+=part.pending;
     if(part.cents)g.count++;
-    if(provisional)g.pendingCount++;
-    if(part.cents||provisional)g.items.push({date:r.refundBankDate||r.date,
+    if(part.pending)g.pendingCount++;
+    if(part.cents||part.pending)g.items.push({date:r.refundBankDate||r.date,
      merchant:presentation.budgetMerchantLabel(historyMerchantName(r),
       part.titles.join('; ').slice(0,135)),
-     cents:part.cents+provisional,source:r.pending?'pending':'spent',id:r.id,
+     cents:part.cents+part.pending,source:r.pending?'pending':'spent',id:r.id,
       refundStatus:r.refundStatus,refundedAmountCents:r.refundedAmountCents,
      accountId:window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot())),
      accountName:accountLabelById(window.HouseholdPlannerHistory.accountOf(r,activeAccounts(snapshot()))),
@@ -2687,16 +2687,9 @@ function financialRecapPage(bundle,s){
   const bill=confirmedBills.get(String(row.id)),
    cents=categorySpendingCents(row,settlements,bill);
   if(!cents)continue;
-  const lines=row.amazonAllocation?.lines,
-   valid=cents>0&&Array.isArray(lines)&&lines.length&&
-    lines.reduce((n,l)=>n+Number(l.cents||0),0)===cents;
-  if(valid)for(const line of lines){
+  for(const line of presentation.budgetParts(row,cents,bill?.category||row.category||'Other')){
    const category=model.canonicalCategory(state(),line.category)||'Uncategorized';
    spendCategories.set(category,(spendCategories.get(category)||0)+line.cents);
-  }
-  else{
-   const category=model.canonicalCategory(state(),bill?.category||row.category)||'Other';
-   spendCategories.set(category,(spendCategories.get(category)||0)+cents);
   }
  }
   const topSpending=[...spendCategories].filter(([,cents])=>cents>0)

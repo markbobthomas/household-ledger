@@ -62,8 +62,8 @@
    refund.reduce((n,p)=>n+p.cents,0)===posted)
    return refund.map(p=>({category:p.category,cents:p.cents,
     title:String(p.title||''),lineIndex:null}));
-  const lines=row?.amazonAllocation?.lines;
-  if(posted>0&&!row?.pending&&Array.isArray(lines)&&lines.length&&
+  const manual=row?.purchaseAllocation,lines=manual?.lines||row?.amazonAllocation?.lines;
+  if(posted>0&&(manual||!row?.pending)&&Array.isArray(lines)&&lines.length&&
    lines.every(p=>p&&typeof p.category==='string'&&
     Number.isSafeInteger(p.cents)&&p.cents>0)&&
    lines.reduce((n,p)=>n+p.cents,0)===posted)

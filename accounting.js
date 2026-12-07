@@ -517,12 +517,17 @@ function budgetAttributedRows(allRows,selectedRows){
   .sort((a,b)=>String(a.date).localeCompare(String(b.date))||
    String(a.id).localeCompare(String(b.id)));
  const splitCents=(original,creditedCents)=>{
-  const parts=original.amazonAllocation?.lines,
+  const parts=original.purchaseAllocation?.lines||original.amazonAllocation?.lines,
    total=Math.round(Number(original.amount)*100);
   if(!Array.isArray(parts)||!parts.length||total<=0||
      parts.some(p=>!Number.isSafeInteger(p.cents)||p.cents<=0||
       typeof p.category!=='string')||
      parts.reduce((sum,p)=>sum+p.cents,0)!==total)return null;
+  if(original.purchaseAllocation){
+   const full=creditedCents===total;
+   return [...parts.map(p=>({category:p.category,cents:full?p.cents:0,title:p.title||''})),
+    {category:'Uncategorized',cents:full?0:creditedCents,title:''}];
+  }
   let remainder=creditedCents;
   return parts.map((p,i)=>{
    const cents=i===parts.length-1?remainder:
@@ -544,7 +549,8 @@ function budgetAttributedRows(allRows,selectedRows){
    afterParts.map((part,i)=>({...part,cents:beforeParts[i].cents-part.cents})).filter(p=>p.cents):null;
   result.push({...credit,date:original.date,category:original.category||'Other',
    refundBankDate:credit.date,
-   ...(budgetRefundParts?{budgetRefundParts}:{})});
+   ...(budgetRefundParts?{budgetRefundParts}:{}),
+   ...(original.purchaseAllocation&&before+value<total?{splitRefundNeedsReview:true}:{})});
  }
  return result;
 }
