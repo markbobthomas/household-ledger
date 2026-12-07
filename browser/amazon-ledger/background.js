@@ -329,7 +329,8 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   // never supply product titles and cannot create or categorize a new item.
   const payments=eligibleRows.map(p=>{
    const group=p.orderIds||[p.orderId],parts=group.map(id=>titles.get(id));
-    const items=parts.every(Array.isArray)?(parts.every(x=>x.length)?[...new Set(parts.flat())]:[]):undefined;
+    const items=group.length===1?parts[0]:parts.every(Array.isArray)?
+     (parts.every(x=>x.length)?[...new Set(parts.flat())]:[]):undefined;
     const safeItems=items&&items.length<=40?items:items?[]:undefined;
     return {transactionDate:p.transactionDate,amountCents:p.amountCents,
      orderId:p.orderId,...(p.orderIds?{orderIds:p.orderIds}:{}),kind:p.kind,

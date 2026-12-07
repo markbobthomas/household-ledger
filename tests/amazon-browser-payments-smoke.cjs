@@ -295,7 +295,7 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   const repeatCredit=await req(route,'POST',{payments:[credited]},headers);
   assert.equal(repeatCredit.status,200);
   assert.equal(repeatCredit.data.refundsSaved,0,'Replayed Amazon evidence must be idempotent');
-  const secondPending=await req(route,'POST',{payments:[pendingRow]},headers);
+  const secondPending=await req(route,'POST',{payments:[combinedPending]},headers);
   assert.equal(secondPending.data.savedNotes,0,'Pending sync is idempotent');
   assert.equal(secondPending.data.unmatchedBankCharges,0,
    'An already-noted pending charge is not considered an unresolved Note');
