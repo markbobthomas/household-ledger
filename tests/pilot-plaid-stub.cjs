@@ -63,6 +63,17 @@ global.fetch=async function(url,options){
    }
    data={accounts:[{account_id:'acct-1',name:'Test Checking',mask:'1234',type:'depository',subtype:'checking',balances:{current:321.45,available:300.10,iso_currency_code:'USD'}},{account_id:'acct-2',name:'Test Visa',mask:'5555',type:'credit',subtype:'credit card',balances:{current:900,available:null}}]};break;
   case '/transactions/sync':
+   if(process.env.PILOT_PARTIAL_PAGE_FILE&&require('node:fs').existsSync(process.env.PILOT_PARTIAL_PAGE_FILE)){
+    const fault=require('node:fs').readFileSync(process.env.PILOT_PARTIAL_PAGE_FILE,'utf8');
+    const row={transaction_id:'partial',account_id:'acct-1',name:'Fictional payment',amount:10,pending:false,date:'2026-10-19'};
+    data={added:[row],modified:[],removed:[],next_cursor:'partial-page',has_more:false};
+    if(fault==='pagination')delete data.has_more;
+    if(fault==='amount')row.amount=null;
+    if(fault==='identity')delete row.transaction_id;
+    if(fault==='date')row.date='2026-02-31';
+    if(fault==='cursor')data.next_cursor='';
+    break;
+   }
    // Simulate a real network stall so concurrent bank/client writes overlap.
    if(process.env.PILOT_SYNC_LATENCY_TEST==='1')
     await new Promise(resolve=>setTimeout(resolve,60));

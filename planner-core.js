@@ -1051,7 +1051,7 @@ function auditProjection(projection){
   fail('Forecast projection is incomplete');
   return {ok:false,errors,daysChecked:Array.isArray(days)?days.length:0};
  }
- const totals=days.map(()=>({cash:0,debt:0})),groups=new Map();
+ const totals=Array.from({length:days.length},(_,i)=>({date:add(projection.asOf,i),cash:0,debt:0})),groups=new Map();
  const accounts=new Set();
  for(const a of projection.accounts){
   if(accounts.has(a.id))fail('Duplicate account in projection',a.id);
@@ -1064,7 +1064,7 @@ function auditProjection(projection){
   }
   for(let i=0;i<a.series.length;i++){
    const point=a.series[i];
-   if(!point||point.date!==add(projection.asOf,i)||!Array.isArray(point.events)){
+   if(!point||point.date!==totals[i].date||!Array.isArray(point.events)){
     fail('Account projection date or events missing',a.id,days[i]?.date);continue;
    }
    let delta=0;
@@ -1101,7 +1101,7 @@ function auditProjection(projection){
  }
  for(let i=0;i<days.length;i++){
   const point=days[i],{cash,debt}=totals[i];
-  if(!point||point.date!==add(projection.asOf,i)||!equal(point.cash,round(cash))||
+  if(!point||point.date!==totals[i].date||!equal(point.cash,round(cash))||
      !equal(point.debt,round(debt))||!equal(point.net,round(cash-debt)))
    fail('Daily household balance does not reconcile',undefined,point?.date);
  }
