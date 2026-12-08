@@ -114,7 +114,7 @@ module.exports=(async()=>{
     await route.fulfill({status:202,contentType:'application/json',
      body:JSON.stringify({enabled:state.enabled,status:'queued'})});
    });
-   const qaCalls=[],qaState={status:'not_ready',report:null,completedAt:null,forecastAccuracy:[{days:7,issued:3,count:2,meanError:-5,meanAbsoluteError:10}]};
+   const qaCalls=[],qaState={status:'not_ready',report:null,completedAt:null,forecastAccuracy:[{days:7,issued:3,count:2,meanError:-5,meanAbsoluteError:10,attributed:1,meanCurrentError:-7,meanAvailabilityError:2}]};
    await page.route('**/api/ai/qaqc',async route=>{
     const request=route.request();
     if(request.method()==='POST'){
@@ -161,6 +161,7 @@ module.exports=(async()=>{
    const accuracy=page.getByText('Checking forecast accuracy',{exact:true});
    await accuracy.click();
    await page.locator('#forecast-accuracy li').waitFor({state:'visible'});
+   assert.match(await page.locator('#forecast-accuracy').innerText(),/1 matched: current balance -\$7\.00 and current-to-available difference \$2\.00/);
    assert.match(await page.locator('#forecast-accuracy').innerText(),/2 observed pairs.*\$10\.00.*-\$5\.00/);
    await accuracy.click();
    const fileDownload=page.waitForEvent('download');

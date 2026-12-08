@@ -38,18 +38,18 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-Reliability overhaul in progress on `reliability/forecast-sync-recovery`. Baseline main, Render deploy dep-dcbl3isipgvc73dv9440 and private HTTP health all matched 206c6603; all 88 baseline core scripts passed. New work must pass PR checks and be verified separately.
+Reliability releases #993–995 merged. GitHub main, private Render deploy dep-dcblatm0tbcc73chkrm0 and direct HTTP /healthz all matched 372addced3332a71e6b9067e8b46abff7a92b608. Next verify accuracy attribution and browser timing on branch reliability/accuracy-residuals.
 
 | Phase | Evidence and next action |
 | --- | --- |
 | 1 Financial integrity | Reviewed #992. Added seeded integer-cent oracle over 5,120 fictional entries and 1,984 account-day pairs. |
-| 2 Accuracy | First served daily forecast and same-basis target-date bank observations, encrypted. 7/14/30/60/90-day bias and absolute error in existing owner QA. Residual attribution and prospective evidence pending. |
+| 2 Accuracy | First served daily forecast and same-basis target-date bank observations, encrypted. 7/14/30/60/90-day bias and absolute error in existing owner QA. Current-balance and availability-gap bias measured on paired observations. Real prospective samples accrue over time. |
 | 3 Bank sync | Reproduced malformed pagination returning success. Test retained data, cursors and successful retry. |
 | 4 Persistence | Lite compares the displayed purchase and siblings before one safe retry. Same-row conflicts require review. Encrypted writes flush the staged file before publishing. |
 | 5 Security/recovery | Scoped token denied private QA. Mixed-version backups rejected during concurrent writes. Isolated fictional restore verified. Basic and session login share attempt limits. Independent infrastructure and key-custody audit outstanding. |
 | 6 Maintainability | Removed duplicate Lite transaction index; replaced repeated account/event scans with indexed lookups. |
-| 7 Performance | Local 12-account, 1,095-day forecast audit median 18.15 ms before and 2.75 ms after date reuse (21 iterations, three warmups). Full page measurements pending. |
-| 8 Release safeguards | Integrate regression cases into existing mandatory suite and verify the private release. |
+| 7 Performance | Local 12-account, 1,095-day forecast audit median 18.15 ms before and 2.75 ms after date reuse (21 iterations, three warmups). Desktop and iPhone test runs now log navigation-to-prepared time for the fictional Full Ledger. |
+| 8 Release safeguards | Financial and browser regressions integrated. Verify each new release against Render and private HTTP health. |
 
 **2026-12-07 — Forecast integrity hardening LIVE on Render:** [PR #992](https://github.com/markbobthomas/household-ledger/pull/992), exact head `9197f810fad5ee3376ac3e38b2d051b03217bb92`, passed [all 88 core regression scripts](https://github.com/markbobthomas/household-ledger/actions/runs/47954200921) and [desktop Chromium/iPhone WebKit](https://github.com/markbobthomas/household-ledger/actions/runs/47954201001); merged `9060a39f5765d42c1f29a12397b44ac5cf263e51`. Render deploy `dep-dcbl35e8bjmc73ecsk7g` reported live on exact SHA at 2026-12-08 00:39:21 UTC. Independent HTTP health check inaccessible; authenticated bank UI not inspected. No bank records or infrastructure changed. **Next:** phase 2 historical forecast accuracy measurement, distinguishing existing historical recurrence backtest from actual as-issued daily forecast accuracy.
 
@@ -67,6 +67,8 @@ Reliability overhaul in progress on `reliability/forecast-sync-recovery`. Baseli
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-07: Verified the private endpoint recovered after the forecast rollout. Added forecast error attribution using immutable projected current balances and same-day bank observations. Older forecasts retain their historical metrics. Added full-page preparation timing in the existing two-engine test.
 
 - 2026-12-07: #993 passed banking and both browser engines; Render deploy dep-dcbl754ipgvc73dvdkg0 and private health matched fa1d2793. #994 passed banking and both browser engines; merge be8611b6. Next verify Render and release branch reliability/lite-concurrency.
 

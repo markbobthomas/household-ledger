@@ -820,6 +820,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
    $('forecast-accuracy').replaceChildren(...(state.forecastAccuracy||[]).map(row=>{
     const line=document.createElement('li');
     line.textContent=row.days+' days · '+(row.count?row.count+' observed pairs · average absolute error '+currency.format(row.meanAbsoluteError)+' · bias '+currency.format(row.meanError):'Awaiting a matched bank observation')+' · '+row.issued+' forecasts recorded';
+    if(row.attributed){
+     line.textContent+=' · bias breakdown for '+row.attributed+' matched: current balance '+currency.format(row.meanCurrentError)+' and current-to-available difference '+currency.format(row.meanAvailabilityError);
+    }
     return line;
    }));
    if(state.report&&state.completedAt!==qaLastCompleted){
