@@ -133,7 +133,7 @@ async function atomicEncryptedWrite(filename,value){
   await fs.mkdir(path.dirname(filename),{recursive:true});
   const temporary=filename+'.tmp-'+process.pid+'-'+crypto.randomBytes(12).toString('hex');
   try{
-   await fs.writeFile(temporary,ciphertext,{mode:0o600,flag:'wx'});
+   await fs.writeFile(temporary,ciphertext,{mode:0o600,flag:'wx',flush:true});
    await fs.rename(temporary,filename);
   }finally{
    try{await fs.unlink(temporary)}catch(error){if(error.code!=='ENOENT')throw error}
@@ -1236,13 +1236,17 @@ async function start(port=Number(env.PORT||8788)){
      'Referrer-Policy':'no-referrer'});
     return res.end(bytes);
    }
-   const expected=Buffer.from('pilot:'+env.PILOT_PASSWORD).toString('base64');
-  const supplied=String(req.headers.authorization||'').replace(/^Basic /,'');
-  const basic=supplied.length===expected.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
-  // Compatibility with previously cached browser HTTP Basic credentials and
-  // existing API clients. Only a first-party session gives 90-day persistence.
   const cookieSession=auth.authenticated(req);
-  const basicAuthorized=basic&&!auth.isSignedOut(req)&&!auth.wasUpgraded(req);
+  let basicAuthorized=false;
+  if(!cookieSession&&req.headers.authorization&&!auth.isSignedOut(req)&&!auth.wasUpgraded(req)){
+   const ip=String(req.socket.remoteAddress||'unknown');
+   if(auth.blocked(ip))return respond(429,{error:'Too many attempts. Try again later.'});
+   const expected=Buffer.from('Basic '+Buffer.from('pilot:'+env.PILOT_PASSWORD).toString('base64'));
+   const supplied=Buffer.from(req.headers.authorization);
+   basicAuthorized=supplied.length===expected.length&&crypto.timingSafeEqual(supplied,expected);
+   if(basicAuthorized)auth.successful(ip);
+   else auth.failed(ip);
+  }
   if(!cookieSession&&!basicAuthorized){
    if(req.method==='GET'&&!requestPath.startsWith('/api/')){
     res.writeHead(303,{'Location':'/login','Cache-Control':'no-store'});return res.end();
@@ -1415,7 +1419,7 @@ async function start(port=Number(env.PORT||8788)){
      householdEditQueue=new Promise(resolve=>{release=resolve});await prior;
      try{
       if(state.forecastObservations!==history||preparedCache?.result!==ready||revision!==settingsRevision()){
-       payload=ledgerPayload();ready=preparedFor(payload);
+       payload=ledgerPayload();ready=null;ready=preparedFor(payload);
       }else{
        const committed={...state,forecastObservations:next};
        await atomicEncryptedWrite(file,committed);state=committed;

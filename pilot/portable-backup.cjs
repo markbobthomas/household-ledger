@@ -67,10 +67,22 @@ async function derive(passphrase,salt){
  return scrypt(requiredPassphrase(passphrase),salt,32,
   {N:32768,r:8,p:1,maxmem:64*1024*1024});
 }
+// Writers publish by atomic rename. Check the identity of every source before
+// and after reading the set, including optional files that appear mid-capture.
+async function sourceVersions(statePath){
+ return Promise.all(PARTS.map(async([kind,suffix])=>{
+  try{
+   const info=await fs.stat(statePath+suffix,{bigint:true});
+   if(info.size>MAX_SOURCE)throw Error('Private file too large for portable backup');
+   return [info.dev,info.ino,info.size,info.ctimeNs].join('/');
+  }catch(error){if(kind!=='bank'&&error.code==='ENOENT')return null;throw error}
+ }));
+}
 async function capture({statePath,secret,passphrase}){
  if(typeof statePath!=='string'||!path.isAbsolute(statePath))
   throw Error('Private bank path must be absolute');
  requiredSecret(secret);requiredPassphrase(passphrase);
+ const before=await sourceVersions(statePath);
  const parts={};
  for(const [kind,suffix] of PARTS){
   let text;
@@ -82,6 +94,8 @@ async function capture({statePath,secret,passphrase}){
   if(Buffer.byteLength(text,'utf8')>MAX_SOURCE)throw Error('Private file too large for portable backup');
   parts[kind]=decodeExisting(text,secret);
  }
+ const after=await sourceVersions(statePath);
+ if(before.some((version,i)=>version!==after[i]))throw Error('Private data changed during backup. Retry the export.');
  validate(parts);
  const salt=crypto.randomBytes(32),iv=crypto.randomBytes(12),
   key=await derive(passphrase,salt);

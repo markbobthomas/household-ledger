@@ -14,9 +14,8 @@ function snapshot(state){
  const rows=model.records(ledger);
  const candidates=model.categoryReviewQueue(ledger);
  const source=new Map(rows.map(t=>[String(t.id),t]));
-  const refundById=new Map(rows.map(t=>[String(t.id),t]));
-  const refundInfo=id=>({refundStatus:refundById.get(String(id))?.refundStatus||null,
-   refundedAmountCents:refundById.get(String(id))?.refundedAmountCents||0});
+  const refundInfo=id=>({refundStatus:source.get(String(id))?.refundStatus||null,
+   refundedAmountCents:source.get(String(id))?.refundedAmountCents||0});
  const notes=adjustments.predictions?.transactionNotes||{};
  const evidence=require('./amazon-evidence.cjs');
  // Only annotations for the decision currently shared. Owner notes and

@@ -310,16 +310,37 @@ function displayedNote(value){return presentation.notePreview(value)}
   badge.textContent=label+(cents>0&&status!=='refund-credit'?' · '+money(cents/100):'');
   badge.title=badge.textContent;target.append(badge);
  }
-async function api(path,body,shared=false){
+async function api(path,body,shared=false,expectedRevision=revision){
  const headers=shared&&token?{'X-Ledger-Share':token}: {};
- if(body!==undefined){headers['X-Pilot-Action']='1';headers['Content-Type']='application/json';if(revision)headers['X-Ledger-Revision']=revision}
+ if(body!==undefined){headers['X-Pilot-Action']='1';headers['Content-Type']='application/json';if(expectedRevision)headers['X-Ledger-Revision']=expectedRevision}
  const response=await fetch(path,{method:body===undefined?'GET':'POST',headers,credentials:'same-origin',
   cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw Error(data.error||'Could not connect to Ledger');
+ if(!response.ok)throw Object.assign(Error(data.error||'Could not connect to Ledger'),{code:data.code,status:response.status});
  const next=response.headers.get('X-Ledger-Revision');
  if(next)revision=next;
  return data;
+}
+// Bind a write to the view the editor actually displayed. An owner-status
+// request or another tab's edit must never lend a stale form a newer revision.
+const savedRowRevisions=new WeakMap();
+async function saveVisible(path,choice,row){
+ const budget=path.startsWith('/api/share/budget/edit');
+ const original=budget?budgetData:view;
+ const expected=savedRowRevisions.get(row)||original.revision;
+ try{await api(path,choice,true,expected)}
+ catch(error){
+  if(error.status!==409||error.code!=='STALE_LEDGER')throw error;
+  const readPath=budget?'/api/share/budget?month='+encodeURIComponent(original.month):path;
+  const fresh=await api(readPath,undefined,true);
+  const matching=data=>(budget?data.rows.flatMap(r=>r.items||[]):data.items)
+   .filter(item=>item.id===choice.id);
+  const before=matching(original),after=matching(fresh);
+  if(!before.length||!fresh.revision||JSON.stringify(before)!==JSON.stringify(after)||
+     JSON.stringify(original.categories)!==JSON.stringify(fresh.categories))throw error;
+  await api(path,choice,true,fresh.revision);
+ }
+ savedRowRevisions.set(row,revision);
 }
 async function ownerStatus(){
  try{const d=await api('/api/ledger/category-share');
@@ -414,7 +435,7 @@ async function render(completed=false){
    busy=true;disableEdits(true);
    try{
     if(currentNoteChanged(item))await writeNote(item);
-    await api('/api/share/categorize',{...choice,id:item.id},true);
+    await saveVisible('/api/share/categorize',{...choice,id:item.id},item);
     await load(false,true);
    }finally{busy=false;disableEdits(false)}
   };
@@ -433,7 +454,7 @@ async function load(restart=false,completed=false){
 function currentNoteChanged(item){return $('shared-note').value!==displayedNote(item.editableNote)}
 async function writeNote(item){
  const note=$('shared-note').value;
- await api('/api/share/categorize',{kind:item.kind,id:item.id,note},true);
+ await saveVisible('/api/share/categorize',{kind:item.kind,id:item.id,note},item);
  item.editableNote=note.trim();
 }
 function disableEdits(disabled){
@@ -454,7 +475,7 @@ async function save(item,category){
  disableEdits(true);
  try{
   if(currentNoteChanged(item))await writeNote(item);
-  await api('/api/share/categorize',{kind:item.kind,id:item.id,category},true);
+  await saveVisible('/api/share/categorize',{kind:item.kind,id:item.id,category},item);
   await load(false,true);
  }catch(e){text('feedback',e.message+'. Category not saved.');if(/changed|refresh/i.test(e.message))try{await load()}catch{}}
  finally{busy=false;disableEdits(false)}
@@ -633,8 +654,8 @@ async function showBudget(expandedCategories=[],celebrate=false,requestedMonth=b
         if(busy)return;
         busy=true;save.disabled=true;cancel.disabled=true;feedback.textContent='Saving…';
         try{
-         await api(budgetEditPath(),{id:tx.id,lineIndex:tx.lineIndex,
-          category:select.value,note:note.value===displayedNote(tx.editableNote)?tx.editableNote:note.value},true);
+         await saveVisible(budgetEditPath(),{id:tx.id,lineIndex:tx.lineIndex,
+          category:select.value,note:note.value===displayedNote(tx.editableNote)?tx.editableNote:note.value},tx);
          const expanded=[...document.querySelectorAll('#budget-rows .budget-item')]
           .filter(el=>el.querySelector('.budget-breakdown')?.open).map(el=>el.dataset.category);
          if(!expanded.includes(select.value))expanded.push(select.value);
@@ -659,8 +680,8 @@ async function showBudget(expandedCategories=[],celebrate=false,requestedMonth=b
           busy=true;
           try{
            if(note.value!==displayedNote(tx.editableNote))
-            await api(budgetEditPath(),{id:tx.id,lineIndex:tx.lineIndex,category:tx.category,note:note.value},true);
-           await api(budgetEditPath(),{...choice,id:tx.id},true);
+            await saveVisible(budgetEditPath(),{id:tx.id,lineIndex:tx.lineIndex,category:tx.category,note:note.value},tx);
+           await saveVisible(budgetEditPath(),{...choice,id:tx.id},tx);
            const expanded=[...document.querySelectorAll('#budget-rows .budget-item')]
             .filter(el=>el.querySelector('.budget-breakdown')?.open).map(el=>el.dataset.category);
            await showBudget(expanded);text('budget-error','Saved');

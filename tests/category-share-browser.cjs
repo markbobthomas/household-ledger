@@ -50,7 +50,7 @@ module.exports=(async()=>{
    return json(200,{active:false,token:null});
   if(req.headers['x-ledger-share']!==token&&!owner)return json(401,{error:'Link unavailable'});
   if(url.pathname==='/api/share/categorize'&&req.method==='GET')
-   return json(200,{revision:'f'.repeat(64),categories:['Groceries','Dining','Shopping'],
+   return json(200,{revision:server.changedElsewhere?'e'.repeat(64):'f'.repeat(64),categories:['Groceries','Dining','Shopping'],
     items:[...(server.pending?[{kind:'transaction',id:'fixture-1',
      merchant:'Fictional purchase',date:'2026-11-17',amount:42.25,
      refundStatus:'partially-refunded',refundedAmountCents:1225,
@@ -64,6 +64,10 @@ module.exports=(async()=>{
   if(url.pathname==='/api/share/categorize'&&req.method==='POST'){
    const chunks=[];req.on('data',x=>chunks.push(x));return req.on('end',()=>{
     const choice=JSON.parse(Buffer.concat(chunks).toString());
+    if(choice.id==='fixture-2'&&server.changedElsewhere&&req.headers['x-ledger-revision']!=='e'.repeat(64)){
+     server.rejectedStale=true;
+     return json(409,{error:'Ledger changed',code:'STALE_LEDGER'});
+    }
     server.writeCount++;
     assert.ok(['fixture-1','fixture-2'].includes(choice.id));
     if(Object.hasOwn(choice,'note')){
@@ -148,7 +152,7 @@ module.exports=(async()=>{
    ['iPhone WebKit',webkit,{viewport:{width:390,height:844},isMobile:true,hasTouch:true}]])
   {
    server.pending=true;server.note='Household reminder';server.budgetCategory='Groceries';server.budgetNote='Household reminder';server.pendingBudgetCategory='Groceries';
-   server.pendingBudgetNote='Possible Amazon: Pending purchase note with an unusually long item description that should truncate while Amazon remains legible';server.addSecond=true;server.writeCount=0;
+   server.pendingBudgetNote='Possible Amazon: Pending purchase note with an unusually long item description that should truncate while Amazon remains legible';server.addSecond=true;server.writeCount=0;server.changedElsewhere=false;server.rejectedStale=false;
    const browser=await driver.launch({headless:true});
    if(name.startsWith('Desktop'))desktop=browser;else iphone=browser;
    const context=await browser.newContext(options),page=await context.newPage();
@@ -239,8 +243,10 @@ module.exports=(async()=>{
    assert.equal(server.writeCount,0,name+': Skip and Refresh never save categorization decisions');
    await page.getByRole('button',{name:'Skip for now'}).click();
    await page.locator('#review').getByText('Fictional second purchase',{exact:true}).waitFor();
+   server.changedElsewhere=true;
    await page.getByRole('button',{name:'Groceries',exact:true}).click();
    await page.locator('#budget-reward').waitFor({state:'visible'});
+   assert.ok(server.rejectedStale,name+': unrelated edit exercises fresh-view retry');
    assert.equal(server.writeCount,1,name+': mixed pass saves only the selected category');
    assert.equal(server.pending,true,name+': skipped item remains uncategorized');
    await page.getByRole('button',{name:'Back to categorizing'}).click();
