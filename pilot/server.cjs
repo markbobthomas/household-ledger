@@ -2435,6 +2435,9 @@ async function start(port=Number(env.PORT||8788)){
        !body.predictions||typeof body.predictions!=='object'||
        Array.isArray(body.predictions))
      return respond(400,{error:'Invalid forecast preferences'});
+    if(body.predictions.overdueSkipDays!==undefined&&
+     !require('../planner-core.js').validOverdueSkipDays(body.predictions.overdueSkipDays))
+     return respond(400,{error:'Missing transaction cutoff must be a whole number from 1 to 60 days'});
     // Nicknames are labels, not bank account identifiers. Reject malformed maps.
     const nicknames=body.predictions.accountNicknames;
     if(nicknames!==undefined&&(nicknames===null||typeof nicknames!=='object'||

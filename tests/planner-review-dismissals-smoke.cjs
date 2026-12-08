@@ -96,3 +96,11 @@ assert.equal(q.categoryCount,1,
  'A same-ID bank transaction on another account is never suppressed by dismissal');
 assert.equal(q.outstanding,3);
 console.log('PASS ignored suggestions, category dismissals, dismissed alerts and legacy estimates never inflate Things to check; undo restores one task');
+
+// Ignoring the initial overdue reminder must not hide the new skipped alert.
+bundle.overduePayments=[{key:'auto-test',expectedDate:'2026-11-18',autoSkipped:true}];
+preferences.predictions.overdueReviewDismissals={'auto-test':'2026-11-18'};
+assert.equal(queue().overdue.length,1);
+preferences.predictions.overdueReviewDismissals['auto-test|auto-skipped']='2026-11-18';
+assert.equal(queue().overdue.length,0);
+assert.equal(queue().ignoredOverdue.length,1);

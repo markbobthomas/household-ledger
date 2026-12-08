@@ -11,7 +11,7 @@ const engine=require('../planner-core.js');
 const feed=require('./data-source.js');
 
 const HORIZON=1095;
-const VERSION='canonical-1095-friday-v1';
+const VERSION='canonical-1095-friday-v3';
 // The household's normal Pacific calendar date is used only as a cache
 // optimization; a browser in another zone must fall back to its own as-of.
 function pacificDate(now=new Date()){

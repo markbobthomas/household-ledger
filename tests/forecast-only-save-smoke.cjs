@@ -58,7 +58,7 @@ const {start}=require('../pilot/server.cjs');
   };
   const rule={id:'manual|checking|mortgage',kind:'event',type:'expense',frequency:'monthly',
    accountId:'checking',merchant:'Mortgage Servicer',amount:2000,anchorDate:'2026-11-15'};
-  const planned={cashCushion:350,futureRecurringRules:[rule],
+  const planned={cashCushion:350,overdueSkipDays:15,futureRecurringRules:[rule],
     categoryMonthlyBudgets:{Groceries:325.50,Utilities:175}};
   const legacy=await request('/api/ledger/adjustments',{
    categoryOverrides:initial.ledgerAdjustments.categoryOverrides,predictions:planned});
@@ -89,6 +89,11 @@ const {start}=require('../pilot/server.cjs');
   assert.deepEqual(decryptForecast(),planned,'Retrying a snapshot is idempotent');
   const invalid=await request('/api/ledger/forecasts',{predictions:planned,transactions:[]});
   assert.equal(invalid.status,400,'Forecast endpoint rejects attempted source-bank edits');
+  for(const value of [0,61,9.5,'9',null]){
+   const rejected=await request('/api/ledger/forecasts',{predictions:{...planned,overdueSkipDays:value}});
+   assert.equal(rejected.status,400,'Invalid cutoff cannot overwrite saved preferences');
+  }
+  assert.deepEqual(decryptForecast(),planned);
   const array=await request('/api/ledger/forecasts',{predictions:[]});
   assert.equal(array.status,400,'Only a prediction-settings object is allowed');
   assert.deepEqual(decrypt().transactions,transactions);

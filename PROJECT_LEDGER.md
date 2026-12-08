@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+PR #998 adds a user-configurable missing-withdrawal cutoff (1–60 calendar days, default 9) in Settings. Original fixed-cutoff commit `afdf4c1b` passed banking and browser suites; latest configurable revision must pass both before merge and private Render verification.
+
 Reliability implementation through [PR #996](https://github.com/markbobthomas/household-ledger/pull/996) verified live. GitHub main, Render deploy dep-dcblervlot8c73f304hg and HTTP 200 /healthz matched d9712a6c882d6fe9a83337b73213053dc994769d. Next evaluate the 7/14/30/60/90-day results as bank observations mature. Owner-held recovery material and independent off-site recoverability remain unverified.
 
 | Phase | Evidence and next action |
@@ -67,6 +69,10 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-08: Make missing-transaction cutoff a household-wide encrypted forecast preference, default 9, integer 1–60 days. Settings and Review display the effective threshold; increasing it may restore an unpaid estimate within the newly selected window. Added boundary, invalid-value and encrypted-save regressions. No change to linked card debt reserve policy. PR #998, release checks pending.
+
+- 2026-12-08: Nine-calendar-day cutoff for unconfirmed estimated cash withdrawals, after bank reconciliation; auto-skipped occurrence stays in Things to check with distinct dismissal, not projected cash or Full/Lite Budget. Future recurrence untouched. Linked card-payment obligations remain reserved; warnings use existing 90-day reconciliation window. Release checks and deployment pending on `fix/nine-day-overdue-cutoff`.
 
 - 2026-12-07: #996 passed [banking checks](https://github.com/markbobthomas/household-ledger/actions/runs/47958900437) and [desktop/iPhone checks](https://github.com/markbobthomas/household-ledger/actions/runs/47958900532). All 89 core scripts and the historical recurrence suite passed locally. During deployment /healthz briefly returned 502, then returned HTTP 200 on the exact merged commit once Render marked it live.
 

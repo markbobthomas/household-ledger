@@ -152,7 +152,8 @@ function build(state,prepared,requestedMonth=null){
  const missing=month<currentMonth?[]:T.budgetObligationGaps({
   asOf,months:new Set([month]),accounts:ledger.accounts||[],
   bankRows:all,countedBankIds,projected:includedForecast,
-  predictions:prefs,billMatches:bankMatches
+  predictions:prefs,billMatches:bankMatches,
+  skippedExpectedIds:prepared?.bundle?.skippedExpectedIds||[]
  });
  for(const item of missing){
   const name=['Income','Transfer'].includes(item.name)?'Other':item.name,
