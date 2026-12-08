@@ -70,7 +70,7 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 
 ## Recent decisions and releases
 
-- 2026-12-08: Canonical overdue outcome consolidation: build warnings only from surviving reconciled estimates, derive shared Budget and monthly recurring-bill exclusions from the same warning outcome, remove redundant skipped-ID output and fix saved-schedule diagnostic. Existing bank match windows and card obligations unchanged. No additional persistent state or bank writes. Release checks pending.
+- 2026-12-08: Canonical overdue outcome consolidation: build warnings only from surviving reconciled estimates, derive shared Budget and monthly recurring-bill exclusions from the same warning outcome, remove redundant skipped-ID output and fix saved-schedule diagnostic. Existing bank match windows and card obligations unchanged. No additional persistent state or bank writes. Preserve historical recurring-rule visibility while excluding skipped amounts from totals; browser regression explicitly covers this distinction. Release checks pending.
 
 - 2026-12-08: Make missing-transaction cutoff a household-wide encrypted forecast preference, default 9, integer 1–60 days. Settings and Review display the effective threshold; increasing it may restore an unpaid estimate within the newly selected window. Added boundary, invalid-value and encrypted-save regressions. No change to linked card debt reserve policy. PR #998, release checks pending.
 

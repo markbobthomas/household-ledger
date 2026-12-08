@@ -2582,6 +2582,8 @@ module.exports=(async()=>{
    await page.locator('[data-bills-pane="repeating"] [data-bills-month]').selectOption('2026-09');
    assert.equal(await repeating.count(),1,
     'Historical month can still show the prior expected recurring Internet bill');
+   assert.match(await repeating.innerText(),/Skipped occurrence/,'Historical rule distinguishes the skipped installment');
+   assert.equal(await repeating.getAttribute('data-schedule-listed-cents'),'0','Skipped installment contributes no dollars to the recurring month total');
    assert.equal(await repeating.locator('.schedule-row-next').count(),0,
     'Historical month does not turn a repeating rule into a dated transaction row');
    await page.locator('[data-bills-pane="repeating"] [data-bills-month]').selectOption('');

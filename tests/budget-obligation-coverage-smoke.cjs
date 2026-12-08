@@ -143,4 +143,6 @@ assert.ok(from>=0&&to>from);
 const ctx={window:{HouseholdPlannerTransactions:T,HouseholdPlannerHistory:{budgetCardSettlementIds:()=>new Set()}},activeAccounts:()=>accounts,model:{records:()=>[]},state:()=>({predictions:{futureRecurringRules:[daycare]}}),postedScheduledBills:()=>[],futureRows:()=>[]};
 vm.runInNewContext(uiSource.slice(from,to)+'\nthis.monthlyExpenseRows=monthlyExpenseRows;',ctx);
 assert.equal(ctx.monthlyExpenseRows({overduePayments:[]},{asOf},asOf.slice(0,7)).length,1);
-assert.equal(ctx.monthlyExpenseRows({overduePayments:[{id:'user|'+daycare.id+'|2026-11-08',autoSkipped:true}]},{asOf},asOf.slice(0,7)).length,0,'Monthly bills cannot reconstruct a skipped obligation');
+const skippedMonth=ctx.monthlyExpenseRows({overduePayments:[{id:'user|'+daycare.id+'|2026-11-08',autoSkipped:true}]},{asOf},asOf.slice(0,7));
+assert.equal(skippedMonth.length,1,'Keep historical rule visible');
+assert.equal(skippedMonth[0].source,'auto-skipped','Monthly bills cannot treat a skipped obligation as unpaid');

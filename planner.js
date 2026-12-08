@@ -1716,13 +1716,13 @@ function monthlyExpenseRows(bundle,s,month){
      edit=state().predictions?.futureTransactionEdits?.[key],
      date=edit?.date||posting;
     if(date>through||date.slice(0,7)!==month||edit?.skipped||
-       autoSkipped.has('user|'+rule.id+'|'+due)||
        matchedDates.has(String(rule.id)+'|'+due))continue;
+    const skipped=autoSkipped.has('user|'+rule.id+'|'+due);
     const amount=Number(edit?.amount??T.scheduleAmount(rule,due).amount);
     if(!Number.isFinite(amount)||amount<=0)continue;
-    rows.push({source:'unconfirmed',date,amount,merchant:edit?.merchant||
+    rows.push({source:skipped?'auto-skipped':'unconfirmed',date,amount,merchant:edit?.merchant||
      rule.scheduleLabel||rule.merchant,accountId:String(rule.accountId),
-     ruleId:String(rule.id),status:'Not confirmed'});
+     ruleId:String(rule.id),status:skipped?'Automatically skipped':'Not confirmed'});
    }
   }
  }
@@ -1953,7 +1953,7 @@ function schedulesPage(bundle,s){
  const nextAmount=rule=>{
   const forecast=displayedByRule.get(String(rule.id));
   if(billsSelectedMonth)return (monthlyByRule.get(String(rule.id))||[])
-   .reduce((sum,row)=>sum+Number(row.amount||0),0);
+   .reduce((sum,row)=>sum+(row.source==='auto-skipped'?0:Number(row.amount||0)),0);
   if(forecast)return Number(forecast.amount);
   const next=T.recurrenceDates(rule,s.asOf,end)[0];
   return next?Number(T.scheduleAmount(rule,next).amount):Number(rule.amount)||0;
@@ -2013,6 +2013,7 @@ function schedulesPage(bundle,s){
      '<small>'+(String(r.scheduleLabel||r.merchant)===String(r.merchant)?'':
       escapeHTML(r.merchant)+' · ')+escapeHTML(account?.name||'Account')+
       ' · '+escapeHTML(recurringKind(r))+' · '+escapeHTML(r.frequency)+(estimate.estimated?' · Estimated':'')+
+      (billsSelectedMonth&&(monthlyByRule.get(String(r.id))||[]).some(row=>row.source==='auto-skipped')?' · Skipped occurrence':'')+
       '</small></span></span>'+
     '<span class="schedule-row-amount ledger-row-amount ledger-transaction-amount"><strong>'+
      ledgerMoney(shownAmount)+'</strong></span>'+
