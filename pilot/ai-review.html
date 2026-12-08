@@ -211,6 +211,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 <label><input id="qaqc-consent" type="checkbox"><span>I authorize one read-only AI QA/QC run using selected sanitized transaction examples, schedule comparisons and local integrity-check results. The AI does not receive every transaction. This is not recurring authorization.</span></label>
 <div class="control"><button id="run-qaqc" type="button" disabled>Run AI QA/QC</button>
 <p id="qaqc-status" role="status" aria-live="polite">Checking for a previous QA/QC result…</p></div>
+<details><summary>Checking forecast accuracy</summary>
+<p>First recorded forecast each day compared with the last bank balance observed on the target date. Positive bias means Ledger predicted more cash than the bank reported. Differences include unplanned spending and intraday timing.</p>
+<ul id="forecast-accuracy"></ul></details>
 <div id="qaqc-analysis" role="region" aria-label="Ledger QA/QC results"></div>
 </section>
 <section class="export-panel"><h2>Export data for analysis in ChatGPT</h2>
@@ -813,6 +816,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
  async function loadQa(){
   try{
    const state=await api('/api/ai/qaqc');
+   const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+   $('forecast-accuracy').replaceChildren(...(state.forecastAccuracy||[]).map(row=>{
+    const line=document.createElement('li');
+    line.textContent=row.days+' days · '+(row.count?row.count+' observed pairs · average absolute error '+currency.format(row.meanAbsoluteError)+' · bias '+currency.format(row.meanError):'Awaiting a matched bank observation')+' · '+row.issued+' forecasts recorded';
+    return line;
+   }));
    if(state.report&&state.completedAt!==qaLastCompleted){
     addAssistant(state.report,qaResults,true);qaLastCompleted=state.completedAt;
    }else if(!state.report&&qaLastCompleted){

@@ -42,13 +42,13 @@ Reliability overhaul in progress on `reliability/forecast-sync-recovery`. Baseli
 
 | Phase | Evidence and next action |
 | --- | --- |
-| 1 Financial integrity | Reviewed #992. Extend independent integer-cent and missing-input checks. |
-| 2 Accuracy | Existing backtest is retrospective. Implement and validate private as-issued comparisons. |
+| 1 Financial integrity | Reviewed #992. Added seeded integer-cent oracle over 5,120 fictional entries and 1,984 account-day pairs. |
+| 2 Accuracy | First served daily forecast and same-basis target-date bank observations, encrypted. 7/14/30/60/90-day bias and absolute error in existing owner QA. Residual attribution and prospective evidence pending. |
 | 3 Bank sync | Reproduced malformed pagination returning success. Test retained data, cursors and successful retry. |
 | 4 Persistence | Baseline concurrency suite passed. Review interrupted and independent edits. |
-| 5 Security/recovery | Baseline scope and fictional restore tests passed. Review encrypted backup completeness and authorization. |
+| 5 Security/recovery | Fictional full restore includes forecast observations. Scoped bearer denied owner QA and no revision on rejection. Independent audit outstanding. |
 | 6 Maintainability | Inspect shared logic and remove verified duplication incrementally. |
-| 7 Performance | Audit repeated calendar conversion in projection validation. Check desktop and iPhone workflows. |
+| 7 Performance | Local 12-account, 1,095-day forecast audit median 18.15 ms before and 2.75 ms after date reuse (21 iterations, three warmups). Full page measurements pending. |
 | 8 Release safeguards | Integrate regression cases into existing mandatory suite and verify the private release. |
 
 **2026-12-07 — Forecast integrity hardening LIVE on Render:** [PR #992](https://github.com/markbobthomas/household-ledger/pull/992), exact head `9197f810fad5ee3376ac3e38b2d051b03217bb92`, passed [all 88 core regression scripts](https://github.com/markbobthomas/household-ledger/actions/runs/47954200921) and [desktop Chromium/iPhone WebKit](https://github.com/markbobthomas/household-ledger/actions/runs/47954201001); merged `9060a39f5765d42c1f29a12397b44ac5cf263e51`. Render deploy `dep-dcbl35e8bjmc73ecsk7g` reported live on exact SHA at 2026-12-08 00:39:21 UTC. Independent HTTP health check inaccessible; authenticated bank UI not inspected. No bank records or infrastructure changed. **Next:** phase 2 historical forecast accuracy measurement, distinguishing existing historical recurrence backtest from actual as-issued daily forecast accuracy.

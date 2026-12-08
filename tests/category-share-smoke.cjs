@@ -112,6 +112,10 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(fullApp.status,303,'Full Ledger is still behind independent sign-in');
   assert.equal(fullApp.headers.location,'/login');
   assert.equal((await req('/api/status','GET',undefined,shared)).status,401);
+  const privateAccuracy=await req('/api/ai/qaqc','GET',undefined,shared);
+  assert.equal(privateAccuracy.status,401);
+  assert.equal(privateAccuracy.headers['x-ledger-revision'],undefined);
+  assert.equal(privateAccuracy.data().forecastAccuracy,undefined);
   const initialBudget=await req('/api/share/budget','GET',undefined,shared);
   assert.equal(initialBudget.status,200,'Shared link can see read-only Budget');
   assert.ok(Array.isArray(initialBudget.data().rows));

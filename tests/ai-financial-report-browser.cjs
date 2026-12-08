@@ -114,7 +114,7 @@ module.exports=(async()=>{
     await route.fulfill({status:202,contentType:'application/json',
      body:JSON.stringify({enabled:state.enabled,status:'queued'})});
    });
-   const qaCalls=[],qaState={status:'not_ready',report:null,completedAt:null};
+   const qaCalls=[],qaState={status:'not_ready',report:null,completedAt:null,forecastAccuracy:[{days:7,issued:3,count:2,meanError:-5,meanAbsoluteError:10}]};
    await page.route('**/api/ai/qaqc',async route=>{
     const request=route.request();
     if(request.method()==='POST'){
@@ -158,6 +158,11 @@ module.exports=(async()=>{
    assert.equal(await page.locator('#run').isDisabled(),true,
     'manual analysis requires one-time consent');
    assert.equal(await page.locator('#automatic').count(),0,'automatic option was removed');
+   const accuracy=page.getByText('Checking forecast accuracy',{exact:true});
+   await accuracy.click();
+   await page.locator('#forecast-accuracy li').waitFor({state:'visible'});
+   assert.match(await page.locator('#forecast-accuracy').innerText(),/2 observed pairs.*\$10\.00.*-\$5\.00/);
+   await accuracy.click();
    const fileDownload=page.waitForEvent('download');
    await page.locator('#export-data').click();
    const exported=await fileDownload;
