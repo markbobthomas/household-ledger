@@ -88,6 +88,19 @@ function get(route,authenticated=true){
   fs.writeFileSync(source+'.qaqc',seal(qaqc,oldKey),{mode:0o600});
   let originalFiles=[source,source+'.forecasts',source+'.sessions',source+'.analysis',source+'.qaqc'].map(f=>
    fs.readFileSync(f,'utf8'));
+  const io=require('node:fs/promises'),read=io.readFile;
+  try{
+   io.readFile=async function(name,...args){
+    const content=await read.call(this,name,...args);
+    if(name===source){
+     const replacement=source+'.forecasts.fixture';
+     fs.writeFileSync(replacement,seal({...forecasts,cashCushion:1},oldKey));
+     fs.renameSync(replacement,source+'.forecasts');
+    }
+    return content;
+   };
+   await assert.rejects(Backup.capture({statePath:source,secret:oldKey,passphrase:pass}),/changed during backup/);
+  }finally{io.readFile=read;fs.writeFileSync(source+'.forecasts',originalFiles[1])}
   const env={...process.env,PORT:String(port),PILOT_PASSWORD:login,
    PILOT_ENCRYPTION_KEY:oldKey,PILOT_STATE_PATH:source,
    PLAID_ENV:'sandbox',PLAID_CLIENT_ID:'fictional',PLAID_SECRET:'fictional'};

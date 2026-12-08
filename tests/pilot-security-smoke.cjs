@@ -216,6 +216,11 @@ function post(route,body={},cookie='',extra={}){
   });
   assert.equal(denied,403,'Protected bank actions still require the explicit action header');
   assert.ok(!(await get('/api/status',true)).body.includes('test-placeholder'),'Secrets absent from responses');
+  // Both owner authentication paths share the same attempt budget. A valid
+  // existing session remains usable while password submissions are limited.
+  for(let i=0;i<7;i++)assert.equal((await post('/auth/login',{password:'fictional incorrect'})).status,401);
+  assert.equal((await get('/api/status',true)).status,429);
+  assert.equal((await get('/api/status',false,persistentCookie)).status,200);
   // A stale browser/deploy can request a previously allowlisted static asset.
   // Missing files must not terminate the private bank server process.
   const partial=path.join(dir,'partial-deploy');

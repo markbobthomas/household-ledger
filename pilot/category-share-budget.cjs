@@ -26,10 +26,12 @@ function build(state,prepared,requestedMonth=null){
  const settlements=Accounting.budgetCardSettlementIds(all);
  const monthRows=Accounting.budgetAttributedRows(all,
   all.filter(r=>r.date.slice(0,7)===month));
+ const monthIds=new Set(monthRows.map(row=>String(row.id)));
  const prefs=ledger.predictions||{},targets=prefs.categoryMonthlyBudgets||{};
  const notes=prefs.transactionNotes||{};
  const accountIds=new Set((state.accounts||[]).map(a=>String(a.id))),
   bankMatches=prepared?.bundle?.budgetBillMatches||[],canonical=new Map();
+ const coveredEvents=new Set(bankMatches.filter(m=>monthIds.has(String(m.bankId))).map(m=>String(m.eventId)));
  for(const m of bankMatches){
   if(!canonical.has(String(m.bankId)))canonical.set(String(m.bankId),new Set());
   canonical.get(String(m.bankId)).add(String(m.ruleId));
@@ -55,10 +57,10 @@ function build(state,prepared,requestedMonth=null){
  });
  const confirmedBills=new Map(postedBills.map(b=>[String(b.row.id),{...b,category:
   model.canonicalCategory(ledger,b.rule.category||b.row.category)||'Other'}]));
+ const accountsById=new Map([...(ledger.accounts||[]),...(state.accounts||[])].map(a=>[String(a.id),a]));
  const accountLabel=row=>{
-  const account=(ledger.accounts||[]).find(a=>String(a.id)===String(row.accountId));
-  const raw=(state.accounts||[]).find(a=>String(a.id)===String(row.accountId));
-  return Presentation.accountName(raw||account||{id:row.accountId,name:row.account||'Account unavailable'},
+  const raw=accountsById.get(String(row.accountId));
+  return Presentation.accountName(raw||{id:row.accountId,name:row.account||'Account unavailable'},
    prefs.accountNicknames,{mask:true,unavailable:'Account unavailable'});
  };
  const editableIdentity=(row,source)=>{
@@ -121,8 +123,7 @@ function build(state,prepared,requestedMonth=null){
    if(seen.has(key))continue;seen.add(key);
    // Bank rows matched by the canonical forecast take the place of the
    // forecast amount in Budget, even while provisionally pending.
-   if(bankMatches.some(m=>String(m.eventId)===id&&
-     monthRows.some(row=>String(row.id)===String(m.bankId))))continue;
+   if(coveredEvents.has(id))continue;
    const rule=rules.get(String(event.recurringRuleId));
    if(type==='expense'&&rule&&postedBills.some(p=>
     String(p.rule.id)===String(rule.id)&&T.postedWithinMatchWindow(
