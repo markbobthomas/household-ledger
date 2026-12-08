@@ -22,7 +22,7 @@ const {spawn}=require('node:child_process');
  assert.equal(JSON.stringify(metadata),once,'Replacement replay is idempotent');
 
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'hl-plaid-flow-')),port=19849,pass=crypto.randomBytes(24).toString('hex'),store=path.join(folder,'pilot.enc');
- const env={...process.env,LIVE_PLAID_ENABLED:'1',HOSTED_SANDBOX:'1',PORT:String(port),PILOT_PASSWORD:pass,PILOT_ENCRYPTION_KEY:crypto.randomBytes(32).toString('hex'),PLAID_CLIENT_ID:'test',PLAID_SECRET:'test',PLAID_ENV:'sandbox',PILOT_STATE_PATH:store,SANDBOX_TEST_PASSWORD:pass,PILOT_LOGIN_REQUIRED_TEST:'1',PILOT_INVALID_FIELD_TEST:'1',PILOT_SYNC_LATENCY_TEST:'1',RENDER_GIT_COMMIT:'a'.repeat(40)};
+ const env={...process.env,LIVE_PLAID_ENABLED:'1',HOSTED_SANDBOX:'1',PORT:String(port),PILOT_PARTIAL_PAGE_FILE:path.join(folder,'fault'),PILOT_PASSWORD:pass,PILOT_ENCRYPTION_KEY:crypto.randomBytes(32).toString('hex'),PLAID_CLIENT_ID:'test',PLAID_SECRET:'test',PLAID_ENV:'sandbox',PILOT_STATE_PATH:store,SANDBOX_TEST_PASSWORD:pass,PILOT_LOGIN_REQUIRED_TEST:'1',PILOT_INVALID_FIELD_TEST:'1',PILOT_SYNC_LATENCY_TEST:'1',RENDER_GIT_COMMIT:'a'.repeat(40)};
  const child=spawn(process.execPath,['--require','./tests/pilot-plaid-stub.cjs','sandbox/server.cjs'],{cwd:path.resolve(__dirname,'..'),env,stdio:'ignore'});
  const request=(route,body)=>{
   return new Promise((resolve,reject)=>{
@@ -396,6 +396,20 @@ const {spawn}=require('node:child_process');
    'Provider amount remains unchanged in the persisted source ledger');
   assert.ok(!fs.existsSync(store+'.tmp'),
    'No shared temporary bank state path remains after concurrent writes');
+  for(const fault of ['pagination','amount','identity','date','cursor']){
+   fs.writeFileSync(env.PILOT_PARTIAL_PAGE_FILE,fault);
+   assert.equal((await request('/api/sync',{})).code,502,'Incomplete provider data: '+fault);
+   const retained=(await request('/api/ledger')).data;
+   for(const field of ['lastSync','transactions','accounts','adjustments'])
+    assert.deepEqual(retained[field],afterRace.data[field],fault+' must retain '+field);
+   const envelope=JSON.parse(fs.readFileSync(store,'utf8'));
+   const reader=crypto.createDecipheriv('aes-256-gcm',secretKey,Buffer.from(envelope.iv,'base64'));
+   reader.setAuthTag(Buffer.from(envelope.tag,'base64'));
+   const retainedState=JSON.parse(Buffer.concat([reader.update(Buffer.from(envelope.data,'base64')),reader.final()]));
+   assert.deepEqual(retainedState.items.map(i=>i.cursor),durable.items.map(i=>i.cursor));
+  }
+  fs.unlinkSync(env.PILOT_PARTIAL_PAGE_FILE);
+  assert.equal((await request('/api/sync',{})).code,200,'A complete refresh recovers');
   await request('/api/disconnect',{});
   status=await request('/api/status');assert.equal(status.data.connected,false);assert.equal(status.data.transactions.length,0);
   console.log('PASS Plaid Link exchange, one selected account, exact reported bank balances, encrypted token, pending-posted sync and disconnect');

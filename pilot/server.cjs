@@ -270,6 +270,9 @@ async function plaid(endpoint,body,credentialsInHeaders=false){
   throw error;
  }
 }
+function incompleteBankResponse(){
+ return Object.assign(new Error('Bank refresh incomplete. Last successful balances and transactions were retained.'),{httpStatus:502});
+}
 async function sync(){
  lastSyncAttempt={at:stamp(),outcome:'started'};lastPlaidCall=null;lastRecovery=null;
  try{
@@ -294,12 +297,15 @@ async function sync(){
        ...(withCount?{count:500}:{}),...(cursor?{cursor}:{})};
       const page=await plaid('/transactions/sync',body,credentialsInHeaders);
       if(!Array.isArray(page.added)||!Array.isArray(page.modified)||
-       !Array.isArray(page.removed)||typeof page.next_cursor!=='string')
-       throw Error('Malformed sync response');
+       !Array.isArray(page.removed)||typeof page.next_cursor!=='string'||
+       typeof page.has_more!=='boolean'||
+       (!page.next_cursor&&(cursor||page.has_more||page.added.length||page.modified.length||page.removed.length))||
+       (page.has_more&&page.next_cursor===cursor))
+       throw incompleteBankResponse();
       pages.push(page);cursor=page.next_cursor;
       if(!page.has_more){complete=true;break}
      }
-     if(!complete)throw Error('Sync pagination incomplete');
+     if(!complete)throw incompleteBankResponse();
      return {cursor,pages};
     }catch(error){
      if(error.plaidCode!=='TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'||
@@ -360,7 +366,7 @@ async function sync(){
   }
   const {cursor,pages}=result;
   const response=await plaid('/accounts/get',{access_token:item.token});
-  if(!Array.isArray(response.accounts))throw Error('Plaid accounts response incomplete');
+  if(!Array.isArray(response.accounts))throw incompleteBankResponse();
   const selected=[];
   for(const id of item.accountIds){
    if(allIds.has(id))throw Error('An account is connected multiple times');
@@ -401,7 +407,15 @@ async function sync(){
   const ids=new Set(stage.item.accountIds);
   for(const page of stage.pages){
    for(const t of [...page.added,...page.modified]){
+    if(typeof t?.account_id!=='string'||!t.account_id)throw incompleteBankResponse();
     if(!ids.has(t.account_id))continue;
+    if(typeof t.transaction_id!=='string'||!t.transaction_id||!Number.isFinite(t.amount)||
+       typeof t.pending!=='boolean'||!/^\d{4}-\d{2}-\d{2}$/.test(t.date)||
+       !Number.isFinite(Date.parse(t.date))||new Date(t.date).toISOString().slice(0,10)!==t.date)
+     throw incompleteBankResponse();
+    const existing=next[t.transaction_id];
+    if(existing&&((existing.itemId&&existing.itemId!==stage.item.id)||
+       (existing.accountId&&existing.accountId!==t.account_id)))throw incompleteBankResponse();
     let firstPendingDate=null;
     if(t.pending_transaction_id){
      const replacement=replacements.find(r=>r.pendingId===t.pending_transaction_id&&r.accountId===t.account_id);
@@ -425,6 +439,7 @@ async function sync(){
      category:t.personal_finance_category||null};
    }
    for(const t of page.removed){
+    if(typeof t?.transaction_id!=='string'||!t.transaction_id)throw incompleteBankResponse();
     if(!next[t.transaction_id]||ids.has(next[t.transaction_id].accountId)||!next[t.transaction_id].accountId){
      delete next[t.transaction_id];delete overrides[t.transaction_id];delete adjustments.amazonAllocations?.[t.transaction_id];delete adjustments.manualPurchaseSplits?.[t.transaction_id];
       delete adjustments.amazonEvidence?.[t.transaction_id];
@@ -435,7 +450,7 @@ async function sync(){
   }
  }
  const legacyId=state.accounts.length===1?state.accounts[0].id:null;
- for(const t of Object.values(next))if(!t.accountId&&legacyId)t.accountId=legacyId;
+ if(legacyId)for(const [id,t] of Object.entries(next))if(!t.accountId)next[id]={...t,accountId:legacyId};
  const selectedIds=new Set(stages.flatMap(s=>s.accounts.map(a=>a.id)));
  for(const [id,t] of Object.entries(next))if(t.accountId&&!selectedIds.has(t.accountId)){delete next[id];delete overrides[id];delete adjustments.amazonAllocations?.[id];delete adjustments.manualPurchaseSplits?.[id];
   delete adjustments.amazonEvidence?.[id];delete adjustments.amazonRefunds?.[id];
