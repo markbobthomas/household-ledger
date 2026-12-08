@@ -26,7 +26,7 @@ function issue(history,ready){
   if(row[basis]===null||row[basis]!==cents(basis==='current'?account.openingCurrent:account.openingAvailable))return row;
   const targets=horizons.map(days=>{
    const point=account.series[days];
-   return {days,date:point?.date,value:cents(point?.balance)};
+   return {days,date:point?.date,value:cents(point?.balance),currentValue:cents(point?.currentBalance)};
   });
   if(targets.some(t=>!t.date||t.value===null))return row;
   changed=true;
@@ -39,16 +39,28 @@ function summary(history=[],accountId){
  const actuals=new Map(rows.map(r=>[r.date,r]));
  return horizons.map(days=>{
   let count=0,total=0,absolute=0,issued=0;
+  let attributed=0,currentErrorTotal=0,availabilityErrorTotal=0;
   for(const row of rows){
    const target=row.targets?.find(t=>t.days===days);
    if(!target)continue;
    issued++;
-   const actual=actuals.get(target.date)?.[row.basis];
+   const observation=actuals.get(target.date);
+   const actual=observation?.[row.basis];
    if(!Number.isSafeInteger(actual))continue;
    const error=target.value-actual;
    count++;total+=error;absolute+=Math.abs(error);
+   // The change in the current/available gap can be isolated without
+   // guessing which individual purchase or deposit caused the residual.
+   if(Number.isSafeInteger(target.currentValue)&&Number.isSafeInteger(observation.current)){
+    const currentError=target.currentValue-observation.current;
+    attributed++;
+    currentErrorTotal+=currentError;
+    availabilityErrorTotal+=error-currentError;
+   }
   }
-  return {days,issued,count,meanError:count?total/count/100:null,meanAbsoluteError:count?absolute/count/100:null};
+  return {days,issued,count,meanError:count?total/count/100:null,meanAbsoluteError:count?absolute/count/100:null,
+   attributed,meanCurrentError:attributed?currentErrorTotal/attributed/100:null,
+   meanAvailabilityError:attributed?availabilityErrorTotal/attributed/100:null};
  });
 }
 module.exports={observe,issue,summary};

@@ -31,6 +31,8 @@ module.exports=(async()=>{
     'Initial load has a full-screen preparation gate');
    const initialMonth=await page.locator('.calendar-month-title').innerText();
    await page.waitForFunction(()=>window.HouseholdAllViewsReady?.(),null,{timeout:35000});
+   const readyMs=Math.round(await page.evaluate(()=>performance.now()));
+   console.log(device+' fictional full Ledger, navigation start to verified prepared pages: '+readyMs+' ms');
    assert.equal(await page.locator('#planner-loading').isHidden(),true,
     'The opening curtain is removed after all financial pages are prepared');
    assert.deepEqual(await page.evaluate(()=>window.HouseholdPreparedViewStatus().sort()),
