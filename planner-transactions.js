@@ -1335,15 +1335,16 @@ function transactionTitle(name,key,note=''){
 // external transfer with a verified paid bill.
 function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
  accounts=[],bankRows=[],countedBankIds=new Set(),projected=[],predictions={},
- billMatches=[]}={}){
+ billMatches=[],skippedExpectedIds=[]}={}){
  if(!validDate(asOf)||!months.has(asOf.slice(0,7)))return [];
  const month=asOf.slice(0,7),first=month+'-01',rules=predictions.futureRecurringRules||[],
   accountKinds=new Map(accounts.map(a=>[String(a.id),String(a.accountType||a.type||'').toLowerCase()])),
-  edits=predictions.futureTransactionEdits||{},obligations=[];
+  edits=predictions.futureTransactionEdits||{},obligations=[],
+  autoSkipped=new Set(skippedExpectedIds.map(String));
  const allowedAccount=id=>accountKinds.has(String(id))&&accountKinds.get(String(id))!=='loan'&&
   (accountId==='all'||String(id)===String(accountId));
  const add=(item)=>{
-  if(!allowedAccount(item.accountId)||!validDate(item.date)||
+  if(autoSkipped.has(String(item.id))||!allowedAccount(item.accountId)||!validDate(item.date)||
    item.date.slice(0,7)!==month||item.date>asOf||
    !Number.isSafeInteger(item.cents)||item.cents<=0)return;
   obligations.push(item);

@@ -78,9 +78,8 @@ const distant={predictions:{}};
 newRule(distant,'Fictional Service',175,'2026-10-30');
 assert.ok(cover(distant,[post('distant','Fictional Service',175,'2026-10-01')]).events
  .some(e=>e.date==='2026-10-30'),'A distant earlier payment in the same calendar month must not remove a later bill');
-// Regression: the former seven-day rule silently dropped a payment that had
-// aged thirteen days without being posted. Keep the debit in the same ledger,
-// reserve it ONCE after the bank's actual current balance, and flag Review.
+// Regression: a skipped estimate must remain actionable without reserving
+// fictitious cash. Keep the next occurrence, and reconcile real bank facts first.
 const reviewDate='2026-10-28',liveSnap={asOf:reviewDate,mode:'demo',accounts},
  lateRule={id:'fictional-monthly-overdue',kind:'event',
   originalAccountId:'checking',accountId:'checking',type:'expense',
@@ -92,11 +91,25 @@ const missed=Core.materialize(liveSnap,[],latePrefs,T,null,70,policy);
 assert.equal(missed.overduePayments.length,1,'Thirteen-day-old missed bill remains actionable');
 assert.equal(missed.overduePayments[0].expectedDate,'2026-10-15');
 assert.deepEqual(missed.ledger.filter(e=>e.ruleId===lateRule.id).map(e=>e.date).slice(0,2),
- ['2026-10-28','2026-11-13'],
- 'A missed withdrawal rolls forward once, while the next monthly anchor is intact');
+ ['2026-11-13','2026-12-15'],
+ 'The skipped withdrawal disappears; future monthly anchors remain intact');
+assert.equal(missed.overduePayments[0].autoSkipped,true);
+assert.deepEqual(missed.skippedExpectedIds,['user|'+lateRule.id+'|2026-10-15']);
 assert.equal(missed.projection.accounts.find(a=>a.id==='checking').series
- .find(e=>e.date==='2026-10-28').balance,6800,
- 'The previously missed debit reduces projected cash balance exactly once');
+ .find(e=>e.date==='2026-10-28').balance,8000,
+ 'The auto-skipped debit no longer reduces projected cash');
+const dayEight=Core.materialize({...liveSnap,asOf:'2026-10-23'},[],latePrefs,T,null,70,policy);
+assert.ok(dayEight.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-10-23'));
+assert.equal(Boolean(dayEight.overduePayments[0].autoSkipped),false);
+const dayNine=Core.materialize({...liveSnap,asOf:'2026-10-24'},[],latePrefs,T,null,70,policy);
+assert.equal(dayNine.overduePayments[0].autoSkipped,true);
+assert.ok(!dayNine.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-10-24'));
+const weekly={...lateRule,id:'fictional-weekly',frequency:'weekly',anchorDate:'2026-10-15'};
+const weeklyResult=Core.materialize({...liveSnap,asOf:'2026-10-24'},[],{futureRecurringRules:[weekly]},T,null,30,policy);
+assert.equal(weeklyResult.overduePayments.filter(e=>e.autoSkipped).length,1);
+assert.equal(weeklyResult.overduePayments.filter(e=>!e.autoSkipped).length,1);
+assert.ok(weeklyResult.ledger.some(e=>e.id==='user|fictional-weekly|2026-10-29'));
+assert.ok(!weeklyResult.ledger.some(e=>e.id==='user|fictional-weekly|2026-10-15'));
 const stillPending=Core.materialize(liveSnap,[{...post('pending-housing',
  'Fictional Housing ACH',1275,'2026-10-18'),pending:true}],latePrefs,T,null,70,policy);
 assert.equal(stillPending.overduePayments.length,0,'Bank-observed pending withdrawal clears the expected alert');
@@ -324,9 +337,11 @@ assert.equal(wrongDay.overduePayments.length,1,
 const twice={futureRecurringRules:[{...lateRule,id:'twice-housing',anchorDate:'2026-09-15'}]};
 const twoMissed=Core.materialize(liveSnap,[],twice,T,null,70,policy);
 assert.equal(twoMissed.overduePayments.length,2,
- 'Every missing monthly occurrence remains reserved, not only the last one');
-assert.equal(twoMissed.ledger.filter(e=>e.ruleId==='twice-housing'&&e.date==='2026-10-28').length,2,
- 'Two distinct missed installments are visible on the same next forecast day');
+ 'Every missing monthly occurrence remains actionable, not only the last one');
+assert.equal(twoMissed.ledger.filter(e=>e.ruleId==='twice-housing'&&e.date==='2026-10-28').length,0,
+ 'Neither expired installment reserves cash');
+assert.equal(twoMissed.overduePayments.filter(e=>e.autoSkipped).length,2,
+ 'Two distinct skipped installments retain independent alerts');
 const separate={futureRecurringRules:[lateRule,{
  ...lateRule,id:'fictional-second-bill',amount:280}]};
 const distinct=Core.materialize(liveSnap,[post('one-cleared',

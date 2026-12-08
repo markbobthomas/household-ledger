@@ -287,7 +287,8 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // yesterday is not necessarily in that balance: it must be carried forward
  // if the bank has not posted it, or the future checking projection is too
  // optimistic. Never rewrite the bank observation or the recurrence anchor.
- // Every independent overdue occurrence is eligible, bounded to the last 90 days.
+ // Reconcile each independent overdue occurrence over the last 90 days.
+ // The nine-day cash withdrawal cutoff is applied AFTER bank reconciliation.
  // A missed obligation rolls one CALENDAR day at a time. At the next
  // daily snapshot it belongs on that day, including Saturday or Sunday.
  // Bank-day adjustment applies only to the original scheduled occurrence.
@@ -960,6 +961,19 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    warnings.push('A posted bank withdrawal matches '+String(planned.merchant||'a planned payment')+
     ' but differs from the estimate. Review the amount, not a second withdrawal.');
  }
+ // Retire an unpaid estimated cash withdrawal on calendar day nine, only
+ // after posted/pending reconciliation. Preserve the occurrence and its rule.
+ const skippedExpectedIds=[];
+ for(const item of overduePayments){
+  if(item.expectedDate>add(asOf,-9))continue;
+  const index=finalEvents.findIndex(e=>String(e.id)===String(item.id)&&
+   e._unpostedEstimated&&!e.bankObservedPending);
+  if(index<0)continue;
+  finalEvents.splice(index,1);
+  item.autoSkipped=true;
+  item.proposedDate=add(asOf,1);
+  skippedExpectedIds.push(String(item.id));
+ }
  // Reuse the existing missed-payment review and skip/ignore controls for
  // card transfers while retaining each original statement's due date.
  for(const p of finalPlans)if(p._unpostedEstimated&&valid(p._overdueFrom)){
@@ -1037,7 +1051,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     status:m.status}))],
   pendingPaymentMatches:pendingPaymentMatches.concat(payment.pendingPaymentMatches||[],
    paymentReconciliations.filter(m=>m.status==='pending'&&m.reservedInAvailable)),
-  paymentReconciliations,overduePayments};
+  paymentReconciliations,overduePayments,skippedExpectedIds};
 }
 /* Fail-closed arithmetic audit: every day uses only its canonical ledger event legs. */
 function auditProjection(projection){

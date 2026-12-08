@@ -68,6 +68,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 
 ## Recent decisions and releases
 
+- 2026-12-08: Nine-calendar-day cutoff for unconfirmed estimated cash withdrawals, after bank reconciliation; auto-skipped occurrence stays in Things to check with distinct dismissal, not projected cash or Full/Lite Budget. Future recurrence untouched. Linked card-payment obligations remain reserved; warnings use existing 90-day reconciliation window. Release checks and deployment pending on `fix/nine-day-overdue-cutoff`.
+
 - 2026-12-07: #996 passed [banking checks](https://github.com/markbobthomas/household-ledger/actions/runs/47958900437) and [desktop/iPhone checks](https://github.com/markbobthomas/household-ledger/actions/runs/47958900532). All 89 core scripts and the historical recurrence suite passed locally. During deployment /healthz briefly returned 502, then returned HTTP 200 on the exact merged commit once Render marked it live.
 
 - 2026-12-07: Verified the private endpoint recovered after the forecast rollout. Added forecast error attribution using immutable projected current balances and same-day bank observations. Older forecasts retain their historical metrics. Added full-page preparation timing in the existing two-engine test.

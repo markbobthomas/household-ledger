@@ -125,3 +125,8 @@ assert.equal(check({predictions:oneoffPaid,bankRows:[{
  amount:75,merchant:'Fictional clinic bill'}],counted:['medical-paid']}).length,0,
  'An exact one-off expense already counted by the bank is not counted twice');
 console.log('PASS universal due-month Budget coverage, safe counted-bank replacement, manual transfer, pending, card, one-off, skipped, multi-cycle, scoped and immutable');
+
+// The canonical cutoff must not be reintroduced by the shared Budget fallback.
+const autoSkipBudget=T.budgetObligationGaps({asOf,months,accounts,
+ predictions:{futureRecurringRules:[daycare]},skippedExpectedIds:['user|'+daycare.id+'|2026-11-08']});
+assert.equal(autoSkipBudget.length,0);
