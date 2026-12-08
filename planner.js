@@ -279,7 +279,7 @@ function forecastFor(s){
  if(live()&&serverPreparedForecast){
   const prepared=serverPreparedForecast;
   serverPreparedForecast=null;
-  if(prepared.version==='canonical-1095-friday-v3'&&
+  if(prepared.version==='canonical-1095-friday-v4'&&
      prepared.asOf===s.asOf&&prepared.horizon===horizon&&
      Array.isArray(prepared.bundle?.rows)&&Array.isArray(prepared.bundle?.ledger)&&
      Array.isArray(prepared.bundle?.projection?.accounts)){
@@ -755,7 +755,7 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
   asOf:s.asOf,months,accountId,accounts:activeAccounts(s),
   bankRows:posted,countedBankIds,projected:forecast,
   predictions:state().predictions||{},billMatches:bundle?.budgetBillMatches||[],
-  skippedExpectedIds:bundle?.skippedExpectedIds||[]
+  overduePayments:bundle?.overduePayments||[]
  });
  return forecast.concat(gaps.map(g=>({
   ...g,name:['Income','Transfer'].includes(g.name)?'Other':
@@ -1594,7 +1594,8 @@ function schedulePaymentCheck(rule,bundle,s){
   accounts=activeAccounts(s),id=String(rule.id),
   account=String(rule.accountId||rule.fromAccountId||''),
   future=futureRows(bundle,s).filter(row=>String(row.recurringRuleId||'')===id),
-  unpaid=(bundle?.overduePayments||[]).filter(item=>String(item.ruleId||'')===id),
+  outcomes=(bundle?.overduePayments||[]).filter(item=>String(item.ruleId||'')===id),
+  unpaid=outcomes.filter(item=>!item.autoSkipped),skipped=outcomes.filter(item=>item.autoSkipped),
   auditAnchor=T.reconciliationAnchor(rule,model.records(state()),accounts,asOf),
   auditRule=auditAnchor&&auditAnchor<rule.anchorDate?
    {...rule,anchorDate:auditAnchor}:rule,
@@ -1638,7 +1639,13 @@ function schedulePaymentCheck(rule,bundle,s){
   return result('unposted',unpaid.length+' unpaid scheduled withdrawal'+
    (unpaid.length===1?' is':'s are')+' still reserved in the checking forecast. Last due '+
    dateLong(lastDue.expectedDate)+'; projected on '+dateLong(lastDue.proposedDate)+
-   '. The actual bank balance has not been changed.');
+   '. '+(skipped.length?skipped.length+' older unpaid occurrence(s) were automatically skipped and are not reserved. ':'')+
+   'The actual bank balance has not been changed.');
+ }
+ if(skipped.length){
+  const lastSkipped=skipped.slice().sort((a,b)=>a.expectedDate.localeCompare(b.expectedDate)).at(-1);
+  return result('skipped',skipped.length+' unpaid scheduled withdrawal(s) automatically skipped. Last due '+
+   dateLong(lastSkipped.expectedDate)+'. These are not reserved in the checking forecast. Review Things to check to reschedule.');
  }
  if(last){
   if(matches(last))return result('posted-match','A posted bank payment may match the last scheduled withdrawal ('+

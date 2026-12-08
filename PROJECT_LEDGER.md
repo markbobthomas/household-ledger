@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-PR #998 adds a user-configurable missing-withdrawal cutoff (1–60 calendar days, default 9) in Settings. Original fixed-cutoff commit `afdf4c1b` passed banking and browser suites; latest configurable revision must pass both before merge and private Render verification.
+PR #998 configurable cutoff (1–60 days, default 9) passed [banking](https://github.com/markbobthomas/household-ledger/actions/runs/48148235393) and [browser](https://github.com/markbobthomas/household-ledger/actions/runs/48148235363) checks; merged `d4b47683` and Render deploy `dep-dcc63vec6qcc73a6963g` reported live on that SHA. Independent /healthz not yet checked. Follow-up integrates cutoff into canonical unmatched outcomes and removes duplicate skipped-ID list; checks pending.
 
 Reliability implementation through [PR #996](https://github.com/markbobthomas/household-ledger/pull/996) verified live. GitHub main, Render deploy dep-dcblervlot8c73f304hg and HTTP 200 /healthz matched d9712a6c882d6fe9a83337b73213053dc994769d. Next evaluate the 7/14/30/60/90-day results as bank observations mature. Owner-held recovery material and independent off-site recoverability remain unverified.
 
@@ -69,6 +69,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-08: Canonical overdue outcome consolidation: build warnings only from surviving reconciled estimates, derive shared Budget exclusions from the same warning outcome, remove redundant skipped-ID output and fix saved-schedule diagnostic. Existing bank match windows and card obligations unchanged. No additional persistent state or bank writes. Release checks pending.
 
 - 2026-12-08: Make missing-transaction cutoff a household-wide encrypted forecast preference, default 9, integer 1–60 days. Settings and Review display the effective threshold; increasing it may restore an unpaid estimate within the newly selected window. Added boundary, invalid-value and encrypted-save regressions. No change to linked card debt reserve policy. PR #998, release checks pending.
 

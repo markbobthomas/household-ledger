@@ -128,5 +128,9 @@ console.log('PASS universal due-month Budget coverage, safe counted-bank replace
 
 // The canonical cutoff must not be reintroduced by the shared Budget fallback.
 const autoSkipBudget=T.budgetObligationGaps({asOf,months,accounts,
- predictions:{futureRecurringRules:[daycare]},skippedExpectedIds:['user|'+daycare.id+'|2026-11-08']});
+ predictions:{futureRecurringRules:[daycare]},overduePayments:[{id:'user|'+daycare.id+'|2026-11-08',autoSkipped:true}]});
 assert.equal(autoSkipBudget.length,0);
+
+assert.equal(T.budgetObligationGaps({asOf,months,accounts,
+ predictions:{futureRecurringRules:[daycare]},overduePayments:[{id:'user|'+daycare.id+'|2026-11-08'}]}).length,1,
+ 'An ordinary overdue outcome does not suppress a still-reserved obligation');
