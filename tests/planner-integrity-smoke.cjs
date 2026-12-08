@@ -23,4 +23,42 @@ compromised.accounts[0].series[2].balance+=0.01;
 assert.equal(C.auditProjection(compromised).ok,false,
  'A one-cent disagreement must be detected');
 assert.equal(JSON.stringify(ledger),original,'An audit never alters bank or predicted records');
-console.log('PASS forecast arithmetic integrity and one-cent discrepancy detection');
+// The audit must not accept missing, non-finite or corrupted derived values.
+for(const corrupt of [
+ p=>{p.accounts[0].series[2].currentBalance=NaN;},
+ p=>{p.accounts[0].series[2].currentBalance=null;},
+ p=>{p.accounts[0].series.pop();},
+ p=>{p.accounts[0].closing+=0.01;},
+ p=>{p.series[3].net+=0.01;},
+ p=>{p.household.conservationDifference=NaN;},
+ p=>{p.household.closingNet+=0.01;},
+ p=>{p.accounts[1].series[4].events[0].transferGroupId='other-group';}
+]){
+ const candidate=structuredClone(projection);corrupt(candidate);
+ assert.equal(C.auditProjection(candidate).ok,false,'Corrupt forecast must be rejected');
+}
+assert.equal(C.auditProjection(null).ok,false);
+const missingCard=structuredClone(snapshot);missingCard.accounts[1].current=null;
+const missingProjection=C.project(missingCard,ledger,30);
+assert.equal(missingProjection.events.some(e=>e.id==='card-payment'),false,
+ 'Neither side of an unprojectable payment may be applied');
+assert.equal(missingProjection.household.complete,false);
+assert.ok(missingProjection.diagnostics.unmatchedTransfers.some(e=>e.id==='card-payment'));
+assert.equal(C.auditProjection(missingProjection).ok,false,
+ 'Do not present an optimistic checking balance with an excluded payment');
+const missingChecking=structuredClone(snapshot);missingChecking.accounts[0].current=null;
+const missingSource=C.project(missingChecking,ledger,30);
+assert.equal(missingSource.events.some(e=>e.id==='card-payment'),false);
+assert.equal(C.auditProjection(missingSource).ok,false);
+const bothMissing=structuredClone(missingChecking);bothMissing.accounts[1].current=null;
+assert.equal(C.auditProjection(C.project(bothMissing,ledger,30)).ok,false);
+// Opposite incomplete transfers of equal value formerly cancelled in household
+// conservation, masking two unrelated missing legs.
+const offsets=[ledger[3],{...ledger[3],id:'return',fromAccountId:'card',toAccountId:'checking'}];
+const offsetProjection=C.project(missingCard,offsets,30);
+assert.equal(offsetProjection.events.length,0);
+assert.equal(offsetProjection.diagnostics.unmatchedTransfers.length,2);
+assert.equal(C.auditProjection(offsetProjection).ok,false);
+assert.equal(C.auditProjection(C.project(snapshot,[],30)).ok,true,
+ 'A complete forecast with no scheduled movements is legitimate');
+console.log('PASS forecast arithmetic integrity, atomic transfers and fail-closed corruption detection');
