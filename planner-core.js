@@ -15,6 +15,8 @@ const valid=s=>/^\d{4}-\d{2}-\d{2}$/.test(String(s||''))&&
  new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s;
 const add=shared.shift;
 const diff=shared.daysBetween;
+const validOverdueSkipDays=value=>Number.isInteger(value)&&value>=1&&value<=60;
+const overdueSkipDays=prefs=>validOverdueSkipDays(prefs?.overdueSkipDays)?prefs.overdueSkipDays:9;
 const index=s=>Number(s.slice(0,4))*12+Number(s.slice(5,7));
 const month=(s,n)=>new Date(Date.UTC(+s.slice(0,4),+s.slice(5,7)-1+n,1,12)).toISOString().slice(0,7);
 const monthDate=(s,n,day=+s.slice(8,10))=>shared.monthAt(s,n,day);
@@ -288,7 +290,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // if the bank has not posted it, or the future checking projection is too
  // optimistic. Never rewrite the bank observation or the recurrence anchor.
  // Reconcile each independent overdue occurrence over the last 90 days.
- // The nine-day cash withdrawal cutoff is applied AFTER bank reconciliation.
+ // The configurable cash withdrawal cutoff is applied AFTER bank reconciliation.
  // A missed obligation rolls one CALENDAR day at a time. At the next
  // daily snapshot it belongs on that day, including Saturday or Sunday.
  // Bank-day adjustment applies only to the original scheduled occurrence.
@@ -961,16 +963,17 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    warnings.push('A posted bank withdrawal matches '+String(planned.merchant||'a planned payment')+
     ' but differs from the estimate. Review the amount, not a second withdrawal.');
  }
- // Retire an unpaid estimated cash withdrawal on calendar day nine, only
+ // Retire an unpaid estimated cash withdrawal at the configured age, only
  // after posted/pending reconciliation. Preserve the occurrence and its rule.
- const skippedExpectedIds=[];
+ const skippedExpectedIds=[],skipDays=overdueSkipDays(prefs);
  for(const item of overduePayments){
-  if(item.expectedDate>add(asOf,-9))continue;
+  if(item.expectedDate>add(asOf,-skipDays))continue;
   const index=finalEvents.findIndex(e=>String(e.id)===String(item.id)&&
    e._unpostedEstimated&&!e.bankObservedPending);
   if(index<0)continue;
   finalEvents.splice(index,1);
   item.autoSkipped=true;
+  item.skipDays=skipDays;
   item.proposedDate=add(asOf,1);
   skippedExpectedIds.push(String(item.id));
  }
@@ -1309,7 +1312,7 @@ function backtest(records,accounts,asOf,account,months=6){
   coverageRate:totals.eligible?Math.round(totals.matched/totals.eligible*100):null,
   issues:issues.slice(0,12),issueCount:issues.length,cardSettlements};
 }
-const api={analyze,materialize,project,auditProjection,backtest,accountId,cadence};
+const api={analyze,materialize,project,auditProjection,backtest,accountId,cadence,validOverdueSkipDays,overdueSkipDays};
 root.HouseholdFutureLedger=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

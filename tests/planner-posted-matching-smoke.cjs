@@ -103,6 +103,15 @@ assert.ok(dayEight.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-10-23')
 assert.equal(Boolean(dayEight.overduePayments[0].autoSkipped),false);
 const dayNine=Core.materialize({...liveSnap,asOf:'2026-10-24'},[],latePrefs,T,null,70,policy);
 assert.equal(dayNine.overduePayments[0].autoSkipped,true);
+assert.equal(dayNine.overduePayments[0].skipDays,9);
+const extended=Core.materialize({...liveSnap,asOf:'2026-10-24'},[],{...latePrefs,overdueSkipDays:15},T,null,70,policy);
+assert.equal(Boolean(extended.overduePayments[0].autoSkipped),false);
+assert.ok(extended.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-10-24'));
+const shortened=Core.materialize({...liveSnap,asOf:'2026-10-23'},[],{...latePrefs,overdueSkipDays:3},T,null,70,policy);
+assert.equal(shortened.overduePayments[0].skipDays,3);
+assert.ok(!shortened.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-10-23'));
+for(const invalid of [null,0,-1,61,9.5,'9',NaN])assert.equal(Core.overdueSkipDays({overdueSkipDays:invalid}),9);
+assert.equal(Core.overdueSkipDays({overdueSkipDays:60}),60);
 assert.ok(!dayNine.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-10-24'));
 const weekly={...lateRule,id:'fictional-weekly',frequency:'weekly',anchorDate:'2026-10-15'};
 const weeklyResult=Core.materialize({...liveSnap,asOf:'2026-10-24'},[],{futureRecurringRules:[weekly]},T,null,30,policy);

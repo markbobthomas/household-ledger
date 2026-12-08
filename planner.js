@@ -45,7 +45,7 @@ const DEMO_SETTINGS='household-planner-sample-settings-v1';
 try{
  const saved=JSON.parse(localStorage.getItem(DEMO_SETTINGS)||'{}');
  if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
-  const keys=['primaryAccountId','plannerRoutineDecisions','paymentRules','cardPaymentReviewAcks','cashCushion','lowAlertThreshold','warnBelow',
+  const keys=['primaryAccountId','plannerRoutineDecisions','paymentRules','cardPaymentReviewAcks','cashCushion','lowAlertThreshold','warnBelow','overdueSkipDays',
     'futureTransactionEdits','futureTransactionAdds','futureSeriesEdits','futureRecurringRules','scheduleCategories','deletedCategories','categoryMonthlyBudgets','categoryDisplayOrder','accountNicknames','themeColors','futureRecurrenceExclusions','overdueReviewDismissals','mortgageReviewDismissals','historyPatternDecisions','mortgageCoverageRules','coverageAssignments','repeatingRecommendations','repeatingRecommendationDecisions','recurringForecastMode','transactionNotes','categoryReviewDismissals'];
   for(const key of keys)if(saved[key]!==undefined)demoState.predictions[key]=saved[key];
   if(saved.categoryOverrides&&typeof saved.categoryOverrides==='object'&&!Array.isArray(saved.categoryOverrides))
@@ -162,7 +162,7 @@ function savePlanning(){
  else {
   const p=demoState.predictions||{};
   localStorage.setItem(DEMO_SETTINGS,JSON.stringify({primaryAccountId:p.primaryAccountId,
-   plannerRoutineDecisions:p.plannerRoutineDecisions,paymentRules:p.paymentRules,cardPaymentReviewAcks:p.cardPaymentReviewAcks,cashCushion:p.cashCushion,lowAlertThreshold:p.lowAlertThreshold,warnBelow:p.warnBelow,
+   plannerRoutineDecisions:p.plannerRoutineDecisions,paymentRules:p.paymentRules,cardPaymentReviewAcks:p.cardPaymentReviewAcks,cashCushion:p.cashCushion,lowAlertThreshold:p.lowAlertThreshold,warnBelow:p.warnBelow,overdueSkipDays:p.overdueSkipDays,
    futureTransactionEdits:p.futureTransactionEdits,futureTransactionAdds:p.futureTransactionAdds,
    futureSeriesEdits:p.futureSeriesEdits,futureRecurringRules:p.futureRecurringRules,
    scheduleCategories:p.scheduleCategories,deletedCategories:p.deletedCategories,categoryMonthlyBudgets:p.categoryMonthlyBudgets,categoryDisplayOrder:p.categoryDisplayOrder,accountNicknames:p.accountNicknames,themeColors:p.themeColors,
@@ -279,7 +279,7 @@ function forecastFor(s){
  if(live()&&serverPreparedForecast){
   const prepared=serverPreparedForecast;
   serverPreparedForecast=null;
-  if(prepared.version==='canonical-1095-friday-v2'&&
+  if(prepared.version==='canonical-1095-friday-v3'&&
      prepared.asOf===s.asOf&&prepared.horizon===horizon&&
      Array.isArray(prepared.bundle?.rows)&&Array.isArray(prepared.bundle?.ledger)&&
      Array.isArray(prepared.bundle?.projection?.accounts)){
@@ -3658,9 +3658,9 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
   (overdue.length||ignoredOverdue.length?'<section class="panel overdue-payments" data-overdue-review>'+
    '<div class="section-title"><h2>Payments to verify</h2>'+
     '<span class="status-tag warn">'+overdue.length+'</span></div>'+
-   '<p class="lead">These payments have not been confirmed by the bank. Estimated cash withdrawals are skipped after nine calendar days; linked card payments remain reserved.</p>'+
+   '<p class="lead">These payments have not been confirmed by the bank. Estimated cash withdrawals are skipped after '+window.HouseholdFutureLedger.overdueSkipDays(state().predictions)+' calendar days; linked card payments remain reserved.</p>'+
    '<details class="ledger-context-disclosure"><summary>Ignore vs. skip: what changes?</summary>'+
-    '<p class="audit-footnote">Ignoring an alert only hides it from Review. An overdue estimated withdrawal remains reserved until day nine; an automatically skipped withdrawal is already removed. Moving changes this payment date; skipping removes just this occurrence. Actual bank records remain unchanged.</p></details>'+
+    '<p class="audit-footnote">Ignoring an alert only hides it from Review. An overdue estimated withdrawal remains reserved until the configured cutoff; an automatically skipped withdrawal is already removed. Moving changes this payment date; skipping removes just this occurrence. Actual bank records remain unchanged.</p></details>'+
    reviewOverdue(overdue).map(item=>{
     const expanded=overdueEditKey===item.key,
      cashAccounts=activeAccounts(s).filter(a=>accountType(a)!=='credit'),
@@ -3670,7 +3670,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
     return '<article class="overdue-review-row" data-review-order-date="'+escapeHTML(item.expectedDate||'')+'" data-review-order-amount="'+escapeHTML(item.amount||0)+'" data-overdue-item="'+escapeHTML(item.key)+'">'+
      '<div class="overdue-review-heading"><strong class="overdue-review-merchant">'+escapeHTML(item.merchant)+'</strong>'+
       '<strong class="overdue-review-value">'+cash(item.amount)+'</strong>'+
-      '<small>Expected '+escapeHTML(dayLabel(item.expectedDate))+(item.autoSkipped?' · Automatically skipped after 9 days · Removed from forecast':' · Not confirmed by bank')+'</small></div>'+
+      '<small>Expected '+escapeHTML(dayLabel(item.expectedDate))+(item.autoSkipped?' · Automatically skipped after '+item.skipDays+' days · Removed from forecast':' · Not confirmed by bank')+'</small></div>'+
      '<div class="overdue-review-actions">'+
       '<button type="button" class="btn" data-edit-overdue="'+escapeHTML(item.key)+'">'+
        (expanded?'Close editing':'Edit payment')+'</button>'+
@@ -3941,6 +3941,12 @@ function settingsPage(bundle,s,chosen){
     '<input type="number" name="warnBelow" min="0" step="1" max="999999999" value="'+
     escapeHTML(warningThreshold(state().predictions))+'" required></label>'+
     '<button class="btn primary" type="submit">Save</button></form></section>'+
+  '<section class="panel" aria-label="Missing expected transactions"><div class="section-title"><h2>Missing expected transactions</h2></div>'+
+   '<form data-overdue-cutoff-form><label class="cash-cushion-label">Automatically skip after (calendar days)'+
+    '<input type="number" name="overdueSkipDays" min="1" max="60" step="1" value="'+
+    window.HouseholdFutureLedger.overdueSkipDays(state().predictions)+'" required></label>'+
+    '<button type="submit" class="btn primary">Save</button></form>'+
+   '<p class="audit-footnote">Changes apply to current and future unpaid estimates. Increasing the limit may restore previously skipped estimates. Linked card payments are excluded.</p></section>'+
   (live()?'<section class="panel" aria-label="Amazon purchases">'+
     '<div class="section-title"><h2>Amazon purchases</h2></div>'+
     '<p>Automatically match Amazon orders without keeping a computer on. '+
@@ -6510,7 +6516,7 @@ document.addEventListener('submit',async e=>{
  }
 });
 document.addEventListener('submit',async e=>{
- const form=e.target.closest('[data-future-edit-form],[data-future-new-form],[data-warning-form]');
+ const form=e.target.closest('[data-future-edit-form],[data-future-new-form],[data-warning-form],[data-overdue-cutoff-form]');
  if(!form)return;
  e.preventDefault();
  const button=form.querySelector('button[type="submit"]');
@@ -6572,6 +6578,12 @@ document.addEventListener('submit',async e=>{
     transactionNotice='Future transaction added to the selected account.';
    }
    showNewTransaction=false;mortgageDraft=null;
+  }else if(form.hasAttribute('data-overdue-cutoff-form')){
+   const raw=String(fields.overdueSkipDays??'').trim(),value=Number(raw);
+   if(!raw||!window.HouseholdFutureLedger.validOverdueSkipDays(value))
+    throw Error('Enter a whole number from 1 to 60 calendar days.');
+   await commitForecastChange(()=>{state().predictions.overdueSkipDays=value});
+   transactionNotice='Missing transaction cutoff saved.';
   }else if(form.hasAttribute('data-warning-form')){
    const raw=String(fields.warnBelow??'').trim(),value=Number(raw);
    if(!raw||!Number.isInteger(value)||value<0||value>999999999)
