@@ -1042,31 +1042,78 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
 /* Fail-closed arithmetic audit: every day uses only its canonical ledger event legs. */
 function auditProjection(projection){
  const errors=[],round=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
- for(const a of projection?.accounts||[]){
+ const finite=n=>typeof n==='number'&&Number.isFinite(n);
+ const equal=(a,b)=>finite(a)&&finite(b)&&Math.abs(round(a-b))<=.001;
+ const fail=(reason,accountId,date)=>errors.push({reason,...(accountId===undefined?{}:{accountId}),...(date===undefined?{}:{date})});
+ const days=projection?.series;
+ if(!Array.isArray(days)||!Number.isInteger(projection?.days)||projection.days<0||
+    days.length!==projection.days+1||!Array.isArray(projection.accounts)||!projection.household){
+  fail('Forecast projection is incomplete');
+  return {ok:false,errors,daysChecked:Array.isArray(days)?days.length:0};
+ }
+ const totals=days.map(()=>({cash:0,debt:0})),groups=new Map();
+ const accounts=new Set();
+ for(const a of projection.accounts){
+  if(accounts.has(a.id))fail('Duplicate account in projection',a.id);
+  accounts.add(a.id);
   if(!a.valid)continue;
-  let current=Number(a.openingCurrent),
-   available=a.openingAvailable==null?null:Number(a.openingAvailable);
-  for(const point of a.series||[]){
+  let current=a.openingCurrent,available=a.openingAvailable;
+  if(!finite(current)||(available!==null&&!finite(available))||
+     !Array.isArray(a.series)||a.series.length!==days.length){
+   fail('Account projection is incomplete',a.id);continue;
+  }
+  for(let i=0;i<a.series.length;i++){
+   const point=a.series[i];
+   if(!point||point.date!==add(projection.asOf,i)||!Array.isArray(point.events)){
+    fail('Account projection date or events missing',a.id,days[i]?.date);continue;
+   }
    let delta=0;
-   for(const e of point.events||[]){
+   for(const e of point.events){
+    if(!e||!finite(e.amount)||e.amount<0||e.accountId!==a.id||e.date!==point.date||
+       !['card_purchase','card_refund','expense','income','refund','transfer_out','transfer_in'].includes(e.kind)){
+     fail('Invalid projected event leg',a.id,point.date);continue;
+    }
+    if(e.kind==='transfer_out'||e.kind==='transfer_in'){
+     if(e.transferGroupId==null){fail('Transfer leg lacks a group',a.id,point.date);}
+     else {const legs=groups.get(e.transferGroupId)||[];legs.push(e);groups.set(e.transferGroupId,legs);}
+    }
     const sign=a.type==='credit'?
      (['card_purchase','transfer_out'].includes(e.kind)?1:-1):
      (['income','refund','transfer_in'].includes(e.kind)?1:-1);
-    delta=round(delta+sign*Number(e.amount));
+    delta=round(delta+sign*e.amount);
    }
    current=round(current+delta);
    if(available!==null)available=round(available+delta);
    const expected=a.type==='credit'?current:available??current;
-   if(!Number.isFinite(expected)||!Number.isFinite(point.balance)||
-     Math.abs(round(point.balance-expected))>.001||
-     Math.abs(round(point.currentBalance-current))>.001)
-    errors.push({accountId:a.id,date:point.date,reason:'Daily account balance does not reconcile'});
+   if(!equal(point.balance,expected)||!equal(point.currentBalance,current))
+    fail('Daily account balance does not reconcile',a.id,point.date);
+   totals[i][a.type==='credit'?'debt':'cash']+=current;
   }
+  if(!equal(a.closing,current)||(a.type==='cash'&&
+     (available===null?a.closingAvailable!==null:!equal(a.closingAvailable,available))))
+   fail('Closing account balance does not reconcile',a.id);
  }
- if(projection?.household?.conservationDifference!=null&&
-    Math.abs(Number(projection.household.conservationDifference))>.001)
-  errors.push({reason:'Household money movement fails conservation check'});
- return {ok:errors.length===0,errors,daysChecked:(projection?.series||[]).length};
+ for(const legs of groups.values()){
+  const out=legs.find(e=>e.kind==='transfer_out'),incoming=legs.find(e=>e.kind==='transfer_in');
+  if(legs.length!==2||!out||!incoming||out.accountId===incoming.accountId||
+     out.date!==incoming.date||!equal(out.amount,incoming.amount))
+   fail('Transfer legs do not reconcile');
+ }
+ for(let i=0;i<days.length;i++){
+  const point=days[i],{cash,debt}=totals[i];
+  if(!point||point.date!==add(projection.asOf,i)||!equal(point.cash,round(cash))||
+     !equal(point.debt,round(debt))||!equal(point.net,round(cash-debt)))
+   fail('Daily household balance does not reconcile',undefined,point?.date);
+ }
+ const h=projection.household,last=days.at(-1);
+ if(!last||!equal(h.closingCash,last.cash)||!equal(h.closingDebt,last.debt)||
+    !equal(h.closingNet,last.net)||!equal(h.conservationDifference,0))
+  fail('Household money movement fails conservation check');
+ // An excluded transfer with an unavailable balance may represent a known
+ // outgoing payment. Preserve fail-closed behavior instead of overstating cash.
+ if((projection.diagnostics?.unmatchedTransfers||[]).some(x=>x.reason==='Transfer account balance unavailable'))
+  fail('Forecast transfer cannot be calculated without both account balances');
+ return {ok:errors.length===0,errors,daysChecked:days.length};
 }
 function project(snapshot,ledger,days=90){
  const asOf=snapshot.asOf,end=horizon(asOf,days),accounts=[],byId=new Map(),
@@ -1122,6 +1169,14 @@ function project(snapshot,ledger,days=90){
   if(e.kind==='movement'){
    const f=byId.get(String(e.fromAccountId)),t=byId.get(String(e.toAccountId));
    if(!f||!t||f.id===t.id){diagnostics.unmatchedTransfers.push({id:e.id});continue;}
+   // A transfer is atomic. Never project only one leg or present an unpaid
+   // obligation as free cash when the other account has no usable balance.
+   if(!f.valid||!t.valid){
+    diagnostics.unmatchedTransfers.push({id:e.id,reason:'Transfer account balance unavailable'});
+    if(!f.valid)diagnostics.unassigned.push({id:e.id,accountId:f.id});
+    if(!t.valid)diagnostics.unassigned.push({id:e.id,accountId:t.id});
+    continue;
+   }
    put(e,f.id,'transfer_out',e.id);put(e,t.id,'transfer_in',e.id);
    const p={...e,kind:t.type==='credit'||f.type==='credit'?'card_payment':'internal_transfer'};
    plans.push(p);diagnostics.pairedMovements.push(p);
