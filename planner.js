@@ -1677,7 +1677,8 @@ function monthlyExpenseRows(bundle,s,month){
   first=month+'-01',last=new Date(Date.UTC(Number(month.slice(0,4)),
    Number(month.slice(5,7)),0,12)).toISOString().slice(0,10),
   lower=T.shift(first,-45),upper=T.shift(last,45),
-  matchedDates=new Set(),postedByRule=new Map();
+  matchedDates=new Set(),postedByRule=new Map(),
+  autoSkipped=T.autoSkippedOccurrenceIds(bundle?.overduePayments||[]);
  for(const p of actual){
   const id=String(p.rule.id);
   if(!postedByRule.has(id))postedByRule.set(id,[]);
@@ -1715,6 +1716,7 @@ function monthlyExpenseRows(bundle,s,month){
      edit=state().predictions?.futureTransactionEdits?.[key],
      date=edit?.date||posting;
     if(date>through||date.slice(0,7)!==month||edit?.skipped||
+       autoSkipped.has('user|'+rule.id+'|'+due)||
        matchedDates.has(String(rule.id)+'|'+due))continue;
     const amount=Number(edit?.amount??T.scheduleAmount(rule,due).amount);
     if(!Number.isFinite(amount)||amount<=0)continue;

@@ -134,3 +134,13 @@ assert.equal(autoSkipBudget.length,0);
 assert.equal(T.budgetObligationGaps({asOf,months,accounts,
  predictions:{futureRecurringRules:[daycare]},overduePayments:[{id:'user|'+daycare.id+'|2026-11-08'}]}).length,1,
  'An ordinary overdue outcome does not suppress a still-reserved obligation');
+
+// Monthly recurring bills uses the same canonical skip set as Budget.
+const fs=require('node:fs'),vm=require('node:vm');
+const uiSource=fs.readFileSync(require('node:path').join(__dirname,'../planner.js'),'utf8');
+const from=uiSource.indexOf('function monthlyExpenseRows('),to=uiSource.indexOf('function billsMonthSelect(',from);
+assert.ok(from>=0&&to>from);
+const ctx={window:{HouseholdPlannerTransactions:T,HouseholdPlannerHistory:{budgetCardSettlementIds:()=>new Set()}},activeAccounts:()=>accounts,model:{records:()=>[]},state:()=>({predictions:{futureRecurringRules:[daycare]}}),postedScheduledBills:()=>[],futureRows:()=>[]};
+vm.runInNewContext(uiSource.slice(from,to)+'\nthis.monthlyExpenseRows=monthlyExpenseRows;',ctx);
+assert.equal(ctx.monthlyExpenseRows({overduePayments:[]},{asOf},asOf.slice(0,7)).length,1);
+assert.equal(ctx.monthlyExpenseRows({overduePayments:[{id:'user|'+daycare.id+'|2026-11-08',autoSkipped:true}]},{asOf},asOf.slice(0,7)).length,0,'Monthly bills cannot reconstruct a skipped obligation');
