@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+**2026-12-07 — Forecast integrity hardening (release checks pending):** Planned transfers now require both account balances before either leg is applied; missing balances explicitly fail the existing forecast integrity gate rather than presenting optimistic cash. Daily account/household series, closing values, finite amounts and transfer pairing are independently checked, with regression cases for malformed projections and offsetting incomplete transfers. No live bank data, permissions, UI or infrastructure changed. **Next:** core banking CI, merge, verify private Render and record results.
+
 **2026-12-07 — Editable Lite Budget month navigation VERIFIED LIVE on Render:** [PR #991](https://github.com/markbobthomas/household-ledger/pull/991) supersedes #975 and #990, preserving the Amazon release, completion reward and split editor. Current Pacific month ±3, server-enforced bounds; eligible posted/pending categories, notes and splits editable in selected month; expected rows read-only. Exact head `f552c3e1e06e1341ea066b87cacd1aef64445e36` passed [banking safety](https://github.com/markbobthomas/household-ledger/actions/runs/47944813843) and [desktop Chromium/iPhone WebKit](https://github.com/markbobthomas/household-ledger/actions/runs/47944813819). Merged `67d6bc62e86c6aa6bf0c38766dbdeb2bcca24ce2`; Render deploy `dep-dcbk98vlot8c73f1cecg` confirmed live on that exact SHA at 2026-12-07 23:44:01 UTC. Independent `/healthz` inaccessible; authenticated household UI not inspected. **Next:** refresh Lite Budget, navigate to bounds, edit prior purchase and confirm selected month remains.
 
 **2026-12-07 — Lite Budget month navigation, integration pending:** PR #990 passed [banking safety](https://github.com/markbobthomas/household-ledger/actions/runs/47926101371) and [desktop/iPhone browser checks](https://github.com/markbobthomas/household-ledger/actions/runs/47926101125). Concurrent Amazon release changed main and blocked merge; reapplied tested changes onto latest main without replacing Amazon work. Current Pacific month ±3, editable historical purchase categories, notes and splits; expected rows read-only. **Next:** integrated CI, merge and Render verification.
@@ -130,6 +132,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+**2026-12-07 — Forecast integrity hardening (release checks pending):** Planned transfers now require both account balances before either leg is applied; missing balances explicitly fail the existing forecast integrity gate rather than presenting optimistic cash. Daily account/household series, closing values, finite amounts and transfer pairing are independently checked, with regression cases for malformed projections and offsetting incomplete transfers. No live bank data, permissions, UI or infrastructure changed. **Next:** core banking CI, merge, verify private Render and record results.
 
 - 2026-12-07: PR #991 merged after both integration suites passed; private Render deploy confirmed live on exact merged SHA. Three-month Lite navigation and historical editing released.
 
