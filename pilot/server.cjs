@@ -461,6 +461,8 @@ async function sync(){
    const {syncIssue:_oldIssue,...item}=i;
    return {...item,cursor:stages.find(s=>s.item.id===i.id).cursor,reconnectRequired:false};
   }),lastSync:observedAt,error:null};
+ committed.forecastObservations=require('./forecast-accuracy.cjs').observe(state.forecastObservations,
+  committed.accounts,require('./prepared-forecast.cjs').pacificDate(new Date(observedAt)));
  // Publish source rows, cursors and preference remapping together only after
  // the encrypted snapshot is durable. The forecast file is replayed on load.
  await atomicEncryptedWrite(file,committed);state=committed;
@@ -1000,7 +1002,7 @@ async function start(port=Number(env.PORT||8788)){
   // Route on the URL pathname; tracking/query parameters are not bank actions.
   const requestPath=new URL(req.url,'http://localhost').pathname;
   const respond=(status,data)=>{const headers={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
-    if(requestPath.startsWith('/api/'))headers['X-Ledger-Revision']=settingsRevision();
+    if(status>=200&&status<300&&requestPath.startsWith('/api/'))headers['X-Ledger-Revision']=settingsRevision();
     if(status>=200&&status<300&&(requestPath==='/api/ledger'||requestPath.startsWith('/api/ledger/')))
      headers['X-Ledger-Forecast-Revision']=forecastRevision();
     if(req.method==='POST'&&status>=200&&status<300&&
@@ -1398,13 +1400,30 @@ async function start(port=Number(env.PORT||8788)){
     needsUpgrade:active&&!token});
   }
   if(req.method==='GET'&&requestPath==='/api/ledger'){
-   const payload=ledgerPayload();
+   let payload=ledgerPayload();
    if(!payload.connected)return respond(200,payload);
    // Every tab receives one coherent snapshot. Old/partial deployments or an
    // optional forecast failure still return the unmodified authoritative
    // bank payload, allowing the existing client calculation to run.
    let ready=null;
    try{ready=preparedFor(payload)}catch(_error){preparedCache=null}
+   const history=state.forecastObservations;
+   if(ready&&history?.some(row=>row.date===ready.asOf&&!row.targets)){
+    const next=require('./forecast-accuracy.cjs').issue(history,ready);
+    if(next!==history){
+     const revision=settingsRevision(),prior=householdEditQueue;let release;
+     householdEditQueue=new Promise(resolve=>{release=resolve});await prior;
+     try{
+      if(state.forecastObservations!==history||preparedCache?.result!==ready||revision!==settingsRevision()){
+       payload=ledgerPayload();ready=preparedFor(payload);
+      }else{
+       const committed={...state,forecastObservations:next};
+       await atomicEncryptedWrite(file,committed);state=committed;
+      }
+     }catch{/* Optional measurement may retry on the next issued forecast. */}
+     finally{release()}
+    }
+   }
    return respond(200,ready?{...payload,preparedForecast:ready}:payload);
   }
   if(req.method==='GET'&&requestPath==='/api/ledger/reconciliation-audit'){
@@ -1443,7 +1462,11 @@ async function start(port=Number(env.PORT||8788)){
     remoteDisconnectPending:pendingRevocations().length,
     transactions:Object.values(state.transactions).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,500)});
   }
-  if(req.method==='GET'&&requestPath==='/api/ai/qaqc')return respond(200,qaReports.status());
+  if(req.method==='GET'&&requestPath==='/api/ai/qaqc'){
+   const checking=state.accounts.filter(a=>a.type==='depository'&&a.subtype==='checking');
+   const primary=checking.find(a=>a.id===state.ledgerAdjustments?.predictions?.primaryAccountId)||checking[0];
+   return respond(200,{...qaReports.status(),forecastAccuracy:require('./forecast-accuracy.cjs').summary(state.forecastObservations,primary?.id)});
+  }
   if(req.method==='GET'&&requestPath==='/api/ai/report'){
    // Read-only status never queues an external API request.
    return respond(200,{...aiReports.status(),
@@ -2631,7 +2654,7 @@ async function start(port=Number(env.PORT||8788)){
       categoryProvenance={...(state.ledgerAdjustments?.categoryProvenance||{})};
      for(const txId of removedIds){delete amazonAllocations[txId];delete manualPurchaseSplits[txId];
       delete amazonEvidence[txId];delete categoryProvenance[txId]}
-     const next={...state,accounts:state.accounts.filter(a=>String(a.id)!==id),
+     const next={...state,forecastObservations:state.forecastObservations?.filter(r=>r.id!==id),accounts:state.accounts.filter(a=>String(a.id)!==id),
       items:state.items.flatMap(i=>i.id!==item.id?[i]:
        revoke?[]:[{...i,accountIds:i.accountIds.filter(a=>a!==id)}]),
       transactions,ledgerAdjustments:{...state.ledgerAdjustments,categoryOverrides:overrides,

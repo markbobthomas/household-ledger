@@ -62,3 +62,32 @@ assert.equal(C.auditProjection(offsetProjection).ok,false);
 assert.equal(C.auditProjection(C.project(snapshot,[],30)).ok,true,
  'A complete forecast with no scheduled movements is legitimate');
 console.log('PASS forecast arithmetic integrity, atomic transfers and fail-closed corruption detection');
+// Independent integer-cent balances start from source records and input
+// instructions. Do not derive expected amounts from the engine's output.
+let seed=170156;
+const random=max=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%max;};
+for(let trial=0;trial<64;trial++){
+ const expected=Array.from({length:31},()=>[0,0]);
+ const entries=[];
+ for(let i=0;i<80;i++){
+  const day=random(31),amount=random(500000)+1,kind=random(7);
+  const date=new Date(Date.UTC(2026,9,21+day)).toISOString().slice(0,10);
+  const [checking,card]=expected[day];
+  const transfer=kind===6,credit=kind>=3;
+  const type=['income','expense','refund','expense','refund','expense','transfer'][kind];
+  entries.push({id:'sample-'+i,date,amount:amount/100,type,...(transfer?
+   {kind:'movement',fromAccountId:'checking',toAccountId:'card'}:
+   {kind:'event',accountId:credit?'card':'checking'})});
+  expected[day]=[checking+(transfer||kind===1?-amount:credit?0:amount),
+   card+(transfer||kind===4?-amount:credit?amount:0)];
+ }
+ const p=C.project(snapshot,entries,30);
+ let cash=600000,debt=35000;
+ for(let day=0;day<expected.length;day++){
+  cash+=expected[day][0];debt+=expected[day][1];
+  assert.equal(Math.round(p.accounts[0].series[day].balance*100),cash-10000);
+  assert.equal(Math.round(p.accounts[1].series[day].balance*100),debt);
+  assert.equal(Math.round(p.series[day].net*100),cash-debt);
+ }
+ assert.ok(C.auditProjection(p).ok);
+}

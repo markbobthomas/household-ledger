@@ -37,6 +37,8 @@ const bank={
    amount:-2800,date:'2026-11-03',merchant:'Fictional Employer',pending:false},
   'fictional-bill':{id:'fictional-bill',accountId:'fictional-checking',itemId:'fictional-item',
    amount:140,date:'2026-11-04',merchant:'Fictional Bills',pending:false}},
+ forecastObservations:[{id:'fictional-checking',date:'2026-11-03',basis:'current',
+  current:770000,available:765000,targets:[{days:7,date:'2026-11-10',value:690000}]}],
  lastSync:'2026-11-17T01:00:00.000Z',error:null,
  ledgerAdjustments:{categoryOverrides:{'fictional-bill':'Utilities'},
   predictions:{cashCushion:4700},customCategories:[]}
