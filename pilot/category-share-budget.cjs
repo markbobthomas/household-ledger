@@ -173,7 +173,11 @@ function build(state,prepared,requestedMonth=null){
   postedCents:spentCents,pendingCents,expectedCents},targets);
  return {month,currentMonth,minMonth,maxMonth,asOf,rows,categories,spentCents,pendingCents,expectedCents,
   usedCents:totals.usedCents,totalBudgetCents:totals.totalBudgetCents,
-  budgetSet:totals.budgetSet,expectedIncluded:month<currentMonth||!!projection};
+  budgetSet:totals.budgetSet,
+  // Share only the warning level, not private paycheck amounts or schedules.
+  incomeWarning:Presentation.budgetIncomeWarning(totals,
+   Presentation.monthlyPaycheckIncome(prefs.futureRecurringRules)),
+  expectedIncluded:month<currentMonth||!!projection};
 }
 
 // Edit only currently visible posted/pending purchases, never unlisted IDs,
