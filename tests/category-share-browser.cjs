@@ -51,7 +51,7 @@ module.exports=(async()=>{
   if(req.headers['x-ledger-share']!==token&&!owner)return json(401,{error:'Link unavailable'});
   if(url.pathname==='/api/share/categorize'&&req.method==='GET')
    return json(200,{revision:server.changedElsewhere?'e'.repeat(64):'f'.repeat(64),categories:['Groceries','Dining','Shopping'],
-    items:[...(server.showRefund?[{kind:'transaction',id:'fixture-refund',merchant:'Fictional refund',date:'2026-11-19',amount:12.25,refundStatus:'refund-credit',category:'Other',notes:[],editableNote:''}]:[]),...(server.pending?[{kind:'transaction',id:'fixture-1',
+    items:[...(server.showRefund?[{kind:'transaction',id:'fixture-refund',merchant:'Fictional refund',date:'2026-11-19',amount:12.25,isCredit:true,category:'Other',notes:[],editableNote:''}]:[]),...(server.pending?[{kind:'transaction',id:'fixture-1',
      merchant:'Fictional purchase',date:'2026-11-17',amount:42.25,
      refundStatus:'partially-refunded',refundedAmountCents:1225,
      category:'Other',reason:'Missing category',
@@ -121,8 +121,8 @@ module.exports=(async()=>{
       (server.pendingBudgetCategory==='Groceries'?1025:0)+1200,targetCents:10000,
      items:[...(server.budgetCategory==='Groceries'?[{
       id:'fixture-1',lineIndex:null,category:'Groceries',accountLabel:'Everyday Checking',editableNote:server.budgetNote,
-      date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025,
-       refundStatus:'partially-refunded',refundedAmountCents:1225}]:[]),
+      date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:4250,
+       refundStatus:'partially-refunded',refundedAmountCents:1225},{id:'fixture-budget-refund',lineIndex:null,category:'Groceries',merchant:'Fictional budget credit',date:'2026-11-19',source:'posted',cents:-1225}]:[]),
       ...(server.pendingBudgetCategory==='Groceries'?[{
        id:'fixture-pending',lineIndex:null,category:'Groceries',
        accountLabel:'Visa ••1234',editableNote:server.pendingBudgetNote,date:'2026-11-23',
@@ -132,8 +132,8 @@ module.exports=(async()=>{
       pendingCents:0,expectedCents:0,usedCents:server.budgetCategory==='Dining'?3025:0,
       targetCents:2000,items:server.budgetCategory==='Dining'?[{
        id:'fixture-1',lineIndex:null,category:'Dining',accountLabel:'Everyday Checking',editableNote:server.budgetNote,
-       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:3025,
-        refundStatus:'partially-refunded',refundedAmountCents:1225}]:[]},
+       date:'2026-11-17',merchant:'Fictional purchase',source:'posted',cents:4250,
+        refundStatus:'partially-refunded',refundedAmountCents:1225},{id:'fixture-budget-refund',lineIndex:null,category:'Dining',merchant:'Fictional budget credit',date:'2026-11-19',source:'posted',cents:-1225}]:[]},
      {name:'Shopping',spentCents:0,pendingCents:server.pendingBudgetCategory==='Shopping'?1025:0,
       expectedCents:0,usedCents:server.pendingBudgetCategory==='Shopping'?1025:0,
       targetCents:2500,items:server.pendingBudgetCategory==='Shopping'?[{
@@ -381,12 +381,15 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.budget-entry:visible').count(),0,
     name+': detailed transactions are collapsed by default');
    await breakdown.locator('summary').click();
-   assert.equal(await page.locator('.budget-entry:visible').count(),3,
+   assert.equal(await page.locator('.budget-entry:visible').count(),4,
     name+': category expands to source transactions');
    assert.match(await page.locator('.budget-entries').textContent(),/Fictional planned charge/);
    assert.match(await page.locator('.budget-entries').textContent(),/Expected/);
    assert.equal(await page.locator('.budget-edit-button').count(),0,
     name+': separate Edit buttons are removed from the budget list');
+   const creditAmount=page.locator('.budget-entry').filter({hasText:'Fictional budget credit'}).locator('.budget-entry-amount');
+   assert.equal(await creditAmount.innerText(),'+$12.25',name+': Budget inline category editor credit displays plus sign');
+   assert.equal(await creditAmount.evaluate(el=>getComputedStyle(el).color),'rgb(24, 115, 59)');
    const postedRow=page.locator('.budget-entry').filter({hasText:'Fictional purchase'});
    const pendingRow=page.locator('.budget-entry').filter({hasText:'Amazon'});
    const expectedRow=page.locator('.budget-entry').filter({hasText:'Fictional planned charge'});
