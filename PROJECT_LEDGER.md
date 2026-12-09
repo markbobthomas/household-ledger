@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+2026-12-09: Full/Lite shared split editor now uses one directly editable decimal amount field per adjustable row; valid edits immediately update only the remainder and slider, invalid input blocks saving, and remainder stays read-only. No Apply button or secondary editor. Existing exact-cent allocation and saved bank total unchanged. Added Chromium/WebKit coverage and asset cache revision; checks and Render verification pending. UX principle: prefer editing a displayed value in place over opening a redundant input or requiring an extra Apply step when a final Save already exists.
+
 2026-12-09: Shared Full Ledger transaction note editor uses a wrapping, auto-growing textarea across actual, forecast and note-only detail views. Save sits below the full-width field; existing 160-character limit, private metadata and preview behavior unchanged. Desktop/iPhone regression covers typing, shrinking, persistence and reopening. Checks and Render verification outstanding.
 
 2026-12-09: Owner supersedes #1004 layout: Full Budget month list ascending (past, current, future); remove all three shortcut buttons and retain checkbox multi-select. Other reports and Lite unchanged. #1004 passed banking/browser checks, merged `165760304fcdb4819355b688bfbe59223f36f893`, Render deploy `dep-dccrb2c9v7es73ebaa10` live; independent HTTP health not verified. PR #1005 initial banking checks passed; browser suite found legacy test helpers invoking removed Budget shortcuts. Updated helpers to exercise actual checkbox selection, retaining assertions. Re-run both workflows before merge; deployment outstanding.
@@ -83,6 +85,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-09: Full/Lite shared split editor now uses one directly editable decimal amount field per adjustable row; valid edits immediately update only the remainder and slider, invalid input blocks saving, and remainder stays read-only. No Apply button or secondary editor. Existing exact-cent allocation and saved bank total unchanged. Added Chromium/WebKit coverage and asset cache revision; checks and Render verification pending. UX principle: prefer editing a displayed value in place over opening a redundant input or requiring an extra Apply step when a final Save already exists.
 
 - 2026-12-09: Shared Full Ledger transaction note editor uses a wrapping, auto-growing textarea across actual, forecast and note-only detail views. Save sits below the full-width field; existing 160-character limit, private metadata and preview behavior unchanged. Desktop/iPhone regression covers typing, shrinking, persistence and reopening. Checks and Render verification outstanding.
 

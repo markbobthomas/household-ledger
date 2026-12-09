@@ -70,15 +70,20 @@
   function close(){if(saving)return false;detach(true);return true}
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}});
   function update(){
-   for(const {category,range,value,exact,apply,available} of controls){
+   const invalid=controls.find(c=>c.invalid);
+   for(const {category,range,value,choose,remove,isRemainder,invalid:bad} of controls){
     const line=draft.lines.find(l=>l.category===category),rem=draft.lines.find(l=>l.category===draft.remainder);
     if(!line||!rem)continue;
-    value.textContent=currency(line.cents);
+    if(!bad&&(isRemainder||document.activeElement!==value))value.value=(line.cents/100).toFixed(2);
+    value.setAttribute('aria-invalid',String(!!bad));
+    choose.disabled=!!invalid;
+    remove.disabled=!!invalid||isRemainder||draft.lines.length<=2;
     if(range){range.max=String(Math.floor((line.cents+rem.cents)/100));range.value=String(Math.min(Math.floor((line.cents+rem.cents)/100),Math.floor(line.cents/100)))}
-    if(available)available.textContent='Available '+currency(line.cents+rem.cents);
-    if(apply&&exact){const cents=A.parseExact(exact.value);apply.disabled=cents===null||cents>line.cents+rem.cents}
    }
-   save.disabled=saving||!A.validate(draft,total,categories);
+   addRow.querySelectorAll('select').forEach(el=>{el.disabled=!!invalid});
+   bottom.querySelectorAll('button').forEach(el=>{el.disabled=!!invalid});
+   status.textContent=invalid?invalid.invalid:'';
+   save.disabled=saving||!!invalid||!A.validate(draft,total,categories);
   }
   function render(){
    rows.replaceChildren();addRow.replaceChildren();bottom.replaceChildren();controls=[];
@@ -105,27 +110,41 @@
       }else if(v!==name)draft=A.replace(draft,name,v);
       render();
      });
-    const value=button(currency(line.cents),()=>{exactWrap.hidden=!exactWrap.hidden;if(!exactWrap.hidden){exact.value=(draft.lines.find(l=>l.category===name).cents/100).toFixed(2);update();exact.focus();exact.select()}},'purchase-split-amount');
-    value.setAttribute('aria-label','Exact amount for '+name);value.disabled=isRemainder;
-    const exactWrap=create('div',undefined,'purchase-split-exact'),exact=create('input');
-    exact.type='text';exact.inputMode='decimal';exact.setAttribute('aria-label','Dollars for '+name);exact.placeholder='0.00';
-    const available=create('small',''),apply=button('Apply',()=>{
-     try{draft=A.adjust(draft,name,A.parseExact(exact.value));exactWrap.hidden=true;status.textContent='';update()}catch(e){status.textContent=e.message}
-    },'purchase-split-secondary');
-    exact.oninput=update;exact.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!apply.disabled)apply.click()}});
-    exactWrap.hidden=true;exactWrap.append(exact,apply,available);
+    const amount=create('div',undefined,'purchase-split-amount'),symbol=create('span','$'),value=create('input');
+    symbol.setAttribute('aria-hidden','true');
+    value.type='text';value.inputMode='decimal';value.value=(line.cents/100).toFixed(2);
+    value.setAttribute('aria-label','Exact amount for '+name);
+    value.readOnly=isRemainder;
+    value.size=Math.max(6,Math.min(12,(total/100).toFixed(2).length));
+    if(isRemainder){value.tabIndex=-1;amount.classList.add('purchase-split-amount-readonly')}
+    amount.append(symbol,value);
+    const control={category:name,value,choose,isRemainder,invalid:false,range:null,remove:null};
+    if(!isRemainder){
+     value.addEventListener('focus',()=>value.select());
+     value.addEventListener('input',()=>{
+      const raw=value.value.trim().replace(/^\./,'0.').replace(/\.$/,'');
+      const cents=A.parseExact(raw);
+      const current=draft.lines.find(l=>l.category===name),rem=draft.lines.find(l=>l.category===draft.remainder);
+      if(cents===null)control.invalid='Enter a valid dollar amount for '+name+'.';
+      else if(cents>current.cents+rem.cents)control.invalid='Amount for '+name+' cannot exceed '+currency(current.cents+rem.cents)+'.';
+      else{draft=A.adjust(draft,name,cents);control.invalid=false}
+      update();
+     });
+     value.addEventListener('blur',()=>{if(!control.invalid)value.value=(draft.lines.find(l=>l.category===name).cents/100).toFixed(2)});
+     value.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!control.invalid)value.blur()}});
+    }
     const remove=button('×',()=>{draft=A.remove(draft,name);render()},'purchase-split-secondary purchase-split-x');
     remove.setAttribute('aria-label','Remove '+name);remove.disabled=isRemainder||draft.lines.length<=2;
-    top.append(choose,value,remove);block.append(top);
+    control.remove=remove;top.append(choose,amount,remove);block.append(top);
     let range=null;
     if(isRemainder){block.append(create('p','Automatic remainder','purchase-split-remainder'))}
     else{
      range=create('input');range.type='range';range.min='0';range.max=String(Math.floor(total/100));range.step='1';
      range.setAttribute('aria-label','Amount for '+name);range.disabled=total<100;
-     range.oninput=()=>{try{draft=A.adjust(draft,name,Number(range.value)*100,true);exactWrap.hidden=true;status.textContent='';update()}catch(e){status.textContent=e.message}};
-     block.append(range,exactWrap);
+     range.oninput=()=>{try{draft=A.adjust(draft,name,Number(range.value)*100,true);control.invalid=false;value.value=(draft.lines.find(l=>l.category===name).cents/100).toFixed(2);update()}catch(e){status.textContent=e.message}};
+     block.append(range);
     }
-    controls.push({category:name,range,value,exact,apply,available});rows.append(block);
+    control.range=range;controls.push(control);rows.append(block);
    }
    const unused=categories.filter(c=>!draft.lines.some(l=>l.category===c));
    if(unused.length)addRow.append(picker(unused,'','Add category',v=>{if(v){draft=A.add(draft,v);render()}},'+ Add category'));
@@ -133,7 +152,7 @@
    update();
   }
   async function submit(single){
-   if(saving)return;
+   if(saving||(!single&&controls.some(c=>c.invalid)))return;
    let choice;
    try{choice=single?{action:'remove',category:removedCategory}:{action:'save',split:A.prepareSave(draft,total,categories)}}catch(e){status.textContent=e.message;return}
    saving=true;panel.querySelectorAll('button,input,select').forEach(el=>{el.disabled=true});status.textContent='Saving…';
