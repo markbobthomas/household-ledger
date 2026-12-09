@@ -454,7 +454,8 @@ const confidenceScore=t=>{
  return ({VERY_HIGH:.99,HIGH:.93,MEDIUM:.75,LOW:.4,UNKNOWN:0})[level]??null;
 };
 function categoryReviewQueue(state){
- const tx=records(state).filter(t=>!t.pending&&t.id!==null&&t.id!==undefined)
+ // Pending bank records use the same review eligibility as posted records.
+ const tx=records(state).filter(t=>t.id!==null&&t.id!==undefined)
   .map(t=>{
    // Known income/transfer kinds are safe to label in reporting without
    // changing the authoritative bank-derived record used for forecasting.
