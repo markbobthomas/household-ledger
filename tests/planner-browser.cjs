@@ -49,7 +49,15 @@ module.exports=(async()=>{
  }
  async function chooseAllMonths(page){
   await page.locator('[data-history-month-toggle]').click();
-  await page.locator('[data-history-month-all]').click();
+  const shortcut=page.locator('[data-history-month-all]');
+  if(await shortcut.count())await shortcut.click();
+  else{
+   const offered=await page.locator('[data-history-month-option]').evaluateAll(xs=>xs.map(x=>x.value));
+   for(const month of offered)
+    await page.locator('[data-history-month-option][value="'+month+'"]').check();
+   assert.deepEqual(await selectedMonths(page),offered.slice().sort(),
+    'The Budget checkbox list supports selecting every offered month');
+  }
   await page.locator('[data-history-month-toggle]').click();
  }
  const selectedMonths=page=>page.locator('[data-history-month-option]:checked')
