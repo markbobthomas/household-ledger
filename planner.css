@@ -4700,20 +4700,21 @@ a:hover{color:var(--ledger-green-ink)}
  background:#eaf4ee;color:var(--ledger-green-ink);
 }
 .transaction-note-form{
- display:flex;align-items:flex-end;flex-wrap:wrap;gap:11px;
+ display:flex;flex-direction:column;align-items:stretch;gap:11px;
  border:1px solid #e4ece6;border-radius:12px;padding:12px;
  margin:0 0 14px;background:#fafcfb;
 }
 .transaction-note-form>label{
- display:flex;flex:1 1 230px;flex-direction:column;gap:6px;
+ display:flex;flex-direction:column;gap:6px;
  min-width:0;color:#688174;font-size:12px;font-weight:700;
 }
-.transaction-note-form input{
- width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;
+.transaction-note-form textarea{
+ width:100%;min-width:0;min-height:44px;max-height:none;box-sizing:border-box;padding:10px 12px;
  border:1px solid #dbe8df;border-radius:9px;background:#fff;
- color:var(--ledger-green-ink);font-size:14px;
+ color:var(--ledger-green-ink);font-family:inherit;font-size:16px;line-height:1.45;
+ white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;resize:none;
 }
-.transaction-note-actions{display:flex;align-items:center;gap:8px;min-height:40px}
+.transaction-note-actions{display:flex;align-items:center;align-self:flex-end;gap:8px;min-height:40px}
 .transaction-note-actions small{color:var(--ledger-green-ink);font-size:11px;line-height:1.35}
 @media(max-width:850px){
  .history-page .transaction-note-trigger{grid-column:3;grid-row:2;width:32px}
