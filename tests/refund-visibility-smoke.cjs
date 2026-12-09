@@ -58,6 +58,16 @@ const household={items:[{id:'fictional-item'}],
   subtype:'checking',name:'Fictional Checking',current:800,available:800}],
  transactions:privateRows,ledgerAdjustments:{predictions:{transactionNotes:{},
   categoryMonthlyBudgets:{Shopping:300}}}};
+const reviewState=structuredClone(household);
+reviewState.transactions['pending-credit'].pending=true;
+reviewState.ledgerAdjustments.categoryOverrides={'full-credit':'Uncategorized','pending-credit':'Uncategorized','full':'Uncategorized'};
+const reviewItems=require('../pilot/category-share.cjs').snapshot(reviewState).items;
+for(const id of ['full-credit','pending-credit']){
+ const item=reviewItems.find(x=>x.id===id);
+ assert.equal(item?.isCredit,true,'Real Lite snapshot carries credit direction for '+id);
+ assert.equal(item?.refundStatus,'refund-credit');
+}
+assert.equal(reviewItems.find(x=>x.id==='full')?.isCredit,false,'Original refunded debit is not a credit');
 const budget=Budget.build(household,{asOf:'2026-11-20'});
 assert.ok(budget,'Shared Budget from fictional records');
 const entries=budget.rows.flatMap(g=>g.items);
