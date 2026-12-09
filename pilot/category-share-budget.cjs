@@ -153,7 +153,7 @@ function build(state,prepared,requestedMonth=null){
   asOf,months:new Set([month]),accounts:ledger.accounts||[],
   bankRows:all,countedBankIds,projected:includedForecast,
   predictions:prefs,billMatches:bankMatches,
-  skippedExpectedIds:prepared?.bundle?.skippedExpectedIds||[]
+  overduePayments:prepared?.bundle?.overduePayments||[]
  });
  for(const item of missing){
   const name=['Income','Transfer'].includes(item.name)?'Other':item.name,

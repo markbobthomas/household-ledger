@@ -279,7 +279,7 @@ function forecastFor(s){
  if(live()&&serverPreparedForecast){
   const prepared=serverPreparedForecast;
   serverPreparedForecast=null;
-  if(prepared.version==='canonical-1095-friday-v3'&&
+  if(prepared.version==='canonical-1095-friday-v4'&&
      prepared.asOf===s.asOf&&prepared.horizon===horizon&&
      Array.isArray(prepared.bundle?.rows)&&Array.isArray(prepared.bundle?.ledger)&&
      Array.isArray(prepared.bundle?.projection?.accounts)){
@@ -755,7 +755,7 @@ function forecastBudgetExpenses(bundle,s,posted,settlements,months,accountId='al
   asOf:s.asOf,months,accountId,accounts:activeAccounts(s),
   bankRows:posted,countedBankIds,projected:forecast,
   predictions:state().predictions||{},billMatches:bundle?.budgetBillMatches||[],
-  skippedExpectedIds:bundle?.skippedExpectedIds||[]
+  overduePayments:bundle?.overduePayments||[]
  });
  return forecast.concat(gaps.map(g=>({
   ...g,name:['Income','Transfer'].includes(g.name)?'Other':
@@ -1594,7 +1594,8 @@ function schedulePaymentCheck(rule,bundle,s){
   accounts=activeAccounts(s),id=String(rule.id),
   account=String(rule.accountId||rule.fromAccountId||''),
   future=futureRows(bundle,s).filter(row=>String(row.recurringRuleId||'')===id),
-  unpaid=(bundle?.overduePayments||[]).filter(item=>String(item.ruleId||'')===id),
+  outcomes=(bundle?.overduePayments||[]).filter(item=>String(item.ruleId||'')===id),
+  unpaid=outcomes.filter(item=>!item.autoSkipped),skipped=outcomes.filter(item=>item.autoSkipped),
   auditAnchor=T.reconciliationAnchor(rule,model.records(state()),accounts,asOf),
   auditRule=auditAnchor&&auditAnchor<rule.anchorDate?
    {...rule,anchorDate:auditAnchor}:rule,
@@ -1638,7 +1639,13 @@ function schedulePaymentCheck(rule,bundle,s){
   return result('unposted',unpaid.length+' unpaid scheduled withdrawal'+
    (unpaid.length===1?' is':'s are')+' still reserved in the checking forecast. Last due '+
    dateLong(lastDue.expectedDate)+'; projected on '+dateLong(lastDue.proposedDate)+
-   '. The actual bank balance has not been changed.');
+   '. '+(skipped.length?skipped.length+' older unpaid occurrence(s) were automatically skipped and are not reserved. ':'')+
+   'The actual bank balance has not been changed.');
+ }
+ if(skipped.length){
+  const lastSkipped=skipped.slice().sort((a,b)=>a.expectedDate.localeCompare(b.expectedDate)).at(-1);
+  return result('skipped',skipped.length+' unpaid scheduled withdrawal(s) automatically skipped. Last due '+
+   dateLong(lastSkipped.expectedDate)+'. These are not reserved in the checking forecast. Review Things to check to reschedule.');
  }
  if(last){
   if(matches(last))return result('posted-match','A posted bank payment may match the last scheduled withdrawal ('+
@@ -1670,7 +1677,8 @@ function monthlyExpenseRows(bundle,s,month){
   first=month+'-01',last=new Date(Date.UTC(Number(month.slice(0,4)),
    Number(month.slice(5,7)),0,12)).toISOString().slice(0,10),
   lower=T.shift(first,-45),upper=T.shift(last,45),
-  matchedDates=new Set(),postedByRule=new Map();
+  matchedDates=new Set(),postedByRule=new Map(),
+  autoSkipped=T.autoSkippedOccurrenceIds(bundle?.overduePayments||[]);
  for(const p of actual){
   const id=String(p.rule.id);
   if(!postedByRule.has(id))postedByRule.set(id,[]);
@@ -1709,11 +1717,12 @@ function monthlyExpenseRows(bundle,s,month){
      date=edit?.date||posting;
     if(date>through||date.slice(0,7)!==month||edit?.skipped||
        matchedDates.has(String(rule.id)+'|'+due))continue;
+    const skipped=autoSkipped.has('user|'+rule.id+'|'+due);
     const amount=Number(edit?.amount??T.scheduleAmount(rule,due).amount);
     if(!Number.isFinite(amount)||amount<=0)continue;
-    rows.push({source:'unconfirmed',date,amount,merchant:edit?.merchant||
+    rows.push({source:skipped?'auto-skipped':'unconfirmed',date,amount,merchant:edit?.merchant||
      rule.scheduleLabel||rule.merchant,accountId:String(rule.accountId),
-     ruleId:String(rule.id),status:'Not confirmed'});
+     ruleId:String(rule.id),status:skipped?'Automatically skipped':'Not confirmed'});
    }
   }
  }
@@ -1944,7 +1953,7 @@ function schedulesPage(bundle,s){
  const nextAmount=rule=>{
   const forecast=displayedByRule.get(String(rule.id));
   if(billsSelectedMonth)return (monthlyByRule.get(String(rule.id))||[])
-   .reduce((sum,row)=>sum+Number(row.amount||0),0);
+   .reduce((sum,row)=>sum+(row.source==='auto-skipped'?0:Number(row.amount||0)),0);
   if(forecast)return Number(forecast.amount);
   const next=T.recurrenceDates(rule,s.asOf,end)[0];
   return next?Number(T.scheduleAmount(rule,next).amount):Number(rule.amount)||0;
@@ -2004,6 +2013,7 @@ function schedulesPage(bundle,s){
      '<small>'+(String(r.scheduleLabel||r.merchant)===String(r.merchant)?'':
       escapeHTML(r.merchant)+' · ')+escapeHTML(account?.name||'Account')+
       ' · '+escapeHTML(recurringKind(r))+' · '+escapeHTML(r.frequency)+(estimate.estimated?' · Estimated':'')+
+      (billsSelectedMonth&&(monthlyByRule.get(String(r.id))||[]).some(row=>row.source==='auto-skipped')?' · Skipped occurrence':'')+
       '</small></span></span>'+
     '<span class="schedule-row-amount ledger-row-amount ledger-transaction-amount"><strong>'+
      ledgerMoney(shownAmount)+'</strong></span>'+

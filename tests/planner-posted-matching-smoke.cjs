@@ -94,7 +94,8 @@ assert.deepEqual(missed.ledger.filter(e=>e.ruleId===lateRule.id).map(e=>e.date).
  ['2026-11-13','2026-12-15'],
  'The skipped withdrawal disappears; future monthly anchors remain intact');
 assert.equal(missed.overduePayments[0].autoSkipped,true);
-assert.deepEqual(missed.skippedExpectedIds,['user|'+lateRule.id+'|2026-10-15']);
+assert.deepEqual(missed.overduePayments.filter(e=>e.autoSkipped).map(e=>e.id),['user|'+lateRule.id+'|2026-10-15']);
+assert.equal(Object.hasOwn(missed,'skippedExpectedIds'),false,'Review is the single skipped-outcome registry');
 assert.equal(missed.projection.accounts.find(a=>a.id==='checking').series
  .find(e=>e.date==='2026-10-28').balance,8000,
  'The auto-skipped debit no longer reduces projected cash');
@@ -134,6 +135,15 @@ assert.ok(!paidLate.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-10-29'
  'Posting is already included in the actual balance: no double subtraction');
 assert.ok(paidLate.ledger.some(e=>e.ruleId===lateRule.id&&e.date==='2026-11-13'),
  'The next monthly due remains in the forecast');
+// An explicit skip must not produce another automatic skip warning.
+const explicitlySkipped=Core.materialize(liveSnap,[],{...latePrefs,futureTransactionEdits:{
+ [T.keyEvent('user|'+lateRule.id+'|2026-10-15','checking')]:{skipped:true}
+}},T,null,70,policy);
+assert.equal(explicitlySkipped.overduePayments.length,0);
+assert.ok(!explicitlySkipped.ledger.some(e=>e.id==='user|'+lateRule.id+'|2026-10-15'));
+// A matched pending debit remains authoritative even after the cutoff.
+assert.ok(stillPending.ledger.some(e=>e.bankObservedPending&&e.amount===1275));
+assert.equal(paidLate.overduePayments.some(e=>e.autoSkipped),false);
 
  // A manually moved late prediction remains THE SAME occurrence when it posts.
  // Match the immutable original due date OR the edited date. Do not debit it

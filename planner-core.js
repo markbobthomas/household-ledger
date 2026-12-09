@@ -294,7 +294,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // A missed obligation rolls one CALENDAR day at a time. At the next
  // daily snapshot it belongs on that day, including Saturday or Sunday.
  // Bank-day adjustment applies only to the original scheduled occurrence.
- const overduePayments=[],nextPosting=asOf,
+ const overduePayments=[],overdueCandidates=new Map(),nextPosting=asOf,
   cashIds=new Set(accounts.filter(a=>
    String(a.accountType||a.type||'').toLowerCase()!=='credit')
    .map(a=>String(a.id))),
@@ -495,7 +495,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   if(due<add(asOf,-90))continue;
   const key=eventKey(tools,e),edit=edits[key];
   seen({...e,date:nextPosting,_overdueFrom:due,_unpostedEstimated:true});
-  overduePayments.push({key,id:e.id,ruleId:String(e.ruleId),accountId:e.accountId,
+  overdueCandidates.set(String(e.id),{key,id:e.id,ruleId:String(e.ruleId),accountId:e.accountId,
    merchant:e.merchant,amount:Number(edit?.amount??e.amount),
    expectedDate:due,proposedDate:nextPosting,dueDate:nextPosting});
  }
@@ -530,7 +530,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   }
   seen({...e,...edit,date:nextPosting,source:'manual',_forecastExtra:true,
    _unpostedEstimated:true,_overdueFrom:due});
-  overduePayments.push({key,id:e.id,ruleId:null,accountId:e.accountId,
+  overdueCandidates.set(String(e.id),{key,id:e.id,ruleId:null,accountId:e.accountId,
    merchant:e.merchant,amount:Number(edit.amount??e.amount),expectedDate:due,
    proposedDate:nextPosting,dueDate:nextPosting});
  }
@@ -596,7 +596,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  const finalized=adjust(adjusted.filter(e=>!suppressed.has(String(e.id)))
   .concat((payment.billEvents||[]).filter(e=>!ownerFor(e))))
   .filter(e=>e.source==='manual'||!suppressedRecurrence(prefs,e));
- const finalEvents=[];
+ let finalEvents=[];
  for(const e of finalized){
   if(e.type!=='transfer'){finalEvents.push(e);continue}
   const account=accounts.find(a=>String(a.id)===String(e.accountId));
@@ -951,10 +951,6 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     if(pending&&!held)detail.amount=actualAmount;
    }
   }
-  // A matched bank-observed payment clears the expected overdue alert
-  // immediately, regardless of bank settlement status.
-  for(let i=overduePayments.length-1;i>=0;i--)
-   if(String(overduePayments[i].id)===id)overduePayments.splice(i,1);
   // A uniquely matched pending debit already has one correct cash reserve.
   // This is routine bank settlement, not an actionable forecast exception:
   // retain pending status in paymentReconciliations, not the red Review banner.
@@ -963,20 +959,20 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    warnings.push('A posted bank withdrawal matches '+String(planned.merchant||'a planned payment')+
     ' but differs from the estimate. Review the amount, not a second withdrawal.');
  }
- // Retire an unpaid estimated cash withdrawal at the configured age, only
- // after posted/pending reconciliation. Preserve the occurrence and its rule.
- const skippedExpectedIds=[],skipDays=overdueSkipDays(prefs);
- for(const item of overduePayments){
-  if(item.expectedDate>add(asOf,-skipDays))continue;
-  const index=finalEvents.findIndex(e=>String(e.id)===String(item.id)&&
-   e._unpostedEstimated&&!e.bankObservedPending);
-  if(index<0)continue;
-  finalEvents.splice(index,1);
-  item.autoSkipped=true;
-  item.skipDays=skipDays;
-  item.proposedDate=add(asOf,1);
-  skippedExpectedIds.push(String(item.id));
- }
+ // The same surviving unmatched occurrence drives Review and Budget.
+ // Do not create or maintain a second matching/skip registry: posted and
+ // pending reconciliation above has already removed/replaced covered rows.
+ // Only estimated rolled withdrawals can expire; bank-observed reserves and
+ // linked movements remain untouched. Keep the original occurrence key.
+ const skipDays=overdueSkipDays(prefs),cutoff=add(asOf,-skipDays);
+ finalEvents=finalEvents.filter(e=>{
+  const candidate=overdueCandidates.get(String(e.id));
+  if(!candidate||!e._unpostedEstimated||e.bankObservedPending)return true;
+  const autoSkipped=candidate.expectedDate<=cutoff;
+  overduePayments.push({...candidate,merchant:e.merchant,amount:Number(e.amount),
+   accountId:e.accountId,...(autoSkipped?{autoSkipped,skipDays,proposedDate:add(asOf,1)}:{})});
+  return !autoSkipped;
+ });
  // Reuse the existing missed-payment review and skip/ignore controls for
  // card transfers while retaining each original statement's due date.
  for(const p of finalPlans)if(p._unpostedEstimated&&valid(p._overdueFrom)){
@@ -1054,7 +1050,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     status:m.status}))],
   pendingPaymentMatches:pendingPaymentMatches.concat(payment.pendingPaymentMatches||[],
    paymentReconciliations.filter(m=>m.status==='pending'&&m.reservedInAvailable)),
-  paymentReconciliations,overduePayments,skippedExpectedIds};
+  paymentReconciliations,overduePayments};
 }
 /* Fail-closed arithmetic audit: every day uses only its canonical ledger event legs. */
 function auditProjection(projection){

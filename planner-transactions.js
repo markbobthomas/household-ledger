@@ -1333,14 +1333,18 @@ function transactionTitle(name,key,note=''){
 // canonical remaining forecast represents that particular occurrence.
 // This never edits bank facts, clears a cash forecast or equates a generic
 // external transfer with a verified paid bill.
+function autoSkippedOccurrenceIds(overduePayments=[]){
+ return new Set(overduePayments.filter(item=>item.autoSkipped).map(item=>String(item.id)));
+}
 function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
  accounts=[],bankRows=[],countedBankIds=new Set(),projected=[],predictions={},
- billMatches=[],skippedExpectedIds=[]}={}){
+ billMatches=[],overduePayments=[]}={}){
  if(!validDate(asOf)||!months.has(asOf.slice(0,7)))return [];
  const month=asOf.slice(0,7),first=month+'-01',rules=predictions.futureRecurringRules||[],
   accountKinds=new Map(accounts.map(a=>[String(a.id),String(a.accountType||a.type||'').toLowerCase()])),
   edits=predictions.futureTransactionEdits||{},obligations=[],
-  autoSkipped=new Set(skippedExpectedIds.map(String));
+  // Use the canonical post-reconciliation outcome, not a second date rule.
+  autoSkipped=autoSkippedOccurrenceIds(overduePayments);
  const allowedAccount=id=>accountKinds.has(String(id))&&accountKinds.get(String(id))!=='loan'&&
   (accountId==='all'||String(id)===String(accountId));
  const add=(item)=>{
@@ -1467,7 +1471,7 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
 
 const api={transactionTitle,ensure,keyEvent,keyMovement,normalFields,transferFields,saveEdit,skip,restore,add,removeAdded,oneOffKey,assertDistinctOneOffs,assertDistinctSchedules,assertUniqueForecastTransactions,assertNoNewForecastDuplicates,
  seriesEvent,seriesPlan,applySeries,saveSeriesEdit,resetSeries,
- frequencies,defaultScheduleCategories,scheduleCategories,reconciliationAnchor,matchWindow,postedWithinMatchWindow,savedMatchBounds,scheduleCategory,setScheduleCategory,addScheduleCategory,findExamples,bankDirection,sameDirection,historicalScheduleMatches,recurrenceDates,manualSeriesKey,defineRecurring,removeRecurring,generatedRecurring,scheduleAmount,setScheduleEstimate,removeScheduleEstimate,budgetObligationGaps,matchesRecurring,postedCoverage,completePostedAssignments,linkPostedToSchedule,
+ frequencies,defaultScheduleCategories,scheduleCategories,reconciliationAnchor,matchWindow,postedWithinMatchWindow,savedMatchBounds,scheduleCategory,setScheduleCategory,addScheduleCategory,findExamples,bankDirection,sameDirection,historicalScheduleMatches,recurrenceDates,manualSeriesKey,defineRecurring,removeRecurring,generatedRecurring,scheduleAmount,setScheduleEstimate,removeScheduleEstimate,autoSkippedOccurrenceIds,budgetObligationGaps,matchesRecurring,postedCoverage,completePostedAssignments,linkPostedToSchedule,
  recurrenceKey,isNotRecurring,historyAutoPredictionEnabled,setHistoryAutoPrediction,stopRecurrence,excludeHistorySuggestions,restoreRecurrence,
  // Shared primitives only; scheduling, recommendation and payment policies stay
  // separate. Preserve unknown/ambiguous account references unchanged.
