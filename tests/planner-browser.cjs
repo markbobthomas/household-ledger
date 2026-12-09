@@ -682,10 +682,9 @@ module.exports=(async()=>{
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    assert.deepEqual(await selectedMonths(page),['2026-09','2026-10'],
     'Selection persists when returning from Summary to Budget');
-   // Restore the default period for the independent existing view regressions.
-   await page.locator('[data-history-month-toggle]').click();
-   await page.locator('[data-history-month-current]').click();
-   await page.locator('[data-history-month-toggle]').click();
+   // Restore the default period using the Budget's checkbox-only list.
+   await chooseMonths(page,['2026-10']);
+   assert.deepEqual(await selectedMonths(page),['2026-10']);
    await page.locator('.planner-nav-primary [data-view="history"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    assert.equal(await page.locator('[data-history-view="categories"][aria-pressed="true"]').count(),1);
