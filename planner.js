@@ -2488,6 +2488,12 @@ function historyInsights(rows,view,options={}){
   // Preserve the raw signed difference so an overage is never shown as $0 left.
   const budgetRemainingCents=totalBudgetCents-usedCents,
    overallOverBudget=budgetRemainingCents<0;
+  const paycheckIncome=presentation.monthlyPaycheckIncome(state().predictions?.futureRecurringRules),
+   incomeWarning=allAccounts?presentation.budgetIncomeWarning(totals,paycheckIncome,periodMonths):null,
+   incomeNotice=incomeWarning?'<p class="budget-income-warning '+incomeWarning+'" role="status" data-budget-income-warning="'+incomeWarning+'">'+
+    escapeHTML(presentation.budgetIncomeWarningText(incomeWarning))+
+    ' Income benchmark: '+cash(paycheckIncome.monthlyCents*periodMonths/100)+
+    '.</p>':'';
   const budgetSummary=
    '<div class="history-budget-summary" data-history-total-budget>'+
     (!totals.budgetSet?
@@ -2544,7 +2550,7 @@ function historyInsights(rows,view,options={}){
     escapeHTML(historyCategoryNotice)+'</p>':'')+
 
    (historyBudgetMessage?'<p class="history-budget-feedback" role="status">'+escapeHTML(historyBudgetMessage)+'</p>':'')+
-   budgetSummary+
+   budgetSummary+incomeNotice+
    '<details class="ledger-context-disclosure" data-budget-explanation><summary>How this total is calculated</summary>'+
    '<p class="audit-footnote" data-budget-composition>Bank recorded '+cash(postedCents/100)+' · Expected '+cash(expectedCents/100)+'</p>'+
    '<p class="audit-footnote">Pending and posted bank transactions both count as spent from their first recorded date.</p>'+
@@ -3887,6 +3893,14 @@ function summaryPage(bundle,s,chosen,derived,fresh){
 }
 function settingsPage(bundle,s,chosen){
  const theme=themeSelection(),palettes=window.HouseholdLedgerTheme?.palettes||{};
+ const paycheckIncome=presentation.monthlyPaycheckIncome(state().predictions?.futureRecurringRules),
+  monthlyIncomeSettings='<section class="panel" aria-label="Estimated monthly income" data-monthly-income>'+
+   '<div class="section-title"><h2>Estimated monthly income</h2></div>'+
+   (paycheckIncome?'<p><strong data-monthly-income-cents="'+paycheckIncome.monthlyCents+'">'+
+    cash(paycheckIncome.monthlyCents/100)+'</strong></p><p>'+
+    paycheckIncome.paychecksCents.map(n=>cash(n/100)).join(' + ')+' (two alternating paychecks)</p>':
+    '<p>Unavailable — two alternating every-four-week income schedules are required.</p>')+
+   '<p class="audit-footnote">Uses one payment from each saved schedule. Three-paycheck months do not increase the estimate. Edit the repeating paycheck amounts in Bills.</p></section>';
  // Retain an already-saved older color as a visible, selected swatch rather
  // than silently replacing a household's preference during a palette refresh.
  const choicesFor=(key,choices)=>choices.some(choice=>choice.hex===theme[key])?choices:
@@ -3939,7 +3953,7 @@ function settingsPage(bundle,s,chosen){
     ' <button type="button" class="btn" data-forget-category-rule="'+escapeHTML(key)+
     '">Forget rule</button></div>').join('')+'</details>':'';
  return '<div class="planner-page settings-page"><div class="page-heading"><div>'+
-  '<h2>Settings</h2></div></div>'+themeSettings+accountNames+
+  '<h2>Settings</h2></div></div>'+monthlyIncomeSettings+themeSettings+accountNames+
   '<section class="panel ledger-opening-page-settings">'+
    '<label for="ledger-opening-page">Default opening page</label>'+
    '<select id="ledger-opening-page" aria-label="Default opening page">'+
