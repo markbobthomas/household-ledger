@@ -71,6 +71,31 @@
     title:String(p.title||''),lineIndex}));
   return fallback;
  };
+ // Household budget income is a conservative two-paycheck baseline, not
+ // calendar-month deposits or a 26-paycheck annual average. Refuse ambiguous
+ // schedules rather than silently adding other income streams.
+ const monthlyPaycheckIncome=rules=>{
+  const candidates=(Array.isArray(rules)?rules:[]).filter(r=>
+   r?.kind!=='movement'&&r?.type==='income'&&r.frequency==='every-4-weeks');
+  if(candidates.length!==2)return null;
+  const phases=candidates.map(r=>Date.parse(String(r.anchorDate||'')+'T12:00:00Z')/86400000);
+  const amounts=candidates.map(r=>Math.round(Number(r.amount)*100));
+  const delta=Math.abs(phases[0]-phases[1])%28;
+  if(!phases.every(Number.isFinite)||Math.abs(delta-14)>3||
+   !amounts.every(n=>Number.isSafeInteger(n)&&n>0)||
+   !Number.isSafeInteger(amounts[0]+amounts[1]))return null;
+  return {paychecksCents:amounts,monthlyCents:amounts[0]+amounts[1]};
+ };
+ const budgetIncomeWarning=(totals,income,months=1)=>{
+  const limit=income?.monthlyCents*Math.max(1,Number(months)||1);
+  if(!Number.isSafeInteger(limit)||limit<=0)return null;
+  if(totals.usedCents>limit)return 'red';
+  if(totals.budgetSet&&totals.totalBudgetCents>limit)return 'yellow';
+  return null;
+ };
+ const budgetIncomeWarningText=severity=>severity==='red'?
+  'Spending + expected expenses exceed estimated income.':
+  severity==='yellow'?'Budget targets exceed estimated income.':'';
  const budgetLedgerTotals=(amounts={},targets={},months=1)=>{
   const postedCents=Number(amounts.postedCents||0),
    pendingCents=Number(amounts.pendingCents||0),
@@ -97,5 +122,6 @@
   editable:r?.source!=='expected'&&Boolean(r?.id)});
  return {escapeHTML,notePreview,accountName,budgetTargetCents,budgetUsedCents,
   budgetOver,budgetFillPercent,sortBudgetCategories,budgetTargetsTotal,
-  budgetLedgerTotals,budgetParts,budgetMerchantLabel,sourceLabel,transactionDisplay};
+  budgetLedgerTotals,monthlyPaycheckIncome,budgetIncomeWarning,budgetIncomeWarningText,
+  budgetParts,budgetMerchantLabel,sourceLabel,transactionDisplay};
 });
