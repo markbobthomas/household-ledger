@@ -160,6 +160,45 @@ module.exports=(async()=>{
      'The page-local loader is removed once destination appears');
    };
    await jump('history','history-page');
+   // Full Budget offers past months before future forecasts, and the previous
+   // month shortcut replaces (rather than adds to) the current selection.
+   const budgetMonthTrigger=page.locator('.history-page [data-history-month-toggle]');
+   const budgetMonthBaseline=await page.evaluate(()=>({
+    epoch:window.HouseholdPreparedViewGeneration(),work:window.HouseholdPlannerWorkStats()
+   }));
+   await budgetMonthTrigger.click();
+   const monthChoices=await page.locator('[data-history-month-option]').evaluateAll(options=>
+    options.map(option=>({month:option.value,checked:option.checked})));
+   const currentBudgetMonth=monthChoices.find(option=>option.checked).month;
+   const previousBudgetMonth=monthChoices[1].month;
+   assert.equal(monthChoices[0].month,currentBudgetMonth);
+   assert.ok(previousBudgetMonth<currentBudgetMonth,'Prior month is directly below current month');
+   assert.ok(monthChoices[2].month<previousBudgetMonth,'Older months precede future months');
+   const previousBudgetButton=page.locator('[data-history-month-previous]');
+   assert.equal(await previousBudgetButton.getAttribute('data-history-month-previous'),previousBudgetMonth);
+   await previousBudgetButton.click();
+   assert.equal(await budgetMonthTrigger.getAttribute('aria-expanded'),'false');
+   const historicalDates=await page.locator('.history-budget-detail-date').evaluateAll(rows=>
+    rows.map(row=>row.textContent.slice(0,10)));
+   assert.ok(historicalDates.every(date=>date.startsWith(previousBudgetMonth)),
+    'Historical Budget contains only the selected prior month');
+   await budgetMonthTrigger.click();
+   assert.deepEqual(await page.locator('[data-history-month-option]:checked').evaluateAll(options=>
+    options.map(option=>option.value)),[previousBudgetMonth]);
+   const currentBudgetOption=page.locator('[data-history-month-option][value="'+currentBudgetMonth+'"]');
+   await currentBudgetOption.check();
+   assert.equal(await page.locator('[data-history-month-option]:checked').count(),2,
+    'Multi-month Budget remains supported');
+   await page.locator('[data-history-month-current]').click();
+   assert.deepEqual(await page.locator('[data-history-month-option]:checked').evaluateAll(options=>
+    options.map(option=>option.value)),[currentBudgetMonth]);
+   await budgetMonthTrigger.click();
+   const budgetMonthAfter=await page.evaluate(()=>({
+    epoch:window.HouseholdPreparedViewGeneration(),work:window.HouseholdPlannerWorkStats()
+   }));
+   assert.equal(budgetMonthAfter.epoch,budgetMonthBaseline.epoch);
+   assert.equal(budgetMonthAfter.work.forecastBuilds,budgetMonthBaseline.work.forecastBuilds);
+   assert.equal(budgetMonthAfter.work.historyNormalizations,budgetMonthBaseline.work.historyNormalizations);
    const budget=await page.locator('.history-spending-overview strong').innerText();
    const budgetDetails=page.locator('[data-budget-explanation]');
    assert.equal(await budgetDetails.evaluate(el=>el.open),false,
