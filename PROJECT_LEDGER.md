@@ -1,6 +1,6 @@
 # Ledger — current project handoff
 
-**Updated:** 2026-12-07 (Pacific)  
+**Updated:** 2026-12-09 (Pacific)  
 **Repo:** [household-ledger](https://github.com/markbobthomas/household-ledger)  
 **Instructions:** [AGENTS.md](AGENTS.md)  
 **Complete history, preserved byte-for-byte:** [archived handoff through 2026-11-26](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md)
@@ -37,6 +37,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - After each Ledger task update **Current state / Next action** and append one concise dated entry under **Recent decisions and releases**. Archive older entries when the active document approaches ~40 KB, retaining a stable link and chronological history. Avoid rewriting an ever-growing full historical snapshot for each prompt.
 
 ## Current state / Next action
+
+2026-12-09: Full Spending Budget historical months moved directly below the current month, with a Previous month shortcut selecting one month and retaining existing checkbox multi-select. At least three previous calendar months are selectable even with sparse history; older bank history and future choices remain. Uses scoped report-only refresh, no bank or forecasting changes. Banking and desktop/iPhone browser checks and Render verification outstanding.
 
 2026-12-09: Follow-up to #1002 (banking and browser checks passed, merged `aba7496b8c4a9cdbf2d0c9be13d2e9c940f10479`, Render live `dep-dccqeop7lnhs73atnbe0`): previous styling covered only the Lite review card and relied on its refund badge. Expand credit-direction formatting to Lite queue, Lite Budget transaction rows and Full category/credit reviews. Use canonical bank direction and signed budget cents, not merchant text or purchase refund badges; no changes to review eligibility, financial math or permissions. Add real server snapshot and browser regressions. Checks and production verification outstanding.
 
@@ -77,6 +79,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-09: Full Budget month selector prioritizes historical months; Previous month selects the preceding month without requiring two checkbox changes. Existing multi-month selection, category budgets and accounting preserved. Added browser regressions for historical detail dates, selection and unchanged forecast/history work counters. Release checks pending.
 
 - 2026-12-09: Owner clarified and superseded the earlier yellow warning design: both warning levels compare total actual (posted/pending) plus expected expenses, yellow against the combined budget targets and red against two-paycheck income. Red takes precedence even if targets exceed income. Yellow remains available without a valid income estimate; target values alone never trigger a warning. Corrected PR #1000 and regression fixtures; checks pending.
 
