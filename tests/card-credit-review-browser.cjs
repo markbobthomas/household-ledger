@@ -79,6 +79,9 @@ module.exports=(async()=>{
    }
    assert.equal(await rowFor('fictional-cash-credit').locator('[data-review-select-row]').count(),1,
     'Unidentified checking credit also has a selection checkbox');
+   const creditAmount=rowFor(creditId(0)).locator('.ledger-transaction-amount');
+   assert.equal(await creditAmount.innerText(),'+$21.00');
+   assert.ok(await creditAmount.evaluate(el=>el.classList.contains('incoming')),'Full review uses incoming amount styling');
    const shown=await page.locator('[data-category-review-form]').count();
    assert.equal(await visibleInputs.count(),shown,
     'Select all shown includes every visible credit or category task');

@@ -64,7 +64,7 @@ function snapshot(state){
   .map(t=>{
    const original=source.get(t.id);
    return withNotes({kind:'transaction',id:t.id,...refundInfo(t.id),merchant:t.merchant.slice(0,140),
-    amount:t.amount,date:t.date,reason:t.reason,category:t.category,
+    amount:t.amount,isCredit:t.isCredit,date:t.date,reason:t.reason,category:t.category,
     ...(original.type==='expense'&&original.amount>0&&!original.refundStatus?{purchaseTotalCents:Math.round(original.amount*100)}:{}),
     ...(original.splitNeedsReview?{splitNeedsReview:true,purchaseAllocation:adjustments.manualPurchaseSplits?.[t.id]}:{}),
     ...(original.splitRefundNeedsReview?{splitRefundNeedsReview:true,refundCategories:original.splitRefundCategories}:{}),

@@ -483,6 +483,7 @@ function categoryReviewQueue(state){
      ['merchant-match','unclassified'].includes(t.source?.categoryOrigin));
    if(!t.splitNeedsReview&&!t.splitRefundNeedsReview&&!uncertainCredit&&!refundConflict&&!missing&&!low)return null;
    return {kind:'transaction',id:String(t.id),category,
+    isCredit:t.cashDirection==='in'||t.type==='refund',
     creditKind:uncertainCredit,
     cardCredit:uncertainCredit&&t.accountingKind==='unclassified_card_credit',
     ...(t.splitRefundNeedsReview?{splitRefundNeedsReview:true,refundCategories:t.splitRefundCategories}:{}),
