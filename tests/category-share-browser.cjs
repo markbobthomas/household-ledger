@@ -102,17 +102,18 @@ module.exports=(async()=>{
   if(url.pathname==='/api/share/budget'&&req.method==='GET'&&url.searchParams.get('month')&&url.searchParams.get('month')!=='2026-11'){
    const month=url.searchParams.get('month'),past=month<'2026-11';
    const category=server.historicalEdited?'Dining':'Groceries';
+   const historicalCents=month==='2026-09'?22000:15500;
    return json(200,{month,currentMonth:'2026-11',minMonth:'2026-08',maxMonth:'2027-02',asOf:'2026-11-24',
-    budgetSet:true,spentCents:past?2500:0,pendingCents:0,expectedCents:past?0:1200,expectedIncluded:true,
-    usedCents:past?2500:1200,totalBudgetCents:14500,incomeWarning:past?'red':null,categories:['Groceries','Dining','Shopping'],
-    rows:[{name:category,usedCents:past?2500:1200,targetCents:10000,items:[past?
-     {id:'fixture-historical',lineIndex:null,category,accountLabel:'Everyday Checking',editableNote:server.historicalEdited?'Previous month correction':'',date:month+'-15',merchant:'Prior month purchase',source:'posted',cents:2500}:
+    budgetSet:true,spentCents:past?historicalCents:0,pendingCents:0,expectedCents:past?0:1200,expectedIncluded:true,
+    usedCents:past?historicalCents:1200,totalBudgetCents:14500,incomeWarning:past?(historicalCents>20000?'red':'yellow'):null,categories:['Groceries','Dining','Shopping'],
+    rows:[{name:category,usedCents:past?historicalCents:1200,targetCents:10000,items:[past?
+     {id:'fixture-historical',lineIndex:null,category,accountLabel:'Everyday Checking',editableNote:server.historicalEdited?'Previous month correction':'',date:month+'-15',merchant:'Prior month purchase',source:'posted',cents:historicalCents}:
      {date:month+'-15',merchant:'Next month bill',source:'expected',cents:1200}]}]});
   }
   if(url.pathname==='/api/share/budget'&&req.method==='GET')
    return json(200,{month:'2026-11',currentMonth:'2026-11',minMonth:'2026-08',maxMonth:'2027-02',asOf:'2026-11-24',budgetSet:true,
     spentCents:3025,pendingCents:1025,expectedCents:1200,expectedIncluded:true,
-    usedCents:5250,totalBudgetCents:14500,incomeWarning:'yellow',
+    usedCents:5250,totalBudgetCents:14500,incomeWarning:null,
     categories:['Groceries','Dining','Shopping'],
     rows:[{name:'Groceries',spentCents:server.budgetCategory==='Groceries'?3025:0,
      pendingCents:server.pendingBudgetCategory==='Groceries'?1025:0,expectedCents:1200,
@@ -332,12 +333,12 @@ module.exports=(async()=>{
    await page.waitForFunction(()=>document.querySelector('#budget-total')?.textContent?.includes('$92.50'));
    assert.match(await page.locator('#budget-total').textContent(),/\$92\.50/);
    assert.match(await page.locator('#budget-rows').textContent(),/Groceries/);
-   assert.equal(await page.locator('#budget-income-warning.yellow').isVisible(),true,name+': planned budget income warning');
+   assert.equal(await page.locator('#budget-income-warning').isVisible(),false,name+': below both limits');
    server.historicalEdited=false;
    const prevMonth=page.getByRole('button',{name:'Previous month'}),nextMonth=page.getByRole('button',{name:'Next month'});
    const waitMonth=month=>page.waitForFunction(m=>document.querySelector('#budget-period').textContent===m&&!document.querySelector('#budget-back').disabled,month);
    await prevMonth.click();await waitMonth('October 2026');
-   assert.equal(await page.locator('#budget-income-warning.red').isVisible(),true,name+': spending exceeds income warning');
+   assert.equal(await page.locator('#budget-income-warning.yellow').isVisible(),true,name+': spending exceeds budget warning');
    await page.locator('.budget-breakdown summary').click();
    await page.getByRole('button',{name:'Edit Prior month purchase'}).click();
    await page.locator('.budget-edit-form select').selectOption('Dining');
@@ -347,6 +348,7 @@ module.exports=(async()=>{
    assert.equal(await page.locator('#budget-period').textContent(),'October 2026');
    assert.match(await page.locator('#budget-rows').textContent(),/Previous month correction/);
    await prevMonth.click();await waitMonth('September 2026');
+   assert.equal(await page.locator('#budget-income-warning.red').isVisible(),true,name+': spending exceeds income warning');
    await prevMonth.click();await waitMonth('August 2026');assert.equal(await prevMonth.isDisabled(),true);
    for(const m of ['September 2026','October 2026','November 2026','December 2026','January 2027','February 2027']){
     await nextMonth.click();await waitMonth(m);
