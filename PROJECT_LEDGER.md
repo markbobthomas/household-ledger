@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+2026-12-09: Pending bank transactions were excluded by the canonical category-review queue. This branch removes the pending-only exclusion for both Lite and Full; adds shared review, confirmation, immutable bank record and verified pending-to-posted category migration regressions. Pending deployment: banking/reconciliation and desktop/mobile checks must pass before merge and Render verification.
+
 PR #1000 corrected per owner: yellow when total spending exceeds budget, red when total spending exceeds income; core and desktop/mobile checks required before merge. Prior #999 canonical overdue outcome merge `7c08903d` confirmed live in Render deploy `dep-dccfcrm7bikc738k4gog`; independent HTTP health not checked.
 
 PR #998 configurable cutoff (1–60 days, default 9) passed [banking](https://github.com/markbobthomas/household-ledger/actions/runs/48148235393) and [browser](https://github.com/markbobthomas/household-ledger/actions/runs/48148235363) checks; merged `d4b47683` and Render deploy `dep-dcc63vec6qcc73a6963g` reported live on that SHA. Independent /healthz not yet checked. Follow-up integrates cutoff into canonical unmatched outcomes and removes duplicate skipped-ID list; checks pending.

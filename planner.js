@@ -2554,7 +2554,7 @@ function historyInsights(rows,view,options={}){
    '<details class="ledger-context-disclosure" data-budget-explanation><summary>How this total is calculated</summary>'+
    '<p class="audit-footnote" data-budget-composition>Bank recorded '+cash(postedCents/100)+' · Expected '+cash(expectedCents/100)+'</p>'+
    '<p class="audit-footnote">Pending and posted bank transactions both count as spent from their first recorded date.</p>'+
-   (pendingCount?'<p class="audit-footnote">Pending amounts and categories may change. Things to check lists category reviews after posting.</p>':'')+
+   (pendingCount?'<p class="audit-footnote">Pending amounts and categories may change. Things to check includes pending and posted category reviews.</p>':'')+
    '</details>'+
    (values.length?'<div class="history-category-table"><div class="history-category-columns">'+
      '<span>Category</span><span>Spent + expected</span><span>Budget / month</span></div>'+
