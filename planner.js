@@ -2614,11 +2614,11 @@ function historyInsights(rows,view,options={}){
 }
 
 // One shared checkbox picker keeps calendar-month selections consistent across reports.
-function spendingMonthPicker(records,asOf,includeUpcoming=false,preferHistory=false){
+function spendingMonthPicker(records,asOf,includeUpcoming=false,budgetMonthList=false){
  // Each checked item is one whole calendar month; selection need not be consecutive.
  const currentMonth=asOf.slice(0,7),
   earliestMonth=records.reduce((first,row)=>row.date.slice(0,7)<first?row.date.slice(0,7):first,
-   preferHistory?new Date(Date.UTC(Number(currentMonth.slice(0,4)),Number(currentMonth.slice(5,7))-4,1)).toISOString().slice(0,7):currentMonth),
+   budgetMonthList?new Date(Date.UTC(Number(currentMonth.slice(0,4)),Number(currentMonth.slice(5,7))-4,1)).toISOString().slice(0,7):currentMonth),
   availableMonths=[],
   monthIndex=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7)),
   // Summary offers twelve upcoming months; other Spending views show history
@@ -2635,22 +2635,14 @@ function spendingMonthPicker(records,asOf,includeUpcoming=false,preferHistory=fa
  past.setUTCMonth(past.getUTCMonth()-1);
  for(let d=past;d.toISOString().slice(0,7)>=earliestMonth;d.setUTCMonth(d.getUTCMonth()-1))
   availableMonths.push(d.toISOString().slice(0,7));
- // Budget prioritizes recent spending, then upcoming months, without changing
- // the shared multi-month filtering or forecast horizon.
- if(preferHistory)availableMonths.sort((a,b)=>{
-  const af=a>currentMonth,bf=b>currentMonth;
-  return af===bf?(af?a.localeCompare(b):b.localeCompare(a)):af?1:-1;
- });
+ // Budget uses a single chronological checkbox list, oldest to newest.
+ if(budgetMonthList)availableMonths.sort();
  if(!historySelectedMonths)historySelectedMonths=new Set([currentMonth]);
  const availableSet=new Set(availableMonths);
  for(const month of historySelectedMonths)if(!availableSet.has(month))historySelectedMonths.delete(month);
  if(!historySelectedMonths.size)historySelectedMonths.add(currentMonth);
  const monthLabel=m=>new Date(m+'-01T12:00:00Z')
   .toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'}),
-  previousAnchor=historySelectedMonths.size===1?[...historySelectedMonths][0]:currentMonth,
-  previousDate=new Date(previousAnchor+'-01T12:00:00Z');
- previousDate.setUTCMonth(previousDate.getUTCMonth()-1);
- const previousMonth=previousDate.toISOString().slice(0,7),
   monthSummary=historySelectedMonths.size===1?monthLabel([...historySelectedMonths][0]):
    historySelectedMonths.size===availableMonths.length?'All months ('+availableMonths.length+')':
    historySelectedMonths.size+' months selected';
@@ -2663,11 +2655,9 @@ function spendingMonthPicker(records,asOf,includeUpcoming=false,preferHistory=fa
        '</strong><span aria-hidden="true" class="history-month-caret">⌄</span></button>'+
       '<div id="history-month-menu" class="history-month-menu" data-history-month-menu'+
        (historyMonthPickerOpen?'':' hidden')+'>'+
-       '<div class="history-month-actions">'+
-        (preferHistory?'<button type="button" data-history-month-previous="'+escapeHTML(previousMonth)+'"'+
-         (availableSet.has(previousMonth)?'':' disabled')+'>Previous month</button>':'')+
+       (budgetMonthList?'':'<div class="history-month-actions">'+
         '<button type="button" data-history-month-current>This month</button>'+
-        '<button type="button" data-history-month-all>All months</button></div>'+
+        '<button type="button" data-history-month-all>All months</button></div>')+
        '<div class="history-month-list" data-history-month-list role="group" aria-label="Choose calendar months">'+
         availableMonths.map(month=>'<label class="history-month-option"><input type="checkbox" data-history-month-option value="'+
          escapeHTML(month)+'"'+(historySelectedMonths.has(month)?' checked':'')+'><span>'+
@@ -4555,17 +4545,6 @@ document.addEventListener('click',async e=>{
   monthToggle.setAttribute('aria-expanded',String(historyMonthPickerOpen));
   const menu=document.querySelector('[data-history-month-menu]');
   if(menu)menu.hidden=!historyMonthPickerOpen;
-  return;
- }
- const previousMonth=e.target.closest?.('[data-history-month-previous]');
- if(previousMonth){
-  if(previousMonth.disabled)return;
-  const month=previousMonth.dataset.historyMonthPrevious;
-  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return;
-  historySelectedMonths=new Set([month]);
-  historyMonthPickerOpen=false;
-  historyLimit=90;renderHistoryFilters();
-  document.querySelector('[data-history-month-toggle]')?.focus({preventScroll:true});
   return;
  }
  const monthShortcut=e.target.closest?.('[data-history-month-current],[data-history-month-all]');
