@@ -2492,8 +2492,8 @@ function historyInsights(rows,view,options={}){
    incomeWarning=allAccounts?presentation.budgetIncomeWarning(totals,paycheckIncome,periodMonths):null,
    incomeNotice=incomeWarning?'<p class="budget-income-warning '+incomeWarning+'" role="status" data-budget-income-warning="'+incomeWarning+'">'+
     escapeHTML(presentation.budgetIncomeWarningText(incomeWarning))+
-    ' Income benchmark: '+cash(paycheckIncome.monthlyCents*periodMonths/100)+
-    '.</p>':'';
+    (incomeWarning==='red'?' Income benchmark: '+cash(paycheckIncome.monthlyCents*periodMonths/100)+'.':
+     ' Budget total: '+cash(totalBudgetCents/100)+'.')+'</p>':'';
   const budgetSummary=
    '<div class="history-budget-summary" data-history-total-budget>'+
     (!totals.budgetSet?
