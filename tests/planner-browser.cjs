@@ -912,8 +912,21 @@ module.exports=(async()=>{
    const noteForm=page.locator('.transaction-detail [data-transaction-note-form]');
    assert.equal(await noteForm.count(),1);
    const noteKey=await noteForm.getAttribute('data-transaction-note-form');
-   const noteText='Fictional family supply purchase';
-   await noteForm.locator('[name=note]').fill(noteText);
+   const noteField=noteForm.locator('textarea[name=note]');
+   assert.equal(await noteField.count(),1,'Note is a multiline editor');
+   const shortHeight=await noteField.evaluate(el=>el.clientHeight);
+   const noteText='Fictional family supply purchase with several items for the household, including a replacement storage container and additional supplies for the weekend.';
+   assert.ok(noteText.length<=160);
+   await noteField.fill(noteText);
+   const geometry=await noteField.evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight,width:el.clientWidth,
+    labelWidth:el.parentElement.clientWidth,fieldBottom:el.getBoundingClientRect().bottom,
+    saveTop:el.closest('form').querySelector('button').getBoundingClientRect().top}));
+   assert.ok(geometry.height>=shortHeight&&(mobile?geometry.height>shortHeight:true),'Long note grows on a phone: '+JSON.stringify(geometry));
+   assert.ok(geometry.scroll<=geometry.height+1,'Entire note fits without internal scrolling: '+JSON.stringify(geometry));
+   assert.ok(Math.abs(geometry.labelWidth-geometry.width)<=3&&geometry.saveTop>=geometry.fieldBottom,'Note uses full width with save below');
+   await noteField.fill('Short');
+   assert.ok(await noteField.evaluate(el=>el.clientHeight)<=shortHeight+1,'Note shrinks when shortened');
+   await noteField.fill(noteText);
    await noteForm.locator('[type=submit]').click();
    await page.waitForFunction(()=>!document.querySelector('[data-transaction-overlay]'),
     null,{timeout:10000});
@@ -933,7 +946,10 @@ module.exports=(async()=>{
    assert.equal(await persistedRow.locator('xpath=..').locator('.transaction-note-subtitle').innerText(),noteText,
     'Note subtitle survives reloading the transaction list');
    await persistedRow.click();
-   await page.locator('.transaction-detail [name=note]').fill('');
+   const reopenedNote=page.locator('.transaction-detail textarea[name=note]');
+   assert.equal(await reopenedNote.inputValue(),noteText,'Entire existing note is editable');
+   assert.ok(await reopenedNote.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'Saved note opens fully expanded');
+   await reopenedNote.fill('');
    await page.locator('.transaction-detail [data-transaction-note-form] [type=submit]').click();
    await page.waitForFunction(()=>!document.querySelector('[data-transaction-overlay]'),
     null,{timeout:10000});

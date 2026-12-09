@@ -1227,6 +1227,7 @@ function drawTransactionDetail(bundle,s){
  const prior=root.querySelector('[data-transaction-overlay]');
  if(prior&&typeof prior.remove==='function')prior.remove();
  root.insertAdjacentHTML('beforeend',detailHtml(bundle,s));
+ resizeTransactionNote(root.querySelector('.transaction-note-form textarea[name=note]'));
  syncTransactionViewport();
  updateWhatIfPreview(root.querySelector('[data-whatif-form]'));
  const form=root.querySelector('.transaction-overlay form[data-history-recurring-form]');
@@ -2812,10 +2813,20 @@ function transactionNote(key){
  return notes&&Object.prototype.hasOwnProperty.call(notes,key)&&
   typeof notes[key]==='string'?notes[key]:'';
 }
+// The shared editor grows with its saved or newly typed note, not the viewport.
+function resizeTransactionNote(field){
+ if(!field)return;
+ field.style.height='auto';
+ field.style.height=(field.scrollHeight+field.offsetHeight-field.clientHeight)+'px';
+}
+document.addEventListener('input',e=>{
+ if(e.target.matches?.('.transaction-note-form textarea[name=note]'))resizeTransactionNote(e.target);
+});
+window.addEventListener?.('resize',()=>resizeTransactionNote(document.querySelector('.transaction-note-form textarea[name=note]')));
 function transactionNoteForm(key){
  return '<form class="transaction-note-form" data-transaction-note-form="'+escapeHTML(key)+'">'+
-  '<label>Note<input name="note" type="text" maxlength="160" autocomplete="off" '+
-   'placeholder="Add a note" value="'+escapeHTML(transactionNote(key))+'"></label>'+
+  '<label>Note<textarea name="note" rows="1" maxlength="160" autocomplete="off" '+
+   'placeholder="Add a note">'+escapeHTML(transactionNote(key))+'</textarea></label>'+
   '<div class="transaction-note-actions"><button type="submit" class="btn primary">Save note</button>'+
    '<small role="status" data-note-status></small></div></form>';
 }

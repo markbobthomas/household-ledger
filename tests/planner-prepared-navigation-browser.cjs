@@ -295,7 +295,7 @@ module.exports=(async()=>{
     epoch:window.HouseholdPreparedViewGeneration(),work:window.HouseholdPlannerWorkStats()
    }));
    await noteTrigger.click();
-   await page.locator('.transaction-overlay .transaction-note-form input[name="note"]')
+   await page.locator('.transaction-overlay .transaction-note-form textarea[name="note"]')
     .fill('Inspection and invoice confirmed');
    await page.locator('.transaction-overlay .transaction-note-form button[type="submit"]').click();
    await page.waitForFunction(()=>!document.querySelector('[data-transaction-overlay]'),
@@ -342,9 +342,9 @@ module.exports=(async()=>{
    await page.setViewportSize({width:device.startsWith('iPhone')?390:1280,
     height:device.startsWith('iPhone')?844:900});
    await page.locator('.history-entry .transaction-note-trigger').first().click();
-   assert.equal(await page.locator('.transaction-note-form input[name="note"]').inputValue(),
+   assert.equal(await page.locator('.transaction-note-form textarea[name="note"]').inputValue(),
     'Inspection and invoice confirmed','Saved note reopens for editing');
-   await page.locator('.transaction-note-form input[name="note"]')
+   await page.locator('.transaction-note-form textarea[name="note"]')
     .fill('Updated fictional note');
    await page.locator('.transaction-note-form button[type="submit"]').click();
    await page.waitForFunction(()=>!document.querySelector('[data-transaction-overlay]'),
