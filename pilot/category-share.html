@@ -71,6 +71,7 @@ body{background:#f3f5f7;color:#15202c}
 .review-count{font-variant-numeric:tabular-nums}
 .card{border-color:#cbd5df;border-radius:8px;box-shadow:none}
 h1,.merchant,.amount{color:#172635}
+.amount.credit{color:#18733b}
 .tiny{color:#526071}.muted,.note small,.budget-sub,.budget-meta,.footer{color:#536172}
 .note{background:#f1f4f7;border:1px solid #dce3e9;border-radius:5px}
 .chip{border:1.5px solid #8e9eaf;border-radius:6px;color:#152b3f;background:#fff;min-height:54px}
@@ -411,7 +412,9 @@ async function render(completed=false){
  const item=view.items[index];show('review');
  text('meta',(item.kind==='amazon-item'?'AMAZON ITEM':item.kind==='transaction'?'TRANSACTION':'UPCOMING PAYMENT')+' · '+(item.date||'Date not set'));
  appendRefundBadge($('meta'),item);
-  text('merchant',item.merchant);text('amount',money(item.amount));
+ const credit=item.refundStatus==='refund-credit';
+ text('merchant',item.merchant);text('amount',(credit?'+':'')+money(item.amount));
+ $('amount').classList.toggle('credit',credit);
  $('shared-note').value=displayedNote(item.editableNote);text('note-feedback','');
  text('reason',item.splitRefundNeedsReview?item.reason:item.category&&item.category!=='Other'&&item.category!=='Uncategorized'?'Current suggestion: '+item.category:'');
  const itemNotes=Array.isArray(item.notes)?item.notes:
