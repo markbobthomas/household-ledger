@@ -40,6 +40,12 @@ hr{border:0;border-top:1px solid #e6ebe4;margin:24px 0}
 .hide{display:none!important}input.shareurl{font:inherit;width:100%;padding:13px;border:1px solid #cad2c8;border-radius:10px;background:white;color:#323c31;margin:8px 0 12px}
 .footer{text-align:center;font-size:13px;color:#737e71;margin-top:22px}
 .notice{padding:12px 14px;background:#faf1dd;color:#6c4c21;border-radius:10px}
+
+/* Household income threshold is independent of customizable budget colors. */
+.budget-income-warning{margin:10px 0;padding:10px 12px;border:1px solid;border-radius:6px;font-size:14px;font-weight:650;line-height:1.4}
+.budget-income-warning.yellow{background:#fff5cc;border-color:#d3a629;color:#624700}
+.budget-income-warning.red{background:#fff0f0;border-color:#c74040;color:#8b1c1c}
+
 .budget-month-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px;margin:4px 0 10px}
 .budget-month-nav button{min-width:44px;min-height:44px;padding:0;border:1px solid #dce2e8;border-radius:7px;background:#fff;color:#283b4b;font-size:24px;line-height:1;cursor:pointer}
 .budget-month-nav button:disabled{opacity:.35;cursor:default}
@@ -238,7 +244,7 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 <button id="budget-next" type="button" aria-label="Next month" disabled>›</button>
 </div><p id="budget-month-context" class="muted"></p>
 <div class="card"><div class="tiny">BUDGET LEFT</div><div id="budget-total" class="budget-total"></div>
-<div id="budget-sub" class="budget-sub"></div></div>
+<div id="budget-sub" class="budget-sub"></div><p id="budget-income-warning" class="budget-income-warning hide" role="status"></p></div>
 <p class="subhead">Spending by category</p><div id="budget-rows" class="card"></div>
 <p class="muted">Tap a purchase to edit its category or note. Expected expenses remain read-only.</p>
 <button id="budget-back" class="secondary" type="button">Back to categorizing</button>
@@ -247,7 +253,7 @@ button.budget-entry-main:focus-visible{outline:3px solid var(--ledger-transactio
 <p id="budget-error" class="status" role="status"></p></section>
 <section id="error" class="hide"><h1>Link unavailable</h1><p id="errormsg" class="muted">Ask for a new private link.</p></section>
 <p class="lite-share-footer" id="lite-share-footer" hidden><a id="lite-share-link" class="lite-share-link" href="/categorize/manage">Manage sharing</a></p>
-</main><script src="/ledger-presentation.js?v=purchase-splits-v1"></script><script src="/purchase-allocations.js?v=1"></script><script src="/purchase-editor.js?v=inline-v3"></script><script>
+</main><script src="/ledger-presentation.js?v=income-warning-v1"></script><script src="/purchase-allocations.js?v=1"></script><script src="/purchase-editor.js?v=inline-v3"></script><script>
 'use strict';
 // The shared Lite page is usable without sign-in. Read only the public theme
 // tokens, then update its header image, favicon and PWA manifest together.
@@ -523,6 +529,7 @@ async function showBudget(expandedCategories=[],celebrate=false,requestedMonth=b
  if(entering)window.scrollTo(0,0);
  if(celebrate&&entering)startReward();else hideReward();
  text('budget-total','Loading…');text('budget-sub','');$('budget-rows').replaceChildren();
+ $('budget-income-warning').className='budget-income-warning hide';text('budget-income-warning','');
  text('budget-error','');
  try{
   const result=await api('/api/share/budget'+(requestedMonth?'?month='+encodeURIComponent(requestedMonth):''),undefined,true);
@@ -541,6 +548,9 @@ async function showBudget(expandedCategories=[],celebrate=false,requestedMonth=b
    signedMoney(result.spentCents/100)+' posted'+
    (result.pendingCents?' · '+signedMoney(result.pendingCents/100)+' pending':'')+
    (result.expectedIncluded?' · '+signedMoney(result.expectedCents/100)+' expected':''));
+  const incomeWarning=['red','yellow'].includes(result.incomeWarning)?result.incomeWarning:null;
+  if(incomeWarning){$('budget-income-warning').className='budget-income-warning '+incomeWarning;
+   text('budget-income-warning',presentation.budgetIncomeWarningText(incomeWarning));}
   if(!result.expectedIncluded)text('budget-error','Future expected expenses are temporarily unavailable; only posted and pending spending is shown.');
   for(const item of result.rows||[]){
    const over=item.targetCents!==null&&item.usedCents>item.targetCents;
