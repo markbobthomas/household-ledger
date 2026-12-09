@@ -64,3 +64,23 @@ const sum={};for(const x of result.values())for(const part of x.parts)sum[part.c
 assert.deepEqual(sum,{Shopping:-4000,Groceries:-6023});
 assert.equal([...result.values()].some(x=>x.needsReview),false);
 console.log('PASS shared Full/Lite presentation and manual split refund attribution');
+
+// Fictional alternating payroll: one amount per stream, never three deposits.
+const pay=(id,anchorDate,amount)=>({id,anchorDate,amount,kind:'event',type:'income',frequency:'every-4-weeks'});
+const payroll=[pay('a','2026-11-06',2300.01),pay('b','2026-11-20',2700.02)];
+const estimate=P.monthlyPaycheckIncome(payroll);
+assert.deepEqual(estimate,{paychecksCents:[230001,270002],monthlyCents:500003});
+assert.deepEqual(P.monthlyPaycheckIncome([...payroll,{...pay('bonus','2026-11-20',1000),frequency:'annual'}]),estimate);
+assert.equal(P.monthlyPaycheckIncome([payroll[0]]),null);
+assert.equal(P.monthlyPaycheckIncome([...payroll,pay('c','2026-11-13',300)]),null);
+assert.equal(P.monthlyPaycheckIncome([payroll[0],pay('b','2026-11-07',2700)]),null);
+assert.equal(P.monthlyPaycheckIncome([payroll[0],pay('b','2026-11-20',-1)]),null);
+const assess=(used,target,months=1)=>P.budgetIncomeWarning({usedCents:used,totalBudgetCents:target,budgetSet:true},estimate,months);
+assert.equal(assess(500003,500003),null);
+assert.equal(assess(499999,500004),'yellow');
+assert.equal(assess(500004,400000),'red');
+assert.equal(assess(500004,600000),'red');
+assert.equal(assess(1000006,1000006,2),null);
+assert.equal(assess(1000007,1000006,2),'red');
+assert.equal(P.budgetIncomeWarning({usedCents:900000,totalBudgetCents:900000,budgetSet:true},null),null);
+console.log('PASS fixed two-paycheck income and budget warning boundaries');
