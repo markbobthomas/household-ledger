@@ -3585,7 +3585,7 @@ function reviewsPage(bundle,s,queue=reviewQueue(bundle,s)){
        transactionTitleWithNote(item.merchant,bankNoteKey(item.accountId||'',item.id)))+
      '<small>'+(item.splitRefundNeedsReview?escapeHTML(item.reason):item.creditKind?'Incoming credit — type needs review':label)+
       (item.suggested?' · Suggested: '+escapeHTML(item.suggested):'')+'</small></span>'+
-     '<strong class="ledger-transaction-amount">'+cash(item.amount)+'</strong>'+
+     '<strong class="ledger-transaction-amount'+(item.isCredit?' incoming':'')+'">'+(item.isCredit?'+':'')+cash(item.amount)+'</strong>'+
      '<span class="ledger-transaction-action" aria-hidden="true">›</span></button>'+
     (item.creditKind?
      '<label class="minimal-control-label"><span class="visually-hidden">Credit type</span>'+
