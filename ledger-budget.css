@@ -149,3 +149,8 @@
   font-size:14px!important
  }
 }
+
+/* Household income threshold is independent of customizable budget colors. */
+.budget-income-warning{margin:10px 0;padding:10px 12px;border:1px solid;border-radius:6px;font-size:14px;font-weight:650;line-height:1.4}
+.budget-income-warning.yellow{background:#fff5cc;border-color:#d3a629;color:#624700}
+.budget-income-warning.red{background:#fff0f0;border-color:#c74040;color:#8b1c1c}
