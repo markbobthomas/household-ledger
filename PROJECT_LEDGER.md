@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+2026-12-09: Lite categorization displays confirmed refund/credit amounts in green with a leading plus sign, using the existing canonical refund-credit flag; original purchases (including refunded purchases) retain normal debit styling. Display-only; no change to classification, access scope, amount or accounting. Browser regression covers refund and subsequent ordinary purchase. Pending checks and deployment for this change. PR #1001 pending review fix passed banking/browser checks and merged `17984336ca2d300a053b5acc3ed69150cc1d72b7`; Render deploy `dep-dccps98u01pc73dg8sbg` reported live, independent HTTP health not verified.
+
 2026-12-09: Pending bank transactions were excluded by the canonical category-review queue. This branch removes the pending-only exclusion for both Lite and Full; adds shared review, confirmation, immutable bank record and verified pending-to-posted category migration regressions. Pending deployment: banking/reconciliation and desktop/mobile checks must pass before merge and Render verification.
 
 PR #1000 corrected per owner: yellow when total spending exceeds budget, red when total spending exceeds income; core and desktop/mobile checks required before merge. Prior #999 canonical overdue outcome merge `7c08903d` confirmed live in Render deploy `dep-dccfcrm7bikc738k4gog`; independent HTTP health not checked.
