@@ -51,7 +51,7 @@ module.exports=(async()=>{
   if(req.headers['x-ledger-share']!==token&&!owner)return json(401,{error:'Link unavailable'});
   if(url.pathname==='/api/share/categorize'&&req.method==='GET')
    return json(200,{revision:server.changedElsewhere?'e'.repeat(64):'f'.repeat(64),categories:['Groceries','Dining','Shopping'],
-    items:[...(server.pending?[{kind:'transaction',id:'fixture-1',
+    items:[...(server.showRefund?[{kind:'transaction',id:'fixture-refund',merchant:'Fictional refund',date:'2026-11-19',amount:12.25,refundStatus:'refund-credit',category:'Other',notes:[],editableNote:''}]:[]),...(server.pending?[{kind:'transaction',id:'fixture-1',
      merchant:'Fictional purchase',date:'2026-11-17',amount:42.25,
      refundStatus:'partially-refunded',refundedAmountCents:1225,
      category:'Other',reason:'Missing category',
@@ -192,6 +192,20 @@ module.exports=(async()=>{
    assert.equal(await page.getByText('Fictional purchase').count(),1);
     assert.match(await page.locator('#meta .refund-badge').innerText(),/Partially refunded.*12\.25/,
      name+': categorization shows partial refunds');
+   assert.equal(await page.locator('#amount').innerText(),'$42.25',name+': partially refunded purchase remains an ordinary debit');
+   assert.equal(await page.locator('#amount').evaluate(el=>getComputedStyle(el).color),'rgb(23, 38, 53)');
+   server.showRefund=true;
+   await page.locator('#reload').click();
+   await page.locator('#review').getByText('Fictional refund',{exact:true}).waitFor();
+   assert.equal(await page.locator('#amount').innerText(),'+$12.25',name+': refund credit has a plus sign');
+   assert.equal(await page.locator('#amount').evaluate(el=>getComputedStyle(el).color),'rgb(24, 115, 59)',name+': refund credit is green');
+   await page.getByRole('button',{name:'Skip for now'}).click();
+   await page.locator('#review').getByText('Fictional purchase',{exact:true}).waitFor();
+   assert.equal(await page.locator('#amount').innerText(),'$42.25');
+   assert.equal(await page.locator('#amount').evaluate(el=>getComputedStyle(el).color),'rgb(23, 38, 53)',name+': debit resets the credit styling');
+   server.showRefund=false;
+   await page.locator('#reload').click();
+   await page.waitForFunction(()=>document.querySelector('#count')?.textContent==='2 left');
    const skipPosition=()=>page.locator('#skip').evaluate(el=>{
     const rect=el.getBoundingClientRect();
     return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,
