@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+2026-12-09: Follow-up to #1002 (banking and browser checks passed, merged `aba7496b8c4a9cdbf2d0c9be13d2e9c940f10479`, Render live `dep-dccqeop7lnhs73atnbe0`): previous styling covered only the Lite review card and relied on its refund badge. Expand credit-direction formatting to Lite queue, Lite Budget transaction rows and Full category/credit reviews. Use canonical bank direction and signed budget cents, not merchant text or purchase refund badges; no changes to review eligibility, financial math or permissions. Add real server snapshot and browser regressions. Checks and production verification outstanding.
+
 2026-12-09: Lite categorization displays confirmed refund/credit amounts in green with a leading plus sign, using the existing canonical refund-credit flag; original purchases (including refunded purchases) retain normal debit styling. Display-only; no change to classification, access scope, amount or accounting. Browser regression covers refund and subsequent ordinary purchase. Pending checks and deployment for this change. PR #1001 pending review fix passed banking/browser checks and merged `17984336ca2d300a053b5acc3ed69150cc1d72b7`; Render deploy `dep-dccps98u01pc73dg8sbg` reported live, independent HTTP health not verified.
 
 2026-12-09: Pending bank transactions were excluded by the canonical category-review queue. This branch removes the pending-only exclusion for both Lite and Full; adds shared review, confirmation, immutable bank record and verified pending-to-posted category migration regressions. Pending deployment: banking/reconciliation and desktop/mobile checks must pass before merge and Render verification.
