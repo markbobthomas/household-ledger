@@ -4544,7 +4544,17 @@ document.addEventListener('click',async e=>{
   historyMonthPickerOpen=!historyMonthPickerOpen;
   monthToggle.setAttribute('aria-expanded',String(historyMonthPickerOpen));
   const menu=document.querySelector('[data-history-month-menu]');
-  if(menu)menu.hidden=!historyMonthPickerOpen;
+  if(menu){
+   menu.hidden=!historyMonthPickerOpen;
+   // A chronological Budget list may start years back. Open near its selection
+   // without scrolling the page or changing the report.
+   if(historyMonthPickerOpen&&!menu.querySelector('.history-month-actions')){
+    const list=menu.querySelector('[data-history-month-list]'),
+     selected=list?.querySelector('[data-history-month-option]:checked')?.closest('label');
+    if(list&&selected)list.scrollTop+=selected.getBoundingClientRect().top-list.getBoundingClientRect().top-
+     (list.clientHeight-selected.offsetHeight)/2;
+   }
+  }
   return;
  }
  const monthShortcut=e.target.closest?.('[data-history-month-current],[data-history-month-all]');
