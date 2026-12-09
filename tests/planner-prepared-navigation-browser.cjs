@@ -160,8 +160,7 @@ module.exports=(async()=>{
      'The page-local loader is removed once destination appears');
    };
    await jump('history','history-page');
-   // Full Budget offers past months before future forecasts, and the previous
-   // month shortcut replaces (rather than adds to) the current selection.
+   // Budget lists months chronologically with only checkbox controls.
    const budgetMonthTrigger=page.locator('.history-page [data-history-month-toggle]');
    const budgetMonthBaseline=await page.evaluate(()=>({
     epoch:window.HouseholdPreparedViewGeneration(),work:window.HouseholdPlannerWorkStats()
@@ -170,26 +169,28 @@ module.exports=(async()=>{
    const monthChoices=await page.locator('[data-history-month-option]').evaluateAll(options=>
     options.map(option=>({month:option.value,checked:option.checked})));
    const currentBudgetMonth=monthChoices.find(option=>option.checked).month;
-   const previousBudgetMonth=monthChoices[1].month;
-   assert.equal(monthChoices[0].month,currentBudgetMonth);
-   assert.ok(previousBudgetMonth<currentBudgetMonth,'Prior month is directly below current month');
-   assert.ok(monthChoices[2].month<previousBudgetMonth,'Older months precede future months');
-   const previousBudgetButton=page.locator('[data-history-month-previous]');
-   assert.equal(await previousBudgetButton.getAttribute('data-history-month-previous'),previousBudgetMonth);
-   await previousBudgetButton.click();
-   assert.equal(await budgetMonthTrigger.getAttribute('aria-expanded'),'false');
+   const currentIndex=monthChoices.findIndex(option=>option.month===currentBudgetMonth);
+   assert.ok(currentIndex>=3,'At least three prior months appear above the current month');
+   assert.deepEqual(monthChoices.map(option=>option.month),monthChoices.map(option=>option.month).sort(),
+    'Months are ordered oldest to newest');
+   assert.ok(monthChoices[currentIndex+1].month>currentBudgetMonth,'Future months follow current month');
+   assert.equal(await page.locator('.history-page .history-month-actions').count(),0,
+    'Budget has no redundant month shortcut buttons');
+   const previousBudgetMonth=monthChoices[currentIndex-1].month;
+   const previousBudgetOption=page.locator('[data-history-month-option][value="'+previousBudgetMonth+'"]');
+   const currentBudgetOption=page.locator('[data-history-month-option][value="'+currentBudgetMonth+'"]');
+   await previousBudgetOption.check();
+   assert.equal(await page.locator('[data-history-month-option]:checked').count(),2,
+    'Multi-month Budget remains supported');
+   await currentBudgetOption.uncheck();
+   assert.deepEqual(await page.locator('[data-history-month-option]:checked').evaluateAll(options=>
+    options.map(option=>option.value)),[previousBudgetMonth]);
    const historicalDates=await page.locator('.history-budget-detail-date').evaluateAll(rows=>
     rows.map(row=>row.textContent.slice(0,10)));
    assert.ok(historicalDates.every(date=>date.startsWith(previousBudgetMonth)),
     'Historical Budget contains only the selected prior month');
-   await budgetMonthTrigger.click();
-   assert.deepEqual(await page.locator('[data-history-month-option]:checked').evaluateAll(options=>
-    options.map(option=>option.value)),[previousBudgetMonth]);
-   const currentBudgetOption=page.locator('[data-history-month-option][value="'+currentBudgetMonth+'"]');
    await currentBudgetOption.check();
-   assert.equal(await page.locator('[data-history-month-option]:checked').count(),2,
-    'Multi-month Budget remains supported');
-   await page.locator('[data-history-month-current]').click();
+   await previousBudgetOption.uncheck();
    assert.deepEqual(await page.locator('[data-history-month-option]:checked').evaluateAll(options=>
     options.map(option=>option.value)),[currentBudgetMonth]);
    await budgetMonthTrigger.click();

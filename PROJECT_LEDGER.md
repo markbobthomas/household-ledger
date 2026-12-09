@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+2026-12-09: Owner supersedes #1004 layout: Full Budget month list ascending (past, current, future); remove all three shortcut buttons and retain checkbox multi-select. Other reports and Lite unchanged. #1004 passed banking/browser checks, merged `165760304fcdb4819355b688bfbe59223f36f893`, Render deploy `dep-dccrb2c9v7es73ebaa10` live; independent HTTP health not verified. PR #1005 initial banking checks passed; browser suite found legacy test helpers invoking removed Budget shortcuts. Updated helpers to exercise actual checkbox selection, retaining assertions. Re-run both workflows before merge; deployment outstanding.
+
 2026-12-09: Full Spending Budget historical months moved directly below the current month, with a Previous month shortcut selecting one month and retaining existing checkbox multi-select. At least three previous calendar months are selectable even with sparse history; older bank history and future choices remain. Uses scoped report-only refresh, no bank or forecasting changes. Banking and desktop/iPhone browser checks and Render verification outstanding.
 
 2026-12-09: Follow-up to #1002 (banking and browser checks passed, merged `aba7496b8c4a9cdbf2d0c9be13d2e9c940f10479`, Render live `dep-dccqeop7lnhs73atnbe0`): previous styling covered only the Lite review card and relied on its refund badge. Expand credit-direction formatting to Lite queue, Lite Budget transaction rows and Full category/credit reviews. Use canonical bank direction and signed budget cents, not merchant text or purchase refund badges; no changes to review eligibility, financial math or permissions. Add real server snapshot and browser regressions. Checks and production verification outstanding.
@@ -79,6 +81,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-09: Full Budget chronological checkbox-only selector; remove previous-month handler, keep non-Budget shortcuts and scoped display refresh. Regression checks cover prior/current/future ordering, no shortcuts, previous-month filtering, multi-select and unchanged work counters. Release checks pending.
 
 - 2026-12-09: Full Budget month selector prioritizes historical months; Previous month selects the preceding month without requiring two checkbox changes. Existing multi-month selection, category budgets and accounting preserved. Added browser regressions for historical detail dates, selection and unchanged forecast/history work counters. Release checks pending.
 
