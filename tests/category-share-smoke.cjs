@@ -454,6 +454,23 @@ const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
    'An item that has posted requires a fresh Budget revision');
   const uncatState=structuredClone(sourceState);
   uncatState.ledgerAdjustments.categoryOverrides[pendingTx.id]='Uncategorized';
+  const pendingQueue=shareLogic.snapshot(uncatState);
+  const pendingTask=pendingQueue.items.find(x=>x.id===pendingTx.id&&x.kind==='transaction');
+  assert.ok(pendingTask,'Uncategorized pending purchase is visible in Lite review');
+  const queueChoice={kind:'transaction',id:pendingTx.id,category:'Dining'};
+  assert.ok(shareLogic.selectionIsValid(pendingQueue,queueChoice));
+  const reviewedPending=structuredClone(uncatState);
+  reviewedPending.ledgerAdjustments=shareLogic.change(reviewedPending,queueChoice,pendingQueue.categories);
+  assert.ok(!shareLogic.snapshot(reviewedPending).items.some(x=>x.id===pendingTx.id),
+   'Pending category confirmation immediately clears Lite review');
+  assert.deepEqual(reviewedPending.transactions[pendingTx.id],bankBefore);
+  const postedReview=structuredClone(reviewedPending),replacementId='fictional-queue-posted';
+  delete postedReview.transactions[pendingTx.id];
+  postedReview.transactions[replacementId]={...pendingTx,id:replacementId,pending:false};
+  require('../ledger-data.js').remapTransactionMetadata(postedReview.ledgerAdjustments,pendingTx.accountId,pendingTx.id,replacementId);
+  assert.equal(postedReview.ledgerAdjustments.categoryOverrides[replacementId],'Dining');
+  assert.ok(!shareLogic.snapshot(postedReview).items.some(x=>x.id===replacementId||x.id===pendingTx.id),
+   'Verified replacement keeps the category and does not reopen the review');
   const uncatView=budgetLogic.build(uncatState,{asOf:'2026-11-29'});
   assert.ok(uncatView.categories.includes('Uncategorized'),
    'An uncategorized purchase can retain its category during a Note-only edit');
