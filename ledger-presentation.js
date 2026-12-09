@@ -88,14 +88,13 @@
  };
  const budgetIncomeWarning=(totals,income,months=1)=>{
   const limit=income?.monthlyCents*Math.max(1,Number(months)||1);
-  if(!Number.isSafeInteger(limit)||limit<=0)return null;
-  if(totals.usedCents>limit)return 'red';
-  if(totals.budgetSet&&totals.totalBudgetCents>limit)return 'yellow';
+  if(Number.isSafeInteger(limit)&&limit>0&&totals.usedCents>limit)return 'red';
+  if(totals.budgetSet&&totals.usedCents>totals.totalBudgetCents)return 'yellow';
   return null;
  };
  const budgetIncomeWarningText=severity=>severity==='red'?
   'Spending + expected expenses exceed estimated income.':
-  severity==='yellow'?'Budget targets exceed estimated income.':'';
+  severity==='yellow'?'Spending + expected expenses exceed your budget.':'';
  const budgetLedgerTotals=(amounts={},targets={},months=1)=>{
   const postedCents=Number(amounts.postedCents||0),
    pendingCents=Number(amounts.pendingCents||0),
