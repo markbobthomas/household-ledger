@@ -618,9 +618,15 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    cardEdges.push({bankId:String(bank.id),eventId:String(e.id)});
   }
  }
- const settledCardEvents=new Set(cardEdges.filter(edge=>
+ const cardMatches=cardEdges.filter(edge=>
   cardEdges.filter(x=>x.bankId===edge.bankId).length===1&&
-  cardEdges.filter(x=>x.eventId===edge.eventId).length===1).map(edge=>edge.eventId));
+  cardEdges.filter(x=>x.eventId===edge.eventId).length===1);
+ const settledCardEvents=new Set(cardMatches.map(edge=>edge.eventId));
+ const cardBillLinks=cardMatches.map(edge=>{
+  const e=cardCandidates.find(x=>String(x.id)===edge.eventId),
+   bank=cardRows.find(x=>String(x.id)===edge.bankId);
+  return {...edge,ruleId:String(e.ruleId||''),status:bank.pending?'pending':'posted'};
+ });
  const adjusted=adjustedCandidates.filter(e=>!settledCardEvents.has(String(e.id)));
  const payment=paymentEngine?.build?paymentEngine.build(snapshot,rows,adjusted,prefs,{days,effectiveDate:effective,
   bankBusinessDay:tools.bankBusinessDay}):
@@ -1080,7 +1086,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   postedMatchReview:[...(covered.review||[]),...fallbackPostedReview],
   // Canonical one-to-one matches let Budget count a bank-coded outside
   // transfer as the same confirmed expense, without inventing bank facts.
-  budgetBillMatches:[...(covered.matchedBillLinks||[]),...directBillMatches,
+  budgetBillMatches:[...(covered.matchedBillLinks||[]),...directBillMatches,...cardBillLinks,
    ...pendingPaymentMatches.filter(m=>m.ruleId).map(m=>({
     bankId:String(m.bankId),ruleId:String(m.ruleId),eventId:String(m.id),status:'pending'})),
    ...paymentReconciliations.filter(m=>m.ruleId&&!m.cardId).map(m=>({
