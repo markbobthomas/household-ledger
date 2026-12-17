@@ -549,7 +549,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    rules.some(r=>r.sourceAddedId===e.id))continue;
   if(!valid(e.date)||e.date<asOf||e.date>end||
    // Same-day one-off withdrawals were already settled or included above.
-   e.date===asOf&&e.type==='expense'||ids.has(e.id))continue;
+   e.date===asOf&&e.type==='expense'&&cashIds.has(String(e.accountId))||ids.has(e.id))continue;
   // A one-time explicit payment from the same payee is NOT the recurring
   // schedule. Only an explicitly promoted sourceAddedId replaces that entry.
   const clash=entries.find(a=>a.accountId===e.accountId&&
@@ -583,7 +583,45 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    return date>=asOf&&date<=end?[date===result.date?result:{...result,date}]:[];
   });
  }
- const adjusted=adjust(entries);
+ // Reconcile card activity before statement/autopay calculations. The later
+ // cash reconciliation deliberately excludes credit accounts. Require the
+ // same account, direction, payee, cents and unique nearby occurrence.
+ const adjustedCandidates=adjust(entries),
+  cardIds=new Set(accounts.filter(a=>
+   String(a.accountType||a.type||'').toLowerCase()==='credit').map(a=>String(a.id))),
+  alreadyMatched=new Set([...usedBank,...(covered.matchedBankIds||[])].map(String)),
+  cardCandidates=adjustedCandidates.filter(e=>cardIds.has(String(e.accountId))&&
+   ['expense','refund'].includes(e.type)&&e.date<=add(asOf,3)),
+  compactPayee=s=>norm(s).replace(/\s+/g,''),
+  cardRows=rows.filter(t=>t?.id&&!alreadyMatched.has(String(t.id))&&
+   valid(t.date)&&t.date<=asOf&&t.date>=add(asOf,-6)&&Number(t.amount)>0&&
+   cardIds.has(String(tools.accountRef(t.accountId||t.account,accounts)))&&
+   ['expense','refund'].includes(t.type)&&!t.pairedTransactionId&&!cardSettlementHistory(t)),
+  cardEdges=[];
+ for(const bank of cardRows){
+  const account=String(tools.accountRef(bank.accountId||bank.account,accounts)),
+   name=compactPayee(bank.merchant||bank.name),
+   assigned=tools.historicalScheduleMatches?.(bank,accounts,rules)||[];
+  if(!name)continue;
+  for(const e of cardCandidates){
+   const rule=ruleMap.get(String(e.ruleId));
+   if(String(e.accountId)!==account||e.type!==bank.type||
+    cents(e.amount)!==cents(bank.amount)||
+    assigned.length&&!assigned.some(r=>String(r.id)===String(e.ruleId)))continue;
+   const names=[e.merchant,e._forecastOriginalMerchant,rule?.originalMerchant,
+    ...(rule?.matchNames||[])].map(compactPayee).filter(Boolean);
+   if(!names.includes(name)&&!assigned.some(r=>String(r.id)===String(e.ruleId)))continue;
+   const dates=[e.date,e._seriesDate].filter(valid),
+    gap=e.cadence==='weekly'?2:3;
+   if(!dates.some(d=>Math.abs(diff(bank.date,d))<=gap&&
+    (!rule||tools.postedWithinMatchWindow(rule,bank,d,e.amount,false,true))))continue;
+   cardEdges.push({bankId:String(bank.id),eventId:String(e.id)});
+  }
+ }
+ const settledCardEvents=new Set(cardEdges.filter(edge=>
+  cardEdges.filter(x=>x.bankId===edge.bankId).length===1&&
+  cardEdges.filter(x=>x.eventId===edge.eventId).length===1).map(edge=>edge.eventId));
+ const adjusted=adjustedCandidates.filter(e=>!settledCardEvents.has(String(e.id)));
  const payment=paymentEngine?.build?paymentEngine.build(snapshot,rows,adjusted,prefs,{days,effectiveDate:effective,
   bankBusinessDay:tools.bankBusinessDay}):
   {plans:[],billEvents:[],warnings:[],statements:[],suppressedExpectedIds:[]};
