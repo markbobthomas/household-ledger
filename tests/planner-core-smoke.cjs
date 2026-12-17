@@ -629,9 +629,14 @@ assert(!find(pendingCard,'Blue Cloud').some(e=>e.date==='2026-10-21'),
  'Early pending purchase clears the inferred occurrence before card statements');
 assert(find(pendingCard,'Blue Cloud').some(e=>e.date==='2026-11-21'),
  'Only the matched installment disappears; the next cycle remains');
-const cardStatement=pendingCard.statements?.find(s=>s.cardId==='visa'&&s.periodEnd==='2026-11-18');
-if(cardStatement)assert(!cardStatement.predictedTransactions?.some(t=>t.merchant==='Blue Cloud'),
+const cardStatement=pendingCard.payments.statements.find(s=>s.cardId==='visa'&&s.periodEnd==='2026-11-18');
+assert(cardStatement,'Fixture includes the billing period of the early charge');
+assert(!cardStatement.predictedTransactions.some(t=>t.merchant==='Blue Cloud'),
  'A settled occurrence is not counted again in statement forecasting');
+assert.equal(cardStatement.bankPurchases,24.19,'Pending card activity counts exactly once in the statement');
+const cardBudget=cardCase([cardPosted]);
+assert(cardBudget.budgetBillMatches.some(m=>m.eventId===cardPlan.id&&m.bankId===cardPosted.id),
+ 'Budget receives the same verified one-to-one match as the forecast');
 
 const priorTZ=process.env.TZ;
 try {
