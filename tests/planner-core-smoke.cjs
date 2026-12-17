@@ -597,6 +597,47 @@ const paidDebit=futurePay([tx('debit-posted','2026-11-25',
 assert(!paidDebit.ledger.some(e=>e.merchant==='West Insurance'),
  'The universal settlement guard must preserve existing expense coverage');
 
+// Early card charges must be removed before computing statement debt.
+// All records below are fictional, including the two same-price merchants.
+const cardEarlyDate={...snapshot,asOf:'2026-10-20'};
+const cardPlan={id:'fictional-subscription',date:'2026-10-20',amount:24.19,
+ type:'expense',merchant:'Blue Cloud',accountId:'visa'};
+const cardPosted=tx('fictional-card-posted','2026-10-19','BlueCloud',24.19,'expense','visa');
+const cardCase=(rows,extras=[cardPlan])=>C.materialize(cardEarlyDate,rows,
+ {...cardState.predictions,futureTransactionAdds:extras},T,P,90);
+assert(find(cardCase([]),'Blue Cloud').length===1,
+ 'Unpaid same-day manual card purchase remains predicted');
+for(const pending of [false,true]){
+ const bank={...cardPosted,pending},before=JSON.stringify(bank);
+ assert.equal(find(cardCase([bank]),'Blue Cloud').length,0,
+  'A uniquely matched early card purchase, pending or posted, removes its forecast');
+ assert.equal(JSON.stringify(bank),before,'Source card activity is immutable');
+}
+assert.equal(find(cardCase([{...cardPosted,merchant:'Red Cloud'}]),'Blue Cloud').length,1,
+ 'A different merchant at the same price does not settle the subscription');
+assert.equal(find(cardCase([{...cardPosted,accountId:'checking'}]),'Blue Cloud').length,1,
+ 'A charge from another account never settles this card purchase');
+assert.equal(find(cardCase([cardPosted],[cardPlan,{...cardPlan,id:'second-subscription'}]),'Blue Cloud').length,2,
+ 'One actual charge cannot erase two competing forecasts');
+const inferredCardHistory=[
+ tx('fictional-aug','2026-08-21','Blue Cloud',24.19,'expense','visa'),
+ tx('fictional-sep','2026-09-21','Blue Cloud',24.19,'expense','visa')];
+const inferredCard=(rows)=>C.materialize(cardEarlyDate,rows,cardState.predictions,T,P,90);
+assert(find(inferredCard(inferredCardHistory),'Blue Cloud').some(e=>e.date==='2026-10-21'));
+const pendingCard=inferredCard([...inferredCardHistory,{...cardPosted,pending:true}]);
+assert(!find(pendingCard,'Blue Cloud').some(e=>e.date==='2026-10-21'),
+ 'Early pending purchase clears the inferred occurrence before card statements');
+assert(find(pendingCard,'Blue Cloud').some(e=>e.date==='2026-11-21'),
+ 'Only the matched installment disappears; the next cycle remains');
+const cardStatement=pendingCard.payments.statements.find(s=>s.cardId==='visa'&&s.periodEnd==='2026-11-18');
+assert(cardStatement,'Fixture includes the billing period of the early charge');
+assert(!cardStatement.predictedTransactions.some(t=>t.merchant==='Blue Cloud'),
+ 'A settled occurrence is not counted again in statement forecasting');
+assert.equal(cardStatement.bankPurchases,24.19,'Pending card activity counts exactly once in the statement');
+const cardBudget=cardCase([cardPosted]);
+assert(cardBudget.budgetBillMatches.some(m=>m.eventId===cardPlan.id&&m.bankId===cardPosted.id),
+ 'Budget receives the same verified one-to-one match as the forecast');
+
 const priorTZ=process.env.TZ;
 try {
  for(const zone of ['America/Los_Angeles','Asia/Tokyo','America/New_York']){

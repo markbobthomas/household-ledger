@@ -549,7 +549,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    rules.some(r=>r.sourceAddedId===e.id))continue;
   if(!valid(e.date)||e.date<asOf||e.date>end||
    // Same-day one-off withdrawals were already settled or included above.
-   e.date===asOf&&e.type==='expense'||ids.has(e.id))continue;
+   e.date===asOf&&e.type==='expense'&&cashIds.has(String(e.accountId))||ids.has(e.id))continue;
   // A one-time explicit payment from the same payee is NOT the recurring
   // schedule. Only an explicitly promoted sourceAddedId replaces that entry.
   const clash=entries.find(a=>a.accountId===e.accountId&&
@@ -583,7 +583,157 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    return date>=asOf&&date<=end?[date===result.date?result:{...result,date}]:[];
   });
  }
- const adjusted=adjust(entries);
+ const closeToBank=e=>[e.originalDueDate,e.baseDate,e.anchorDate,
+  e._seriesDate,e.date].some(d=>valid(d)&&d>=add(asOf,-90)&&d<=add(asOf,7));
+ // A deposit/refund can be classified differently by different bank feeds.
+ // Reconciliation uses ACTUAL cash direction first; transaction categories
+ // remain unchanged in bank history and budget reporting.
+ const cashDirectionOf=kind=>kind==='income'||kind==='refund'?'in':
+  kind==='expense'?'out':null;
+ const bankCashDirection=t=>{
+  const kind=tools.bankDirection(t);
+  return kind==='transfer'&&['in','out'].includes(t.cashDirection)?
+   t.cashDirection:cashDirectionOf(kind);
+ };
+ const bankText=t=>String(t.merchant||'')+' '+String(t.description||'');
+ const issuerName=s=>{
+  const v=String(s||'').toLowerCase();
+  return /\b(?:amex|american express)\b/.test(v)?'amex':
+   /\bchase\b/.test(v)?'chase':
+   /\bciti(?:bank)?\b/.test(v)?'citi':
+   /\bdiscover\b/.test(v)?'discover':
+   /\bcapital one\b/.test(v)?'capital-one':
+   /\bbarclays\b/.test(v)?'barclays':'';
+ };
+ const cardDebit=t=>t.accountingKind==='card_payment'||
+  /\b(?:credit\s*(?:card|crd)|cardmember|(?:card|crd)\s*(?:payment|pmt|autopay)|(?:visa|mastercard|amex|discover)\s*(?:payment|pmt|autopay))\b/i.test(bankText(t));
+ const samePayee=(a,b,strict=false)=>{
+  const left=norm(a),right=norm(b);
+  if(!left||!right)return false;
+  if(left===right||left.replace(/\s+/g,'')===right.replace(/\s+/g,''))return true;
+  if(strict)return false;
+  // A generic shared word cannot establish that two payees are identical.
+  // Distinct single-word names can match a longer descriptor, while two
+  // multiword names require at least two significant matching words.
+  const ignore=new Set(['payment','autopay','transfer','monthly','credit','card',
+   'bill','account','scheduled','estimated','fictional','sample','demo',
+   'online','bank','banking','withdrawal','check','checking','ach','debit',
+   'transaction','services','service']);
+  const tokens=s=>[...new Set(s.split(/\s+/).filter(w=>w.length>=4&&!ignore.has(w)))];
+  const words=tokens(left),other=tokens(right);
+  if(!words.length||!other.length)return false;
+  const common=words.filter(w=>other.includes(w));
+  return common.length>=2||common.length===1&&(words.length===1||other.length===1);
+ };
+ const knownBankById=new Map(rows.filter(t=>t?.id).map(t=>[String(t.id),t]));
+ function matchingPairs(candidatesForReconcile,priorBankMatches,eligibleAccounts){
+ const reconciliableRows=rows.filter(t=>t&&t.id&&!priorBankMatches.has(String(t.id))&&
+  valid(t.date)&&t.date<=asOf&&t.date>=add(asOf,-90)&&Number(t.amount)>0&&
+  // Pending and posted are equally real bank activity for matching.
+  // Bank available/current evidence governs only whether the observed cash
+  // should be added to the opening forecast; it does not create a second bill.
+  bankCashDirection(t)&&
+  eligibleAccounts.has(String(tools.accountRef(t.accountId||t.account,accounts))));
+ const pairs=[];
+ for(const bank of reconciliableRows){
+  const from=String(tools.accountRef(bank.accountId||bank.account,accounts)),
+   bankKind=tools.bankDirection(bank),
+   // A bank posting already identified as belonging to a different owner
+   // schedule cannot be borrowed by an unrelated prediction.
+   assignedRules=tools.historicalScheduleMatches?.(bank,accounts,rules)||[];
+  for(const item of candidatesForReconcile){
+   if(item.creditPurchase&&(bank.pairedTransactionId||cardSettlementHistory(bank)||bank.type!==item.direction))continue;
+   if(item.account!==from||
+    cashDirectionOf(item.direction)!==bankCashDirection(bank))continue;
+   // A paired internal transfer is not outside income or a paid bill.
+   // It can settle only a linked movement with the SAME destination account.
+   // Never borrow a transfer between savings/checking to erase salary or rent.
+   if(bank.pairedTransactionId){
+    if(item.kind!=='movement')continue;
+    const counter=knownBankById.get(String(bank.pairedTransactionId)),
+     destination=counter?tools.accountRef(
+      counter.accountId||counter.account,accounts):bank.toAccountId;
+    if(!destination||String(destination)!==String(item.e.toAccountId))continue;
+   }
+   const planned=item.e,ruleId=String(planned.ruleId||planned.recurringRuleId||''),
+    rule=rules.find(r=>String(r.id)===ruleId);
+   if(assignedRules.length&&(!ruleId||
+    !assignedRules.some(r=>String(r.id)===ruleId)))continue;
+   // A carried-forward overdue forecast uses its ORIGINAL unpaid due date
+   // for matching, not the future placeholder date assigned to the carry.
+   // Otherwise a random recent posting could falsely settle an old bill.
+   const reference=(planned._unpostedEstimated?
+    [planned._overdueFrom,planned.originalDueDate,planned.baseDate,
+     planned.anchorDate,planned._seriesDate]:
+    [planned.originalDueDate,planned.baseDate,planned.anchorDate,
+     planned._seriesDate,planned.date]).filter(valid);
+   if(!reference.length)continue;
+   const gap=Math.min(...reference.map(d=>Math.abs(diff(bank.date,d))));
+   // Short streams must never borrow a previous/next installment. Monthly or
+   // four-week deposits can legitimately arrive several business days early.
+   const cadence=planned.cadence||planned.frequency||'',
+    maxGap=bankKind==='income'||bankKind==='refund'?
+     cadence==='weekly'?2:cadence==='biweekly'?4:6:3;
+   if(gap>maxGap)continue;
+   const bounds=rule&&tools.matchWindow?.(rule);
+   if(bounds&&(bounds.customDays||bounds.min!==null||bounds.max!==null)&&
+    !reference.some(d=>tools.postedWithinMatchWindow(rule,bank,d,
+     planned.amount,false,true)))continue;
+   if(item.cardId){
+    if(!cardDebit(bank))continue;
+    const card=accounts.find(a=>String(a.id)===String(item.cardId));
+    const named=issuerName(card?.name),observed=issuerName(bankText(bank));
+    if(named&&observed&&named!==observed)continue;
+    // An issuer-specific bank description is allowed to differ from the
+    // estimated card amount. Without issuer evidence, require a unique
+    // nearby due occurrence; the one-to-one check below enforces this.
+   }else{
+    // General recurring bills already have the mature mortgage/ACH amount
+    // fallback above. In this *second* pass require a merchant identity;
+    // a dollars-and-date-only guess could reuse unrelated same-size debits.
+    const named=[planned.merchant,planned._forecastOriginalMerchant,
+     rule?.originalMerchant,...(rule?.matchNames||[])]
+     .some(name=>samePayee(bank.merchant||bank.name,name,item.creditPurchase)||
+      samePayee(bankText(bank)+' '+String(bank.name||''),name,item.creditPurchase));
+    // Universal posted/forecast reconciliation: verified bank cash can
+    // settle ONE anticipated occurrence regardless of its source (inferred,
+    // confirmed, or one-off), without depending on a stable payee descriptor.
+    // A strict amount match allows early posting across the cadence window.
+    // Small net CREDIT changes are also expected, but never use that relaxed
+    // tolerance to erase a still-owed expense. Account/direction/date,
+    // unique one-to-one assignment and owner-specific windows still apply.
+    const variance=Math.abs(Number(bank.amount)-Number(planned.amount))/
+      Math.max(1,Number(planned.amount)),
+     unchangedAmount=variance<=.005&&gap<=6,
+     changedCashCredit=bankCashDirection(bank)==='in'&&gap<=3&&variance<=.08,
+     strongUnnamed=unchangedAmount||changedCashCredit;
+    // Card accounts contain many incidental equal-price purchases; identity
+    // is required there, while the existing cash fallback is preserved.
+    if((!named&&(item.creditPurchase||!strongUnnamed))||bank.accountingKind==='card_payment')continue;
+   }
+   pairs.push({bank,item,gap});
+  }
+ }
+ return pairs;
+ }
+ const uniqueMatch=(pair,pairs)=>pairs.filter(x=>String(x.bank.id)===String(pair.bank.id)).length===1&&
+  pairs.filter(x=>String(x.item.e.id)===String(pair.item.e.id)).length===1;
+ // One matcher for card purchases, cash events and linked movements.
+ // Card activity must be resolved before statement calculation; cash and
+ // transfers run afterwards because the adapter produces autopay plans.
+ const adjustedCandidates=adjust(entries),
+  cardIds=new Set(accounts.filter(a=>
+   String(a.accountType||a.type||'').toLowerCase()==='credit').map(a=>String(a.id))),
+  alreadyMatched=new Set([...usedBank,...(covered.matchedBankIds||[])].map(String)),
+  cardCandidates=adjustedCandidates.filter(e=>cardIds.has(String(e.accountId))&&
+   ['expense','refund'].includes(e.type)&&closeToBank(e)).map(e=>({
+    e,kind:'event',direction:e.type,account:String(e.accountId),creditPurchase:true})),
+  cardPairs=matchingPairs(cardCandidates,alreadyMatched,cardIds),
+  cardMatches=cardPairs.filter(pair=>uniqueMatch(pair,cardPairs)),
+  settledCardEvents=new Set(cardMatches.map(pair=>String(pair.item.e.id))),
+  cardBillLinks=cardMatches.map(({bank,item})=>({bankId:String(bank.id),
+   eventId:String(item.e.id),ruleId:String(item.e.ruleId||''),status:bank.pending?'pending':'posted'}));
+ const adjusted=adjustedCandidates.filter(e=>!settledCardEvents.has(String(e.id)));
  const payment=paymentEngine?.build?paymentEngine.build(snapshot,rows,adjusted,prefs,{days,effectiveDate:effective,
   bankBusinessDay:tools.bankBusinessDay}):
   {plans:[],billEvents:[],warnings:[],statements:[],suppressedExpectedIds:[]};
@@ -665,8 +815,6 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   ...pendingPaymentMatches,...(payment.pendingPaymentMatches||[]),
   ...(payment.statements||[]).flatMap(s=>s.actualPayments||[])
  ].map(m=>String(m.bankId||m.id||'')));
- const closeToBank=e=>[e.originalDueDate,e.baseDate,e.anchorDate,
-  e._seriesDate,e.date].some(d=>valid(d)&&d>=add(asOf,-90)&&d<=add(asOf,7));
  // Every settled cash movement (in OR out) must be reconciled once against
  // the bank balance. Early payroll and refunds need the same protection as
  // debits; a pending deposit is NOT proof of money in the current balance.
@@ -679,45 +827,6 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    cardId:accounts.find(a=>String(a.id)===String(e.toAccountId)&&
     String(a.accountType||a.type).toLowerCase()==='credit')?.id||null}))
  ];
- // A deposit/refund can be classified differently by different bank feeds.
- // Reconciliation uses ACTUAL cash direction first; transaction categories
- // remain unchanged in bank history and budget reporting.
- const cashDirectionOf=kind=>kind==='income'||kind==='refund'?'in':
-  kind==='expense'?'out':null;
- const bankCashDirection=t=>{
-  const kind=tools.bankDirection(t);
-  return kind==='transfer'&&['in','out'].includes(t.cashDirection)?
-   t.cashDirection:cashDirectionOf(kind);
- };
- const bankText=t=>String(t.merchant||'')+' '+String(t.description||'');
- const issuerName=s=>{
-  const v=String(s||'').toLowerCase();
-  return /\b(?:amex|american express)\b/.test(v)?'amex':
-   /\bchase\b/.test(v)?'chase':
-   /\bciti(?:bank)?\b/.test(v)?'citi':
-   /\bdiscover\b/.test(v)?'discover':
-   /\bcapital one\b/.test(v)?'capital-one':
-   /\bbarclays\b/.test(v)?'barclays':'';
- };
- const cardDebit=t=>t.accountingKind==='card_payment'||
-  /\b(?:credit\s*(?:card|crd)|cardmember|(?:card|crd)\s*(?:payment|pmt|autopay)|(?:visa|mastercard|amex|discover)\s*(?:payment|pmt|autopay))\b/i.test(bankText(t));
- const samePayee=(a,b)=>{
-  const left=norm(a),right=norm(b);
-  if(!left||!right)return false;
-  if(left===right)return true;
-  // A generic shared word cannot establish that two payees are identical.
-  // Distinct single-word names can match a longer descriptor, while two
-  // multiword names require at least two significant matching words.
-  const ignore=new Set(['payment','autopay','transfer','monthly','credit','card',
-   'bill','account','scheduled','estimated','fictional','sample','demo',
-   'online','bank','banking','withdrawal','check','checking','ach','debit',
-   'transaction','services','service']);
-  const tokens=s=>[...new Set(s.split(/\s+/).filter(w=>w.length>=4&&!ignore.has(w)))];
-  const words=tokens(left),other=tokens(right);
-  if(!words.length||!other.length)return false;
-  const common=words.filter(w=>other.includes(w));
-  return common.length>=2||common.length===1&&(words.length===1||other.length===1);
- };
  // Confirmed recurring rules already received their own posted-bank evidence
  // above. A later generic fallback must not reuse that bank debit to clear a
  // second independent same-payee schedule (house / garden, multiple loans).
@@ -758,90 +867,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   if(debits>0&&(netReconciled||-delta+1>=debits))
    heldAccounts.add(aid);
  }
- const knownBankById=new Map(rows.filter(t=>t?.id).map(t=>[String(t.id),t]));
- const reconciliableRows=rows.filter(t=>t&&t.id&&!priorBankMatches.has(String(t.id))&&
-  valid(t.date)&&t.date<=asOf&&t.date>=add(asOf,-90)&&Number(t.amount)>0&&
-  // Pending and posted are equally real bank activity for matching.
-  // Bank available/current evidence governs only whether the observed cash
-  // should be added to the opening forecast; it does not create a second bill.
-  bankCashDirection(t)&&
-  cashIds.has(String(tools.accountRef(t.accountId||t.account,accounts))));
- const pairs=[];
- for(const bank of reconciliableRows){
-  const from=String(tools.accountRef(bank.accountId||bank.account,accounts)),
-   bankKind=tools.bankDirection(bank),
-   // A bank posting already identified as belonging to a different owner
-   // schedule cannot be borrowed by an unrelated prediction.
-   assignedRules=tools.historicalScheduleMatches?.(bank,accounts,rules)||[];
-  for(const item of candidatesForReconcile){
-   if(item.account!==from||
-    cashDirectionOf(item.direction)!==bankCashDirection(bank))continue;
-   // A paired internal transfer is not outside income or a paid bill.
-   // It can settle only a linked movement with the SAME destination account.
-   // Never borrow a transfer between savings/checking to erase salary or rent.
-   if(bank.pairedTransactionId){
-    if(item.kind!=='movement')continue;
-    const counter=knownBankById.get(String(bank.pairedTransactionId)),
-     destination=counter?tools.accountRef(
-      counter.accountId||counter.account,accounts):bank.toAccountId;
-    if(!destination||String(destination)!==String(item.e.toAccountId))continue;
-   }
-   const planned=item.e,ruleId=String(planned.ruleId||planned.recurringRuleId||''),
-    rule=rules.find(r=>String(r.id)===ruleId);
-   if(assignedRules.length&&(!ruleId||
-    !assignedRules.some(r=>String(r.id)===ruleId)))continue;
-   // A carried-forward overdue forecast uses its ORIGINAL unpaid due date
-   // for matching, not the future placeholder date assigned to the carry.
-   // Otherwise a random recent posting could falsely settle an old bill.
-   const reference=(planned._unpostedEstimated?
-    [planned._overdueFrom,planned.originalDueDate,planned.baseDate,
-     planned.anchorDate,planned._seriesDate]:
-    [planned.originalDueDate,planned.baseDate,planned.anchorDate,
-     planned._seriesDate,planned.date]).filter(valid);
-   if(!reference.length)continue;
-   const gap=Math.min(...reference.map(d=>Math.abs(diff(bank.date,d))));
-   // Short streams must never borrow a previous/next installment. Monthly or
-   // four-week deposits can legitimately arrive several business days early.
-   const cadence=planned.cadence||planned.frequency||'',
-    maxGap=bankKind==='income'||bankKind==='refund'?
-     cadence==='weekly'?2:cadence==='biweekly'?4:6:3;
-   if(gap>maxGap)continue;
-   const bounds=rule&&tools.matchWindow?.(rule);
-   if(bounds&&(bounds.customDays||bounds.min!==null||bounds.max!==null)&&
-    !reference.some(d=>tools.postedWithinMatchWindow(rule,bank,d,
-     planned.amount,false,true)))continue;
-   if(item.cardId){
-    if(!cardDebit(bank))continue;
-    const card=accounts.find(a=>String(a.id)===String(item.cardId));
-    const named=issuerName(card?.name),observed=issuerName(bankText(bank));
-    if(named&&observed&&named!==observed)continue;
-    // An issuer-specific bank description is allowed to differ from the
-    // estimated card amount. Without issuer evidence, require a unique
-    // nearby due occurrence; the one-to-one check below enforces this.
-   }else{
-    // General recurring bills already have the mature mortgage/ACH amount
-    // fallback above. In this *second* pass require a merchant identity;
-    // a dollars-and-date-only guess could reuse unrelated same-size debits.
-    const named=[planned.merchant,planned._forecastOriginalMerchant,
-     rule?.originalMerchant,...(rule?.matchNames||[])]
-     .some(name=>samePayee(bankText(bank)+' '+String(bank.name||''),name));
-    // Universal posted/forecast reconciliation: verified bank cash can
-    // settle ONE anticipated occurrence regardless of its source (inferred,
-    // confirmed, or one-off), without depending on a stable payee descriptor.
-    // A strict amount match allows early posting across the cadence window.
-    // Small net CREDIT changes are also expected, but never use that relaxed
-    // tolerance to erase a still-owed expense. Account/direction/date,
-    // unique one-to-one assignment and owner-specific windows still apply.
-    const variance=Math.abs(Number(bank.amount)-Number(planned.amount))/
-      Math.max(1,Number(planned.amount)),
-     unchangedAmount=variance<=.005&&gap<=6,
-     changedCashCredit=bankCashDirection(bank)==='in'&&gap<=3&&variance<=.08,
-     strongUnnamed=unchangedAmount||changedCashCredit;
-    if((!named&&!strongUnnamed)||bank.accountingKind==='card_payment')continue;
-   }
-   pairs.push({bank,item,gap});
-  }
- }
+ const pairs=matchingPairs(candidatesForReconcile,priorBankMatches,cashIds);
  // If a settled deposit could belong to two confirmed streams, retain both
  // until the owner chooses the correct rule. Reuse the existing Review action
  // rather than hide an unexplained duplicate income prediction.
@@ -879,8 +905,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  for(const pair of pairs){
   const id=String(pair.item.e.id),bankId=String(pair.bank.id);
   if(usedPredicted.has(id)||usedActual.has(bankId))continue;
-  if(pairs.filter(x=>String(x.bank.id)===bankId).length!==1||
-   pairs.filter(x=>String(x.item.e.id)===id).length!==1)continue;
+  if(!uniqueMatch(pair,pairs))continue;
   usedPredicted.add(id);usedActual.add(bankId);
   const pending=Boolean(pair.bank.pending),
    held=pending&&bankCashDirection(pair.bank)==='out'&&
@@ -1042,7 +1067,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   postedMatchReview:[...(covered.review||[]),...fallbackPostedReview],
   // Canonical one-to-one matches let Budget count a bank-coded outside
   // transfer as the same confirmed expense, without inventing bank facts.
-  budgetBillMatches:[...(covered.matchedBillLinks||[]),...directBillMatches,
+  budgetBillMatches:[...(covered.matchedBillLinks||[]),...directBillMatches,...cardBillLinks,
    ...pendingPaymentMatches.filter(m=>m.ruleId).map(m=>({
     bankId:String(m.bankId),ruleId:String(m.ruleId),eventId:String(m.id),status:'pending'})),
    ...paymentReconciliations.filter(m=>m.ruleId&&!m.cardId).map(m=>({
