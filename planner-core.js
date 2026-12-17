@@ -607,10 +607,11 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  };
  const cardDebit=t=>t.accountingKind==='card_payment'||
   /\b(?:credit\s*(?:card|crd)|cardmember|(?:card|crd)\s*(?:payment|pmt|autopay)|(?:visa|mastercard|amex|discover)\s*(?:payment|pmt|autopay))\b/i.test(bankText(t));
- const samePayee=(a,b)=>{
+ const samePayee=(a,b,strict=false)=>{
   const left=norm(a),right=norm(b);
   if(!left||!right)return false;
   if(left===right||left.replace(/\s+/g,'')===right.replace(/\s+/g,''))return true;
+  if(strict)return false;
   // A generic shared word cannot establish that two payees are identical.
   // Distinct single-word names can match a longer descriptor, while two
   // multiword names require at least two significant matching words.
@@ -692,8 +693,8 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     // a dollars-and-date-only guess could reuse unrelated same-size debits.
     const named=[planned.merchant,planned._forecastOriginalMerchant,
      rule?.originalMerchant,...(rule?.matchNames||[])]
-     .some(name=>samePayee(bank.merchant||bank.name,name)||
-      samePayee(bankText(bank)+' '+String(bank.name||''),name));
+     .some(name=>samePayee(bank.merchant||bank.name,name,item.creditPurchase)||
+      samePayee(bankText(bank)+' '+String(bank.name||''),name,item.creditPurchase));
     // Universal posted/forecast reconciliation: verified bank cash can
     // settle ONE anticipated occurrence regardless of its source (inferred,
     // confirmed, or one-off), without depending on a stable payee descriptor.
