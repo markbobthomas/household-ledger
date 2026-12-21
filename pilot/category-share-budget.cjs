@@ -112,7 +112,7 @@ function build(state,prepared,requestedMonth=null){
    .map(r=>[String(r.id),r]));
   const seen=new Set();
   for(const event of projection.events||[]){
-   if(event.transferGroupId||event.date<asOf||event.date.slice(0,7)!==month)continue;
+   if(event.bankObservedPending||event.transferGroupId||event.date<asOf||event.date.slice(0,7)!==month)continue;
    // Keep event type fallback identical to Ledger's futureRows() view.
    // Many legitimate projected expenses have no explicit event.type.
    const type=event.type==='transfer'?'transfer':

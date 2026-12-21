@@ -1673,7 +1673,9 @@ function monthlyExpenseRows(bundle,s,month){
    .filter(r=>r.kind!=='movement'&&r.type==='expense'),
   ruleIds=new Set(rules.map(r=>String(r.id))),
   settlements=window.HouseholdPlannerHistory.budgetCardSettlementIds(records),
-  actual=postedScheduledBills(records,s,settlements)
+  links=T.billAssignments(bundle?.budgetBillMatches),
+  future=futureRows(bundle,s),projectedIds=new Set(future.map(row=>row.id)),
+  actual=postedScheduledBills(records,s,settlements,{includePending:true,matches:bundle?.budgetBillMatches})
    .filter(p=>ruleIds.has(String(p.rule.id))),
   first=month+'-01',last=new Date(Date.UTC(Number(month.slice(0,4)),
    Number(month.slice(5,7)),0,12)).toISOString().slice(0,10),
@@ -1689,7 +1691,16 @@ function monthlyExpenseRows(bundle,s,month){
  for(const rule of rules){
   const id=String(rule.id),candidates=T.recurrenceDates(rule,T.shift(lower,-1),upper),
    claimed=new Set();
+  const unassigned=[];
   for(const p of postedByRule.get(id)||[]){
+   const claims=links.get(String(p.row.id)),link=claims?.length===1?claims[0]:null;
+   const prefix='user|'+id+'|';
+   if(link?.ruleId===id&&link.eventId.startsWith(prefix)){
+    const due=link.eventId.slice(prefix.length);
+    claimed.add(due);matchedDates.add(id+'|'+due);
+   }else if(!claims||link&&!link.eventId.startsWith('user|'))unassigned.push(p);
+  }
+  for(const p of unassigned){
    const explicit=(rule.exampleIds||[]).some(v=>String(v)===String(p.row.id));
    const matching=candidates.filter(d=>!claimed.has(d)&&
     T.postedWithinMatchWindow(rule,p.row,d,T.scheduleAmount(rule,d).amount,explicit));
@@ -1704,7 +1715,7 @@ function monthlyExpenseRows(bundle,s,month){
   source:'actual',date:p.row.date,amount:p.amount,
   merchant:p.row.merchant||p.rule.scheduleLabel||p.rule.merchant,
   accountId:T.accountRef(p.row.accountId||p.row.account,accounts),
-  ruleId:String(p.rule.id),bankId:String(p.row.id),status:'Posted'
+  ruleId:String(p.rule.id),bankId:String(p.row.id),status:p.row.pending?'Pending':'Posted'
  }));
  // Only the currently saved recurrence is reconstructable for old months.
  // Unmatched historical due dates are estimates, not asserted bank facts.
@@ -1717,7 +1728,7 @@ function monthlyExpenseRows(bundle,s,month){
      edit=state().predictions?.futureTransactionEdits?.[key],
      date=edit?.date||posting;
     if(date>through||date.slice(0,7)!==month||edit?.skipped||
-       matchedDates.has(String(rule.id)+'|'+due))continue;
+       projectedIds.has('user|'+rule.id+'|'+due)||matchedDates.has(String(rule.id)+'|'+due))continue;
     const skipped=autoSkipped.has('user|'+rule.id+'|'+due);
     const amount=Number(edit?.amount??T.scheduleAmount(rule,due).amount);
     if(!Number.isFinite(amount)||amount<=0)continue;
@@ -1729,14 +1740,15 @@ function monthlyExpenseRows(bundle,s,month){
  }
  // Preserve posted replacement and existing future adjustments without
  // modifying bank data, saved plans or the canonical projection.
- for(const row of futureRows(bundle,s)){
+ for(const row of future){
   if(row.kind!=='event'||row.type!=='expense'||row.date.slice(0,7)!==month||
     row.sourceType==='transfer'||row.sourceType==='income'||row.sourceType==='refund')continue;
   // A modeled external transfer can normalize to an outgoing expense event.
   // Preserve its saved source type instead of accidentally billing it.
   if(row.recurringRuleId&&!ruleIds.has(String(row.recurringRuleId)))continue;
   const rule=rules.find(r=>String(r.id)===String(row.recurringRuleId));
-  if(rule&&actual.some(p=>String(p.rule.id)===String(rule.id)&&
+  if(rule&&row.id?.startsWith('user|'+rule.id+'|')&&matchedDates.has(row.id.slice(5)))continue;
+  if(rule&&actual.some(p=>!links.has(String(p.row.id))&&String(p.rule.id)===String(rule.id)&&
     T.postedWithinMatchWindow(rule,p.row,row.date,row.amount,
      (rule.exampleIds||[]).some(v=>String(v)===String(p.row.id)))))continue;
   rows.push({source:'prediction',date:row.date,amount:Number(row.amount),
