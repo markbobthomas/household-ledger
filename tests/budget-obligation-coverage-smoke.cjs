@@ -163,3 +163,41 @@ assert.equal(ctx.monthlyExpenseRows({overduePayments:[]},{asOf},asOf.slice(0,7))
 const skippedMonth=ctx.monthlyExpenseRows({overduePayments:[{id:'user|'+daycare.id+'|2026-11-08',autoSkipped:true}]},{asOf},asOf.slice(0,7));
 assert.equal(skippedMonth.length,1,'Keep historical rule visible');
 assert.equal(skippedMonth[0].source,'auto-skipped','Monthly bills cannot treat a skipped obligation as unpaid');
+
+// Exercise actual engine output, including duplicate evidence from checking.
+const Core=require('../planner-core.js'),Payments=require('../payment-obligations.js');
+for(const accountId of ['checking','card'])for(const pending of [true,false]){
+ const due='2026-12-01',eventId='user|Winter|'+due;
+ const winter=rule('Winter',due,37,'Utilities',{accountId});
+ const predictions={futureRecurringRules:[winter]};
+ const accts=accounts.map(a=>({...a,accountType:a.type==='depository'?'checking':a.type,current:500,available:500}));
+ const snapshot={accounts:accts,mode:'demo',asOf:due};
+ for(const date of ['2026-11-30',due]){
+  const bank={id:'winter-debit',date,accountId,pending,merchant:winter.merchant,amount:37,type:'expense'};
+  const b=Core.materialize(snapshot,[bank],predictions,T,Payments,60);
+  const links=b.budgetBillMatches;
+  assert.ok(links.some(m=>m.eventId===eventId&&m.bankId===bank.id));
+  const gaps=(billMatches,bankRows=[bank])=>T.budgetObligationGaps({asOf:due,
+   months:new Set(['2026-12']),accounts:accts,predictions,bankRows,
+   countedBankIds:new Set([bank.id]),billMatches});
+  assert.equal(gaps(links).length,0,'A confirmed debit clears exactly its due occurrence across month boundaries');
+  assert.equal(gaps([...links,...links]).length,0,'Repeated evidence of one assignment is consistent');
+  assert.equal(gaps([...links,{...links[0],eventId:'user|Winter|2027-01-01'}]).length,1);
+  assert.equal(gaps(links,[{...bank,accountId:'savings'}]).length,1);
+  if(date<due)assert.equal(gaps([]).length,1,'Never infer an earlier month payment without an exact assignment');
+ }
+}
+const billed={id:'user|Childcare|2026-11-08',kind:'event',type:'expense',
+ recurringRuleId:daycare.id,merchant:daycare.merchant,amount:850,accountId:'checking',date:asOf};
+ctx.futureRows=()=>[billed];
+const rolledMonth=ctx.monthlyExpenseRows({},{asOf},'2026-11');
+assert.equal(rolledMonth.length,1,'Rolled obligation cannot also count as unconfirmed');
+assert.equal(rolledMonth[0].source,'prediction');
+ctx.postedScheduledBills=(_rows,_s,_settlements,options)=>options?.includePending?
+ [{row:{id:'child-bank',date:'2026-11-07',accountId:'checking',pending:true,merchant:daycare.merchant},
+   amount:850,rule:daycare}]:[];
+const actualMonth=ctx.monthlyExpenseRows({budgetBillMatches:[
+ {bankId:'child-bank',eventId:billed.id,ruleId:daycare.id}]},{asOf},'2026-11');
+assert.equal(actualMonth.length,1);
+assert.equal(actualMonth[0].source,'actual');
+assert.equal(actualMonth[0].status,'Pending');

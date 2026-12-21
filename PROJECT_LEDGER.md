@@ -38,7 +38,9 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-2026-12-21 — Budget now honors counted bank matches for the exact recurring occurrence before checking other same-merchant transactions. Full and Lite share this logic. PR #1010. Initial CI exposed a synthetic ID on a pending checking bill. Retained the existing rule/date fallback for synthetic IDs. Full/Lite replay and local budget and ACH regression tests passed. Verify final CI, merge and check Render.
+2026-12-21 — App-wide QA (PR #1011). Budget now accepts a counted, exact prior-month payment and consolidates repeated evidence without guessing between distinct claims. Lite excludes bank-observed cash reserves from spending. Monthly Bills counts a pending or carried installment once. No changes to bank records or the authoritative cash projection. Local core passed (89 scripts), as did 3,136 payment cases and 240 Full/Lite comparisons with three-year balance audits. Next: verify both PR checks, merge and confirm Render health.
+
+PR #1010 passed banking and browser CI and merged at bc837131. Render reported the same live commit.
 
 PR #1009 passed banking and browser checks and merged at eaf5d8df. Render and private health verified on that commit.
 
@@ -91,6 +93,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-21 — App-wide QA (PR #1011). Budget now accepts a counted, exact prior-month payment and consolidates repeated evidence without guessing between distinct claims. Lite excludes bank-observed cash reserves from spending. Monthly Bills counts a pending or carried installment once. No changes to bank records or the authoritative cash projection. Local core passed (89 scripts), as did 3,136 payment cases and 240 Full/Lite comparisons with three-year balance audits. Next: verify both PR checks, merge and confirm Render health.
 
 - 2026-12-21 — Budget now honors counted bank matches for the exact recurring occurrence before checking other same-merchant transactions. Full and Lite share this logic. PR #1010. Initial CI exposed a synthetic ID on a pending checking bill. Retained the existing rule/date fallback for synthetic IDs. Full/Lite replay and local budget and ACH regression tests passed. Verify final CI, merge and check Render.
 

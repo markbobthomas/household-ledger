@@ -183,3 +183,14 @@ assert.equal(postedLite.rows.find(r=>r.name==='Housing').spentCents,234500,
 assert.equal(postedLite.rows.find(r=>r.name==='Housing').usedCents,234500);
 assert.equal(externalRaw.pending,true,'Reporting never mutates pending source bank facts');
 console.log('PASS full and Lite Budget recognize generic recurring ACH and expected due-today bills');
+
+// Cash-only adjustments reserve unreflected pending withdrawals in checking.
+// They must not become expected spending on top of the same actual debit.
+const heldEvent={id:'observed-pending|'+externalId,accountId:'checking',
+ date:liteForecast.asOf,kind:'event',type:'expense',merchant:'Fictional ACH',
+ amount:2345,bankObservedPending:true,source:'bank-observed'};
+const pendingBudget=Lite.build(liteState,{...liteForecast,bundle:{...liteForecast.bundle,
+ projection:{events:[heldEvent]}}});
+assert.equal(pendingBudget.rows.reduce((sum,r)=>sum+r.expectedCents,0),0,
+ 'Cash reserve is not a second Lite expense');
+assert.equal(pendingBudget.rows.reduce((sum,r)=>sum+r.spentCents,0),234500);
