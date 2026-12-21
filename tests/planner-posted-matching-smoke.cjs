@@ -607,6 +607,27 @@ assert.equal(Core.materialize(todaySnap,[],oneOffToday,T,null,45,policy)
 assert.equal(Core.materialize(todaySnap,[],oneOffToday,T,null,45,policy)
  .overduePayments.length,0);
 
+// A date edit can move an originally future installment into the overdue
+// window, or move an originally past one-off back into the future.
+const backdatedRule={...todayRule,id:'backdated-housing',anchorDate:'2026-12-01'};
+const backdated={futureRecurringRules:[backdatedRule],futureTransactionEdits:{
+ [T.keyEvent('user|backdated-housing|2026-12-01','checking')]:{date:'2026-11-25'}
+}};
+const backdatedResult=Core.materialize(todaySnap,[],backdated,T,null,45,policy);
+assert.equal(backdatedResult.ledger.find(x=>x.ruleId===backdatedRule.id).date,today,
+ 'An unpaid installment edited from the future into the past must carry forward');
+assert.equal(backdatedResult.overduePayments.find(x=>x.ruleId===backdatedRule.id).expectedDate,'2026-11-25');
+const postponedOne={futureTransactionAdds:[{id:'fictional-postponed-once',date:'2026-11-24',
+ accountId:'checking',type:'expense',merchant:'Example Water',amount:104.61}],
+ futureTransactionEdits:{[T.keyEvent('fictional-postponed-once','checking')]:{date:'2026-12-03'}}};
+const postponed=Core.materialize(todaySnap,[],postponedOne,T,null,45,policy);
+assert.equal(postponed.ledger.find(x=>x.id==='fictional-postponed-once').date,'2026-12-03',
+ 'A postponed one-off is not lost when its original date passes');
+const broughtForward={futureTransactionAdds:[{...postponedOne.futureTransactionAdds[0],date:'2026-12-03'}],
+ futureTransactionEdits:{[T.keyEvent('fictional-postponed-once','checking')]:{date:today}}};
+const alreadyPaid=Core.materialize(todaySnap,[post('settled-once','Example Water',104.61,today)],broughtForward,T,null,45,policy);
+assert.ok(!alreadyPaid.ledger.some(x=>x.id==='fictional-postponed-once'),
+ 'The original future date cannot resurrect a one-off settled on its edited date');
 const saturdaySnap={...todaySnap,asOf:'2026-11-28'};
 const saturday=Core.materialize(saturdaySnap,[],todayPrefs,T,null,45,policy);
 assert.equal(saturday.ledger.filter(x=>x.ruleId===todayRule.id)[0].date,'2026-11-28',
