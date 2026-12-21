@@ -29,13 +29,15 @@ const plaidClientIdEnding=String(env.PLAID_CLIENT_ID||'').length>=6?
 // view these observations. In particular, distinguish a locally shown stale
 // error from a fresh provider response and show the actual Plaid environment.
 let lastPlaidCall=null,lastSyncAttempt=null,lastRecovery=null;
-const latestSyncAttempt=()=>lastSyncAttempt||state.lastSyncFailure||null;
+const latestSyncAttempt=()=>lastSyncAttempt||state.syncAttempts?.at(-1)||state.lastSyncFailure||null;
+const withSyncAttempt=(attempt)=>[...(Array.isArray(state.syncAttempts)?state.syncAttempts:[]),attempt].slice(-20);
 const bankDiagnostics=()=>({
  environment:plaidEnvironment,deployCommit:deployedCommit,
  requestHost:HOST,clientIdEnding:plaidClientIdEnding,
  lastSyncAttempt:latestSyncAttempt()?{...latestSyncAttempt()}:null,
  lastPlaidCall:lastPlaidCall?{...lastPlaidCall}:null,
- lastRecovery:lastRecovery?{...lastRecovery}:null
+ lastRecovery:lastRecovery?{...lastRecovery}:null,
+ recentSyncAttempts:Array.isArray(state.syncAttempts)?state.syncAttempts.slice(-20):[]
 });
 const stamp=()=>new Date().toISOString();
 const freshState=()=>({items:[],transactions:{},accounts:[],lastSync:null,error:null,ledgerAdjustments:{}});
@@ -279,6 +281,30 @@ async function sync(){
  try{
  if(!state.items.length)throw Error('No connected accounts');
  const stages=[],observedAt=stamp(),allIds=new Set();
+ // At most ONE automatic extra read per refresh, regardless of page or
+ // institution count. No mutation, relinking, cursor reset or retry of a
+ // rejected request field, login failure or explicit rate limit.
+ let transientRetryUsed=false;
+ async function readPlaid(endpoint,body,credentialsInHeaders=false){
+  try{return await plaid(endpoint,body,credentialsInHeaders)}
+  catch(error){
+   const temporary=[500,502,503,504].includes(error.plaidHttpStatus)||
+    (lastPlaidCall?.outcome==='transport_or_response_error'&&
+     ['TypeError','TimeoutError','AbortError'].includes(error.name));
+   if(transientRetryUsed||!temporary||['ITEM_LOGIN_REQUIRED','INVALID_FIELD'].includes(error.plaidCode))
+    throw error;
+   transientRetryUsed=true;
+   await new Promise(resolve=>setTimeout(resolve,500));
+   try{
+    const result=await plaid(endpoint,body,credentialsInHeaders);
+    lastRecovery={at:stamp(),kind:'transient_read',outcome:'recovered'};
+    return result;
+   }catch(retryError){
+    lastRecovery={at:stamp(),kind:'transient_read',outcome:'failed'};
+    throw retryError;
+   }
+  }
+ }
  for(const item of state.items){
   try{
   if(!item.token||!item.accountIds?.length)throw Error('Incomplete connected institution');
@@ -296,7 +322,7 @@ async function sync(){
      for(let n=0;n<100;n++){
       const body={access_token:item.token,
        ...(withCount?{count:500}:{}),...(cursor?{cursor}:{})};
-      const page=await plaid('/transactions/sync',body,credentialsInHeaders);
+      const page=await readPlaid('/transactions/sync',body,credentialsInHeaders);
       if(!Array.isArray(page.added)||!Array.isArray(page.modified)||
        !Array.isArray(page.removed)||typeof page.next_cursor!=='string'||
        typeof page.has_more!=='boolean'||
@@ -366,7 +392,7 @@ async function sync(){
    }else throw error;
   }
   const {cursor,pages}=result;
-  const response=await plaid('/accounts/get',{access_token:item.token});
+  const response=await readPlaid('/accounts/get',{access_token:item.token});
   if(!Array.isArray(response.accounts))throw incompleteBankResponse();
   const selected=[];
   for(const id of item.accountIds){
@@ -471,7 +497,8 @@ async function sync(){
   items:state.items.map(i=>{
    const {syncIssue:_oldIssue,...item}=i;
    return {...item,cursor:stages.find(s=>s.item.id===i.id).cursor,reconnectRequired:false};
-  }),lastSync:observedAt,error:null,lastSyncFailure:null};
+  }),lastSync:observedAt,error:null,lastSyncFailure:null,
+  syncAttempts:withSyncAttempt({at:lastSyncAttempt.at,outcome:'success',retried:transientRetryUsed})};
  committed.forecastObservations=require('./forecast-accuracy.cjs').observe(state.forecastObservations,
   committed.accounts,require('./prepared-forecast.cjs').pacificDate(new Date(observedAt)));
  // Publish source rows, cursors and preference remapping together only after
@@ -486,7 +513,7 @@ async function sync(){
   // the last good bank observation. Never copy provider payloads or errors.
   if(state.items.length){
    const failure={at:lastSyncAttempt.at,outcome:'failed',kind:error.bankResponseIncomplete?'incomplete_response':error.plaidCode?'provider_error':'refresh_failed'};
-   const retained={...state,lastSyncFailure:failure};
+   const retained={...state,lastSyncFailure:failure,syncAttempts:withSyncAttempt(failure)};
    try{await atomicEncryptedWrite(file,retained);state=retained}catch{/* Preserve the original failure and last durable snapshot. */}
   }
   throw error
@@ -2743,7 +2770,7 @@ async function start(port=Number(env.PORT||8788)){
    return respond(404,{error:'Unknown action'});
   }catch(e){
    if(e.plaidCode){
-    return respond(e.plaidCode==='ITEM_LOGIN_REQUIRED'?409:e.plaidCode==='INVALID_FIELD'?502:400,{
+    return respond(e.plaidCode==='ITEM_LOGIN_REQUIRED'?409:e.plaidCode==='INVALID_FIELD'||[500,502,503,504].includes(e.plaidHttpStatus)?502:400,{
      error:e.plaidCode==='ITEM_LOGIN_REQUIRED'?
       'Your bank needs you to sign in again before new transactions can be fetched.':
       e.plaidCode==='INVALID_FIELD'?

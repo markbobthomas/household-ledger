@@ -140,7 +140,7 @@ async function restore({bundle,passphrase,destination,secret}){
   for(const [kind,suffix] of PARTS){
    if(parts[kind]==null)continue;
    const target=path.join(destination,'pilot.enc'+suffix);
-   await fs.writeFile(target,encodeForDisk(parts[kind],secret),{flag:'wx',mode:0o600});
+   await fs.writeFile(target,encodeForDisk(parts[kind],secret),{flag:'wx',mode:0o600,flush:true});
    const checked=decodeExisting(await fs.readFile(target,'utf8'),secret);
    if(JSON.stringify(checked)!==JSON.stringify(parts[kind]))
     throw Error('Isolated restore verification failed');

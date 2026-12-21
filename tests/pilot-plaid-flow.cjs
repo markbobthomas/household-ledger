@@ -421,6 +421,29 @@ const {spawn}=require('node:child_process');
   const recovered=JSON.parse(Buffer.concat([recoveredReader.update(Buffer.from(recoveredEnvelope.data,'base64')),recoveredReader.final()]));
   assert.equal(recovered.lastSyncFailure,null,'Only a successful full refresh clears the durable failure');
   assert.deepEqual((await request('/api/ledger')).data.syncIssues,[],'Successful sync clears the owner warning');
+  // A transient upstream failure may get ONE retry with identical inputs.
+  const beforeTransient=(await request('/api/ledger')).data;
+  fs.writeFileSync(env.PILOT_PARTIAL_PAGE_FILE,'transient_persistent');
+  assert.equal((await request('/api/sync',{})).code,502,'Exhausted upstream retry is a gateway failure');
+  assert.equal(fs.readFileSync(env.PILOT_PARTIAL_PAGE_FILE+'.count','utf8').trim().split('\n').length,2,
+   'Exactly one initial read and one retry are allowed for the entire failed sync');
+  const afterTransient=(await request('/api/ledger')).data;
+  for(const field of ['lastSync','transactions','accounts','adjustments'])
+   assert.deepEqual(afterTransient[field],beforeTransient[field],'Exhausted retry retains '+field);
+  let transientStatus=(await request('/api/status')).data.diagnostics;
+  assert.equal(transientStatus.lastRecovery.kind,'transient_read');
+  assert.equal(transientStatus.lastRecovery.outcome,'failed');
+  fs.writeFileSync(env.PILOT_PARTIAL_PAGE_FILE,'transient_once');
+  assert.equal((await request('/api/sync',{})).code,200,'One transient upstream failure recovers automatically');
+  transientStatus=(await request('/api/status')).data.diagnostics;
+  assert.equal(transientStatus.lastRecovery.kind,'transient_read');
+  assert.equal(transientStatus.lastRecovery.outcome,'recovered');
+  const attempts=transientStatus.recentSyncAttempts;
+  assert.ok(attempts.length>1&&attempts.length<=20,'Sync attempt history is bounded');
+  assert.equal(attempts.at(-2).outcome,'failed');
+  assert.equal(attempts.at(-1).outcome,'success');
+  assert.equal(attempts.at(-1).retried,true);
+  assert.deepEqual((await request('/api/ledger')).data.syncIssues,[]);
   await request('/api/disconnect',{});
   status=await request('/api/status');assert.equal(status.data.connected,false);assert.equal(status.data.transactions.length,0);
   console.log('PASS Plaid Link exchange, one selected account, exact reported bank balances, encrypted token, pending-posted sync and disconnect');
