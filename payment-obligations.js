@@ -146,6 +146,9 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
  const expectedWithdrawal=due=>due<asOf?asOf:postingDate(due);
  if(!date(asOf))throw Error('Missing as-of date');
  const accounts=snapshot.accounts||[],byId=new Map(accounts.map(a=>[String(a.id),a]));
+ // A confirmed recurring purchase still present after bank reconciliation
+ // can post later today, including a missed bill carried to this snapshot.
+ const stillExpected=t=>t.date>asOf||t.date===asOf&&t.source==='user-recurring'&&t.type==='expense';
  const cards=predictions.paymentRules||{},bills=predictions.paymentBills||[];
  const plans=[],billEvents=[],obligations=[],warnings=[],warningActions=[],statements=[],historyStatements=[],suppressedExpectedIds=[],
   cardEstimates=[],paymentDetails=[],pendingPaymentMatches=[];
@@ -167,7 +170,7 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
      String(t.accountId||t.account||'')===String(card.name);
     const entries=(rows,start,end,postedOnly)=>rows.filter(t=>own(t)&&
      t.date>=start&&t.date<=end&&cardActivity(t)&&
-     (!postedOnly||!t.pending&&t.date<=asOf)).map(t=>({
+     (postedOnly?!t.pending&&t.date<=asOf:stillExpected(t))).map(t=>({
       id:String(t.id||''),date:t.date,merchant:String(t.merchant||t.description||'Card transaction'),
       type:t.type,amount:round(Number(t.amount)),source:postedOnly?'posted':'scheduled'
      })).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
@@ -175,7 +178,7 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
      if(when<overdueSince)continue;
      const from=shift(plus(candidate.lastPaymentDate,n),1),
       actual=entries(records,from,when,true),
-      scheduled=entries(expected,from,when,false).filter(t=>t.date>asOf),
+      scheduled=entries(expected,from,when,false),
       raw=round([...actual,...scheduled].reduce((v,t)=>v+
        (t.type==='refund'?-Number(t.amount):Number(t.amount)),0));
      const debt=Number(card.current),
@@ -480,7 +483,7 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
    const pendingRows=records.filter(t=>matchesCard(t)&&t.pending&&
     t.date>=cycleStart&&t.date<=cycleClose&&cardActivity(t));
    const predictedRows=expected.filter(t=>matchesCard(t)&&t.date>=cycleStart&&
-    t.date<=cycleClose&&t.date>asOf&&cardActivity(t));
+    t.date<=cycleClose&&stillExpected(t)&&cardActivity(t));
    const futureCharges=round(predictedRows.reduce((sum,t)=>
     sum+(t.type==='refund'?-Number(t.amount):Number(t.amount)),0));
    const calculated=round(Math.max(0,bankPurchases+futureCharges));
@@ -544,7 +547,7 @@ function build(snapshot,records=[],expected=[],predictions={},options={}){
    // Full current balance means the modeled card debt that would exist at
    // withdrawal, including forecast charges up to that date, minus any earlier
    // planned card payments. It is not a bank-issued payoff quotation.
-   const futureToDue=round(expected.filter(t=>matchesCard(t)&&t.date>asOf&&
+   const futureToDue=round(expected.filter(t=>matchesCard(t)&&stillExpected(t)&&
     t.date<=due&&cardActivity(t)).reduce((sum,t)=>
     sum+(t.type==='refund'?-Number(t.amount):Number(t.amount)),0));
    const currentDebt=Number(card.current);

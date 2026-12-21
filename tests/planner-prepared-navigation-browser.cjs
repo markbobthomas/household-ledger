@@ -25,6 +25,9 @@ module.exports=(async()=>{
     {width:390,height:844}:{width:1280,height:900}});
    const page=await context.newPage(),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
+   // The fictional feed ends October 15. Anchor navigation to that fixture
+   // so its expected rows do not age out of the real recurrence window.
+   await page.clock.setFixedTime(new Date('2026-10-20T12:00:00Z'));
    await page.goto(url,{waitUntil:'load'});
    await page.locator('.summary-page').waitFor({state:'attached'});
    assert.equal(await page.locator('#planner-loading').count(),1,
