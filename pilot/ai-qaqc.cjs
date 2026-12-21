@@ -21,10 +21,11 @@ function inspect(context){
  };
  let unmatched=0,invalid=0;
  const eventKeys=new Map(),represented=new Map(),transfers=new Map();
+ const legKinds=new Set(['card_purchase','card_refund','expense','income','refund','transfer_out','transfer_in']);
  const eventKey=e=>JSON.stringify([String(e.accountId||''),e.date,e.id,e.kind,Number(e.amount)]);
  for(const e of events){
   if(!e||!validDate(e.date)||!finite(e.amount)||e.amount<=0||
-     !byAccount.has(String(e.accountId))){invalid++;continue}
+     !byAccount.has(String(e.accountId))||!legKinds.has(e.kind)){invalid++;continue}
   const key=eventKey(e);
   eventKeys.set(key,(eventKeys.get(key)||0)+1);
   if(e.transferGroupId){
@@ -71,7 +72,8 @@ function inspect(context){
    }
    checks.daysRecomputed++;
    for(const e of p.events){
-    if(!finite(e.amount)||e.amount<0){balanceErrors++;continue}
+    if(!e||!finite(e.amount)||e.amount<0||!legKinds.has(e.kind)||
+       String(e.accountId)!==String(a.id)||e.date!==p.date){balanceErrors++;continue}
     const sign=credit?(['card_purchase','transfer_out'].includes(e.kind)?1:-1):
      (['income','refund','transfer_in'].includes(e.kind)?1:-1);
     current+=sign*cents(e.amount);
@@ -80,24 +82,26 @@ function inspect(context){
     represented.set(key,(represented.get(key)||0)+1);
    }
    const target=credit?current:(available??current);
-   if(!finite(p.balance)||Math.abs(cents(p.balance)-target)>1||
-    finite(p.currentBalance)&&Math.abs(cents(p.currentBalance)-current)>1){
+   if(!finite(p.balance)||cents(p.balance)!==target||
+    !finite(p.currentBalance)||cents(p.currentBalance)!==current){
     balanceErrors++;
     if(balanceErrors<=12)flag('confirmed','Daily balance does not reconcile',
      id+' on '+p.date+': independently rolled balance '+money(target)+
      ', Ledger shows '+(finite(p.balance)?money(cents(p.balance)):'unavailable')+
      '. Source-event signs and opening balance were recomputed.');
    }
-   if(finite(p.income)&&finite(p.outflow)){
-    let inc=0,out=0;
+   {
+    let inc=0,out=0,purchases=0;
     for(const e of p.events){
-     if(!finite(e.amount))continue;
+     if(!e||!finite(e.amount)||e.amount<0||!legKinds.has(e.kind)||
+        String(e.accountId)!==String(a.id)||e.date!==p.date)continue;
      const sign=credit?(['card_purchase','transfer_out'].includes(e.kind)?1:-1):
       (['income','refund','transfer_in'].includes(e.kind)?1:-1);
-     if(credit){if(sign<0)out+=cents(e.amount)}
+     if(credit){if(sign<0)out+=cents(e.amount);else purchases+=cents(e.amount)}
      else if(sign>0)inc+=cents(e.amount);else out+=cents(e.amount);
     }
-    if(Math.abs(cents(p.income)-inc)>1||Math.abs(cents(p.outflow)-out)>1){
+    if(!finite(p.income)||!finite(p.outflow)||!finite(p.purchases)||
+       cents(p.income)!==inc||cents(p.outflow)!==out||cents(p.purchases)!==purchases){
      summaryErrors++;
      if(summaryErrors<=10)flag('confirmed','Daily inflow/outflow subtotal mismatch',
       id+' on '+p.date+': independent event totals '+money(inc)+' incoming and '+
@@ -118,8 +122,8 @@ function inspect(context){
  if(checks.daysUnverifiable)flag('investigate','Some daily calculations could not be independently checked',
   checks.daysUnverifiable+' days have no usable source events or balance anchor. Missing coverage is not a pass.');
  let unmatchedEvents=0;
- for(const [key,count] of eventKeys)
-  if(represented.get(key)!==count)unmatchedEvents+=Math.abs(count-(represented.get(key)||0));
+ for(const key of new Set([...eventKeys.keys(),...represented.keys()]))
+  unmatchedEvents+=Math.abs((eventKeys.get(key)||0)-(represented.get(key)||0));
  if(unmatchedEvents)flag('confirmed','Projected event legs missing or multiplied in daily series',
   unmatchedEvents+' source event-leg occurrences do not match the account/day event lists.');
  const diag=projection.diagnostics||{};
@@ -127,7 +131,7 @@ function inspect(context){
   flag('confirmed','Ledger detected forecast calculation errors',
    diag.balanceMismatches.length+' internal balance mismatches are recorded in canonical diagnostics.');
  if(finite(projection.household?.conservationDifference)&&
-    Math.abs(cents(projection.household.conservationDifference))>1)
+    cents(projection.household.conservationDifference)!==0)
   flag('confirmed','Household transfer conservation failed',
    'Ledger reports a nonzero household money-conservation difference of '+
    money(cents(projection.household.conservationDifference))+'.');
