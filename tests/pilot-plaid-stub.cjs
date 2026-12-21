@@ -76,6 +76,10 @@ global.fetch=async function(url,options){
   case '/transactions/sync':
    if(process.env.PILOT_PARTIAL_PAGE_FILE&&require('node:fs').existsSync(process.env.PILOT_PARTIAL_PAGE_FILE)){
     const fault=require('node:fs').readFileSync(process.env.PILOT_PARTIAL_PAGE_FILE,'utf8');
+    if(fault==='transient_once'||fault==='transient_persistent'){
+     if(fault==='transient_once')require('node:fs').unlinkSync(process.env.PILOT_PARTIAL_PAGE_FILE);
+     return {ok:false,status:503,json:async()=>({error_code:'INTERNAL_SERVER_ERROR'})};
+    }
     const row={transaction_id:'partial',account_id:'acct-1',name:'Fictional payment',amount:10,pending:false,date:'2026-10-19'};
     data={added:[row],modified:[],removed:[],next_cursor:'partial-page',has_more:false};
     if(fault==='pagination')delete data.has_more;
