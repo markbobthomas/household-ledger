@@ -37,6 +37,34 @@ for(const corrupt of [
  const candidate=structuredClone(projection);corrupt(candidate);
  assert.equal(C.auditProjection(candidate).ok,false,'Corrupt forecast must be rejected');
 }
+// A projection can be internally balanced yet omit an entire obligation.
+// Compare the original canonical inputs rather than just derived balances.
+assert.equal(C.auditProjection(projection,ledger).ok,true);
+const omitted=C.project(snapshot,ledger.filter(e=>e.id!=='mortgage'),30);
+assert.equal(C.auditProjection(omitted).ok,true,'A smaller internally consistent projection is not intrinsically corrupt');
+assert.equal(C.auditProjection(omitted,ledger).ok,false,'A missing canonical bill cannot pass even when every balance agrees');
+const doubled=C.project(snapshot,[...ledger,ledger[2]],30);
+assert.equal(C.auditProjection(doubled,[...ledger,ledger[2]]).ok,false,'Repeated exact identity cannot debit twice');
+const separate=[...ledger,{...ledger[2],id:'independent-mortgage'}];
+assert.equal(C.auditProjection(C.project(snapshot,separate,30),separate).ok,true,'Distinct obligations with equal dates and amounts are valid');
+const outside=[...ledger,{...ledger[2],id:'outside',date:'2027-01-01'}];
+assert.equal(C.auditProjection(C.project(snapshot,outside,30),outside).ok,true,'Out-of-horizon entries are intentionally excluded');
+for(const corrupt of [
+ p=>{p.events.splice(0,1);},
+ p=>{p.accounts[0].events.splice(0,1);},
+ p=>{p.series[1].movements=[];},
+ p=>{p.accounts[0].series[1].income+=0.01;},
+ p=>{p.accounts[1].series[4].outflow+=0.01;},
+ p=>{p.accounts[1].series[4].purchases+=0.01;},
+ p=>{p.household.expectedSpending+=0.01;},
+ p=>{p.household.expectedIncome+=0.01;},
+ p=>{p.household.openingCash+=0.01;},
+ p=>{p.household.explainedChange+=0.01;},
+ p=>{p.household.forecastChange+=0.01;}
+]){
+ const candidate=structuredClone(projection);corrupt(candidate);
+ assert.equal(C.auditProjection(candidate,ledger).ok,false,'Independent event-list and subtotal corruption must fail');
+}
 assert.equal(C.auditProjection(null).ok,false);
 const missingCard=structuredClone(snapshot);missingCard.accounts[1].current=null;
 const missingProjection=C.project(missingCard,ledger,30);
@@ -89,5 +117,5 @@ for(let trial=0;trial<64;trial++){
   assert.equal(Math.round(p.accounts[1].series[day].balance*100),debt);
   assert.equal(Math.round(p.series[day].net*100),cash-debt);
  }
- assert.ok(C.auditProjection(p).ok);
+ assert.ok(C.auditProjection(p,entries).ok);
 }
