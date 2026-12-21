@@ -166,6 +166,67 @@ async function paymentScan(tabId,{scrollToLoad=false}={}){
  if(scan.rows.length+scan.refunds.length>100)throw Error('Amazon Payments reported too many transactions for a safe sync.');
  return scan;
 }
+// Accumulate verified rows across dedicated-tab history pages. Never treat a
+// stable first page or missing Next control as verified date-range coverage.
+async function paymentHistory(tabId,floor,withinTime){
+ const rows=new Map(),refunds=new Map(),reviews=new Map();
+ let pages=0,coverage=false,last='',stop='No additional payment page verified';
+ const key=p=>[p.kind,p.transactionDate,p.amountCents,(p.orderIds||[p.orderId]).join('|')].join('|');
+ let scan,visibleCharges=0,visibleRefunds=0;
+ for(let n=0;n<12;n++){
+  withinTime();
+  const page=await paymentScan(tabId,{scrollToLoad:true});
+  const signature=JSON.stringify([...page.rows,...page.refunds].map(key).sort());
+  if(signature===last){stop='Payment page did not advance';break;}
+  last=signature;pages++;
+  for(const row of page.rows)rows.set(key(row),row);
+  for(const row of page.refunds)refunds.set(key(row),row);
+  for(const item of page.reviewDetails||[])reviews.set(JSON.stringify(item),item);
+  visibleCharges=Math.max(visibleCharges,page.visibleCharges||0);
+  visibleRefunds=Math.max(visibleRefunds,page.visibleRefunds||0);
+  scan=page;
+  const all=[...rows.values(),...refunds.values()];
+  if(all.some(row=>row.transactionDate<=floor)){coverage=true;stop='Requested date range reached';break;}
+  if(all.length>=100){stop='100-payment safety limit reached';break;}
+  if(n===11){stop='12-page safety limit reached';break;}
+  const advanced=await chrome.scripting.executeScript({target:{tabId},func:()=>{
+   const control=globalThis.LedgerAmazonPayments.nextControl(document);
+   if(!control)return false;
+   control.click();return true;
+  }});
+  if(!advanced?.[0]?.result)break;
+  await new Promise(resolve=>setTimeout(resolve,1500));
+  const ready=await loaded(tabId,15000);
+  if(!paymentsPage(ready.url))throw Error('Amazon left the Payments page. No Notes were changed.');
+ }
+ if(!scan)throw Error('No readable Amazon payment page');
+ const all=[...rows.values(),...refunds.values()].sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate));
+ if(all.length>100){coverage=false;stop='100-payment safety limit reached';}
+ const selected=all.slice(0,100);
+ return {...scan,rows:selected.filter(p=>p.kind==='charge'),refunds:selected.filter(p=>p.kind==='refund'),
+  pages,coverage,coverageReason:stop,oldest:all.at(-1)?.transactionDate||'',
+  visibleCharges:Math.max(visibleCharges,rows.size),visibleRefunds:Math.max(visibleRefunds,refunds.size),
+  ambiguousCharges:reviews.size,reviewDetails:[...reviews.values()].slice(0,40),
+  combinedCharges:selected.filter(p=>p.orderIds).length};
+}
+async function missingNoteTargets(tabId){
+ try{
+  const out=await chrome.scripting.executeScript({target:{tabId},func:async()=>{
+   const response=await fetch('/api/ledger/amazon-review',{credentials:'same-origin',cache:'no-store'});
+   if(!response.ok)return [];
+   const body=await response.json();
+   return Array.isArray(body.browserTargets)?body.browserTargets:[];
+  }});
+  return Array.isArray(out?.[0]?.result)?out[0].result:[];
+ }catch{return [];}
+}
+function prioritizePayments(rows,targets){
+ const gap=(a,b)=>Math.round((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000);
+ const relevant=p=>targets.some(t=>t.amountCents===p.amountCents&&
+  gap(t.date,p.transactionDate)>=-2&&gap(t.date,p.transactionDate)<=10);
+ return [...rows].sort((a,b)=>Number(relevant(b))-Number(relevant(a))||
+  b.transactionDate.localeCompare(a.transactionDate));
+}
 async function readOrderTitles(orderId){
  let tab=null;
  try{
@@ -242,7 +303,6 @@ async function importPayments(tabId,payments){
 }
 async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=false}={}){
  let amazonTab=null,ledgerTab=null,ownAmazonTab=false,ownLedgerTab=false;
- let preScanned=null;
  const withinTime=()=>{
   if(Date.now()>deadline)throw Error('Amazon scan exceeded eight minutes before saving. No new Notes were confirmed. Review Amazon sign-in or use the ZIP importer.');
  };
@@ -268,38 +328,23 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     'Open your signed-in Ledger site in another Orion tab, return to the Amazon Payments tab, and tap Sync now. No Notes were changed.'};
    await reportStage('Foreground scan: reading visible Amazon Payments…');
   }else{
-   // Two tabs with the same Amazon Payments URL can have very different
-   // lazy-loaded history. Read without scrolling or altering the owner's
-   // tabs, and prefer the one with the broadest VERIFIED charge coverage.
-   await reportStage('Checking already-open Amazon Payments tabs…');
-   let openTabs=[];
-   try{openTabs=await chrome.tabs.query({url:[AMAZON_URL+'*']})}catch{}
-   const options=[];
-   for(const tab of openTabs.filter(t=>paymentsPage(t.url)).slice(0,5)){
-    try{
-     const result=await paymentScan(tab.id);
-     options.push({tab,result});
-    }catch{}
-   }
-   options.sort((a,b)=>(b.result.rows.length+(b.result.refunds?.length||0))-
-      (a.result.rows.length+(a.result.refunds?.length||0))||
-    Number(b.result.visibleCharges||0)-Number(a.result.visibleCharges||0));
-   if(options.length){
-    amazonTab=options[0].tab;preScanned=options[0].result;
-    await reportStage('Using '+preScanned.rows.length+
-     ' verified payments from an already-open Amazon tab…');
-   }else{
-    await reportStage('Opening Amazon Payments…');
-    amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
-    ownAmazonTab=true;
-    const page=await loaded(amazonTab.id);
-    if(!paymentsPage(page.url))throw Error(
-     'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
-   }
+   await reportStage('Opening Amazon Payments history in a dedicated tab…');
+   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
+   ownAmazonTab=true;
+   const page=await loaded(amazonTab.id);
+   if(!paymentsPage(page.url))throw Error(
+    'Amazon needs sign-in or verification. Open Your Payments → Transactions and retry.');
   }
-  const scan=preScanned||(mobile?await bounded(paymentScan(amazonTab.id),18000,
+  const coverageFloor=new Date(Date.now()-47*86400000).toISOString().slice(0,10);
+  const scan=mobile?await bounded(paymentScan(amazonTab.id),18000,
    'Orion did not finish reading visible Amazon Payments. No Notes were changed.'):
-   await paymentScan(amazonTab.id,{scrollToLoad:ownAmazonTab}));
+   await paymentHistory(amazonTab.id,coverageFloor,withinTime);
+  if(mobile){
+   scan.oldest=[...scan.rows,...scan.refunds].map(p=>p.transactionDate).sort()[0]||'';
+   scan.coverage=!!scan.oldest&&scan.oldest<=coverageFloor;
+   scan.coverageReason=scan.coverage?'Requested date range reached':'Foreground page only';
+   scan.pages=1;
+  }
   withinTime();
   await reportStage('Read '+scan.rows.length+' charges and '+
    (scan.refunds?.length||0)+' credited refunds. Checking linked products…');
@@ -312,8 +357,19 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     p.transactionDate>=floor&&p.transactionDate<=ceiling);
   if(!eligibleRows.length)throw Error(
    'The visible Amazon Payments list contains no settlements within the last 47 days.');
+  let targets=[];
+  if(!mobile){
+   ledgerTab=await chrome.tabs.create({url:origin+'/amazon-import',active:false});
+   ownLedgerTab=true;
+   const ready=await loaded(ledgerTab.id);
+   if(!ready.url||new URL(ready.url).origin!==origin||
+      new URL(ready.url).pathname!=='/amazon-import')
+    throw Error('Sign in to your private Ledger in this browser, then retry.');
+   targets=await missingNoteTargets(ledgerTab.id);
+  }
   const maxOrders=mobile?MOBILE_ORDERS:30,
-   ids=[...new Set(eligibleRows.filter(p=>p.kind==='charge').flatMap(p=>p.orderIds||[p.orderId]))].slice(0,maxOrders),
+   ordered=prioritizePayments(eligibleRows.filter(p=>p.kind==='charge'),targets),
+   ids=[...new Set(ordered.flatMap(p=>p.orderIds||[p.orderId]))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
   // order details are unreadable we record incomplete, never invent titles.
@@ -340,14 +396,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   const readable=payments.filter(p=>p.titles.length).length;
   withinTime();
   await reportStage('Sending matching payments to Ledger…');
-  if(!mobile){
-   ledgerTab=await chrome.tabs.create({url:origin+'/amazon-import',active:false});
-   ownLedgerTab=true;
-   const ready=await loaded(ledgerTab.id);
-   if(!ready.url||new URL(ready.url).origin!==origin||
-      new URL(ready.url).pathname!=='/amazon-import')
-    throw Error('Sign in to your private Ledger in this browser, then retry.');
-  }
+
   withinTime();
   if(mobile){
    // iOS may also suspend an existing background Ledger tab. Bring it to
@@ -367,10 +416,12 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    ordersChecked:ids.length,
    productsFound:readable,
    unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
-   notChecked:payments.filter(p=>p.detailStatus==='not-checked').length,
+   notChecked:payments.filter(p=>p.kind==='charge'&&p.detailStatus==='not-checked').length,
+   coverage:scan.coverage,coverageReason:scan.coverageReason,oldest:scan.oldest,pages:scan.pages,orderLimit:maxOrders,
    truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge').flatMap(p=>p.orderIds||[p.orderId])).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
-   possible:Number(saved.possibleMatches||0),exact:Number(saved.confirmedMatches||0),
+   possible:Number(saved.possibleMatches||0),newPossible:Number(saved.newPossibleMatches||0),
+   previouslyNotedPossible:Number(saved.previouslyNotedPossible||0),exact:Number(saved.confirmedMatches||0),
    bankCandidates:Number(saved.eligibleBankCharges||0),
    pendingEligible:Number(saved.pendingEligibleBankCharges||0),
    pendingMatched:Number(saved.pendingMatchedBankCharges||0),
@@ -460,7 +511,9 @@ async function checkNow({foreground=true}={}){
     refundsMatched:result.refundsMatched,refundsUnmatched:result.refundsUnmatched,
     refundsSaved:result.refundsSaved,visibleRefunds:result.visibleRefunds,
     ordersChecked:result.ordersChecked,
-    notes:result.notes,possible:result.possible,unreadable:result.unreadable,
+    notes:result.notes,possible:result.possible,newPossible:result.newPossible,
+    previouslyNotedPossible:result.previouslyNotedPossible,unreadable:result.unreadable,
+    coverage:result.coverage,coverageReason:result.coverageReason,oldest:result.oldest,pages:result.pages,orderLimit:result.orderLimit,
     bankCandidates:result.bankCandidates,pendingEligible:result.pendingEligible,
     pendingMatched:result.pendingMatched,pendingNotesSaved:result.pendingNotesSaved,
     pendingUnmatched:result.pendingUnmatched,postedUnmatched:result.postedUnmatched,

@@ -90,8 +90,10 @@ async function verifyFastPageLoadAndTimeout(){
  const tabs=new Map(),created=[],removed=[],alarmCalls=[],uploads=[];
  let tabCounter=0,listener=null,alarmListener=null,onStartup=null,onInstalled=null,allowAmazon=true,amazonRedirect=false;
  let pauseNextAmazon=false,releaseAmazonPause=null;
- let existingPaymentTabs=[],richTabId=null,expectedPaymentCount=1;
- const richPayment={...payment,orderId:'113-5555555-5555555',amountCents:2951};
+ let existingPaymentTabs=[],expectedPaymentCount=1,historyFixture=false,targets=[];
+ const scannedTabs=[],orderReads=[],historyPage=new Map();
+ const richPayment={...payment,transactionDate:new Date(Date.now()-15*86400000).toISOString().slice(0,10),orderId:'113-5555555-5555555',amountCents:2951};
+ const oldPayment={...payment,transactionDate:new Date(Date.now()-48*86400000).toISOString().slice(0,10),orderId:'113-6666666-6666666',amountCents:2952};
  const fakeChrome={
   runtime:{id:'extension-fixture',onMessage:{addListener(fn){listener=fn}},
    onStartup:{addListener(fn){onStartup=fn}},onInstalled:{addListener(fn){onInstalled=fn}}},
@@ -131,17 +133,28 @@ async function verifyFastPageLoadAndTimeout(){
     assert(['scraper.js','payment-scraper.js'].includes(options.files[0]));
     return [{result:true}];
    }
-   if(tab.url.includes('/cpe/yourpayments/transactions'))return [{result:{
-    complete:true,rows:tab.id===richTabId?[payment,richPayment]:[payment],refunds:[],pages:1,skipped:{}}}];
-   if(tab.url.includes('/gp/your-account/order-details'))return [{result:['Laundry detergent, 50 oz']}];
+   if(tab.url.includes('/cpe/yourpayments/transactions')){
+    const page=historyPage.get(tab.id)||0;
+    if(String(options.func).includes('nextControl')){
+     if(!historyFixture||page>=2)return [{result:false}];
+     historyPage.set(tab.id,page+1);return [{result:true}];
+    }
+    scannedTabs.push(tab.id);
+    return [{result:{complete:true,rows:historyFixture?[payment,richPayment,oldPayment].slice(page,page+1):[payment],
+     refunds:historyFixture?[]:[{...payment,kind:'refund',amountCents:100,status:'credited',orderId:'113-7777777-7777777'}],pages:1,skipped:{}}}];
+   }
+   if(tab.url.includes('/gp/your-account/order-details')){
+    orderReads.push(new URL(tab.url).searchParams.get('orderID'));
+    return [{result:['Laundry detergent, 50 oz']}];
+   }
    if(tab.url.includes('amazon.com'))return [{result:await options.func()}];
    assert(tab.url.startsWith('https://ledger.example.test/amazon-import'));
-   return [{result:await options.func(...options.args)}];
+   return [{result:await options.func(...(options.args||[]))}];
   }}
  };
  const fetch=async(url,options={})=>{
   if(url==='/api/ledger/amazon-review')return {ok:true,
-   headers:{get:k=>k==='x-ledger-revision'?'a'.repeat(64):null}};
+   headers:{get:k=>k==='x-ledger-revision'?'a'.repeat(64):null},json:async()=>({browserTargets:targets})};
   if(url==='/api/ledger/amazon-browser-import'){
    uploads.push({url,options});
    assert.equal(options.method,'POST');
@@ -149,11 +162,12 @@ async function verifyFastPageLoadAndTimeout(){
    assert.equal(options.headers['X-Pilot-Action'],'1');
    assert.equal(options.headers['X-Ledger-Revision'],'a'.repeat(64));
    const body=JSON.parse(options.body);
-   assert.equal(body.payments.length,expectedPaymentCount);
-   assert.equal(body.payments[0].orderId,id);
-   assert.deepEqual(body.payments[0].titles,['Laundry detergent, 50 oz']);
-   assert.equal(body.payments[0].productScope,'order');
-   assert.equal(body.payments[0].detailStatus,'read');
+   const charges=body.payments.filter(p=>p.kind==='charge');
+   assert.equal(charges.length,expectedPaymentCount);
+   assert.equal(charges[0].orderId,id);
+   assert.deepEqual(charges[0].titles,['Laundry detergent, 50 oz']);
+   assert.equal(charges[0].productScope,'order');
+   assert.equal(charges[0].detailStatus,'read');
    return {ok:true,json:async()=>({paymentRows:1,applied:1,savedNotes:1,
     possibleMatches:1,confirmedMatches:0,eligibleBankCharges:1,
     pendingEligibleBankCharges:0,pendingMatchedBankCharges:0,
@@ -189,6 +203,9 @@ async function verifyFastPageLoadAndTimeout(){
  assert.equal(saved.lastAutoError,'');
  assert.equal(saved.lastRunStatus.status,'completed','A completed run must persist explicit completion');
  assert.equal(saved.lastRunStatus.paymentsRead,1);
+ assert.equal(saved.lastRunStatus.notChecked,0,'Refunds do not count against linked-order cap');
+ assert.equal(saved.lastRunStatus.coverage,false,'Short history is explicitly partial');
+ assert.equal(saved.lastRunStatus.pages,1);
  assert.equal(saved.lastRunStatus.notes,1,'Saved Notes are visible even after the popup closes');
  assert.equal(saved.lastRunStatus.bankCandidates,1);
  assert.equal(saved.lastRunStatus.pendingEligible,0);
@@ -260,28 +277,27 @@ async function verifyFastPageLoadAndTimeout(){
  assert.equal(removed.length,beforeRemoved+3,'Desktop closes temporary tabs');
  assert(created.slice(beforeCreated).every(tab=>tab.active===false));
  assert.equal(saved.lastRunStatus.status,'completed');
- // A fresh Amazon tab can show a partial list. Reuse the open
- // Payments tab containing more verified charges without touching the
- // owner's tabs or starting another fresh Amazon history page.
+ // Traverse three explicit pages, retain both in-range charges, and do
+ // not alter or close any existing owner tabs. Prioritize the older missing Note.
  const initialTabs=created.length,initialRemoved=removed.length,initialUploads=uploads.length;
- const shortTab={id:++tabCounter,url:'https://www.amazon.com/cpe/yourpayments/transactions',
+ const ownerTab={id:++tabCounter,url:'https://www.amazon.com/cpe/yourpayments/transactions',
   status:'complete',active:true};
- const richTab={id:++tabCounter,url:shortTab.url,status:'complete',active:false};
- tabs.set(shortTab.id,shortTab);tabs.set(richTab.id,richTab);
- existingPaymentTabs=[shortTab.id,richTab.id];richTabId=richTab.id;
- expectedPaymentCount=2;
- const reuse=await send('LEDGER_AMAZON_CHECK_NOW',{mode:'desktop'});
- assert.equal(reuse.ok,true);
- assert.equal(reuse.paymentsRead,2,'Choose the open Amazon tab with fuller history');
+ tabs.set(ownerTab.id,ownerTab);existingPaymentTabs=[ownerTab.id];
+ historyFixture=true;expectedPaymentCount=2;
+ targets=[{date:richPayment.transactionDate,amountCents:richPayment.amountCents}];
+ const beforeReads=orderReads.length;
+ const history=await send('LEDGER_AMAZON_CHECK_NOW',{mode:'desktop'});
+ assert.equal(history.ok,true);
+ assert.equal(history.paymentsRead,3,'All three pages accumulated including coverage boundary');
+ assert.equal(history.pages,3);
+ assert.equal(history.coverage,true);
+ assert.equal(history.oldest,oldPayment.transactionDate);
  assert.equal(uploads.length,initialUploads+1);
- assert.equal(created.slice(initialTabs).some(t=>t.url.includes('/cpe/yourpayments/transactions')),
-  false,'No new partial Amazon Payments tab should be created');
- assert.equal(created.length,initialTabs+3,'Two order detail reads and one Ledger tab');
- assert.equal(removed.length,initialRemoved+3,'Temporary tabs are closed');
- assert(tabs.has(shortTab.id)&&tabs.has(richTab.id),'Existing owner tabs are preserved');
- existingPaymentTabs=[];richTabId=null;expectedPaymentCount=1;
- tabs.delete(shortTab.id);tabs.delete(richTab.id);
- console.log('Desktop prefers most complete existing Amazon Payments tab PASS');
+ assert.equal(orderReads[beforeReads],richPayment.orderId,'Missing Note takes priority over newer order');
+ assert.equal(created.length,initialTabs+4,'Dedicated Payments, two order details, Ledger');
+ assert.equal(removed.length,initialRemoved+4,'Only temporary tabs close');
+ assert(tabs.has(ownerTab.id)&&!scannedTabs.includes(ownerTab.id),'Owner tab preserved untouched');
+ console.log('Desktop multi-page history, coverage and missing-Note priority PASS');
  console.log('Desktop one-click payment/order/Notes save with auto OFF PASS');
  console.log('Payment-first six-hour Amazon sync: alarm, order details, private save, status, sign-in recovery, disable PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
