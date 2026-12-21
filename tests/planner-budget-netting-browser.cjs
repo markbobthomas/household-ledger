@@ -140,6 +140,15 @@ module.exports=(async()=>{
    const currentBills=await page.locator('.bills-upcoming').innerText();
    assert.match(currentBills,/Fictional Earlier Bill/,
     name+': Upcoming lists the next checking withdrawals');
+   const billTrigger=page.locator('.bills-upcoming-row').filter({hasText:'Fictional Earlier Bill 0'});
+   const forecastKey=await billTrigger.getAttribute('data-open-transaction');
+   assert.ok(forecastKey,name+': Upcoming exposes the canonical forecast key');
+   await billTrigger.click();
+   const forecastForm=page.locator('[data-future-edit-form]');
+   assert.equal(await forecastForm.getAttribute('data-future-edit-form'),forecastKey);
+   const editorFields=await forecastForm.locator('input,select,button').evaluateAll(nodes=>
+    nodes.map(n=>[n.tagName,n.name,n.type,n.textContent,n.value]));
+   await page.locator('.transaction-detail-close').click();
    await page.locator('[data-bills-pane="upcoming"] [data-bills-month]').selectOption('2026-11');
    const novemberBills=await page.locator('.bills-upcoming').innerText();
    assert.match(novemberBills,/Fictional Visa Payment/,
@@ -225,7 +234,19 @@ module.exports=(async()=>{
     rows.reduce((sum,row)=>sum+Number(row.dataset.budgetCents),0));
    assert.equal(itemizedCents,centsOf(await category('Uncategorized')),
     name+': itemized Unassigned amounts reconcile exactly to the Budget total');
-   const edit=details.locator('button.history-budget-edit');
+   const expectedEdit=details.locator('[data-budget-source="expected"] button[data-open-transaction]');
+   assert.equal(await expectedEdit.count(),1,name+': the complete expected Budget row is actionable');
+   assert.equal(await expectedEdit.getAttribute('data-open-transaction'),forecastKey,
+    name+': Budget resolves exactly the same occurrence as Upcoming');
+   await expectedEdit.click();
+   assert.equal(await forecastForm.getAttribute('data-future-edit-form'),forecastKey);
+   assert.deepEqual(await forecastForm.locator('input,select,button').evaluateAll(nodes=>
+    nodes.map(n=>[n.tagName,n.name,n.type,n.textContent,n.value])),editorFields,
+    name+': Budget and Upcoming open the identical forecast editor');
+   assert.equal(await page.locator('.transaction-note-form [name="note"]').count(),1);
+   await page.locator('.transaction-detail-close').click();
+   assert.ok(await details.isVisible(),name+': closing the editor returns to the expanded Budget');
+   const edit=details.locator('button.history-budget-edit[data-history-plan]');
    assert.equal(await edit.count(),1,name+': bank-observed items remain editable');
    assert.match(await edit.first().innerText(),/Fictional Weekend Hardware/,
     name+': the whole Budget transaction row opens full detail, not a tiny Edit button');
