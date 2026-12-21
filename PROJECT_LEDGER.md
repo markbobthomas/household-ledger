@@ -1,6 +1,6 @@
 # Ledger — current project handoff
 
-**Updated:** 2026-12-09 (Pacific)  
+**Updated:** 2026-12-21 (Pacific)  
 **Repo:** [household-ledger](https://github.com/markbobthomas/household-ledger)  
 **Instructions:** [AGENTS.md](AGENTS.md)  
 **Complete history, preserved byte-for-byte:** [archived handoff through 2026-11-26](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md)
@@ -37,6 +37,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 - After each Ledger task update **Current state / Next action** and append one concise dated entry under **Recent decisions and releases**. Archive older entries when the active document approaches ~40 KB, retaining a stable link and chronological history. Avoid rewriting an ever-growing full historical snapshot for each prompt.
 
 ## Current state / Next action
+
+2026-12-21 — Missed recurring card purchases (fix/carry-missed-card-bills). Carry unconfirmed expenses through the existing Review and configurable skip policy, reconcile before statement calculation and include today's surviving recurring purchases in card estimates. No changes to bank facts or saved schedules. Local regression, posted matching, budget and isolated replay passed. Next action is to verify CI, merge and check Render.
 
 2026-12-16: Early card activity reconciliation before statement/autopay calculation. Owner clarified: extend the existing general bank matching and one-to-one assignment helper to credit accounts rather than maintain a separate card matcher. Resolve card activity before the statement adapter and cash/transfers afterward. Require merchant identity for card purchases (avoid unrelated equal-price purchases); retain existing cash matching and pending-balance treatment. Pending and posted bank facts both qualify. Preserve unrelated and future installments, custom match windows and immutable bank rows. Added fictional regressions. Browser checks passed; banking CI caught a shared-token false positive between unrelated merchants. Tightened the shared payee helper to full normalized merchant identity for credit purchases, without changing cash's relaxed matching. Re-run banking CI; merge and Render verification pending. Private transaction not inspected.
 
@@ -87,6 +89,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-21 — Missed recurring card purchases (fix/carry-missed-card-bills). Carry unconfirmed expenses through the existing Review and configurable skip policy, reconcile before statement calculation and include today's surviving recurring purchases in card estimates. No changes to bank facts or saved schedules. Local regression, posted matching, budget and isolated replay passed. Next action is to verify CI, merge and check Render.
 
 - 2026-12-16: Early card activity reconciliation before statement/autopay calculation. Owner clarified: extend the existing general bank matching and one-to-one assignment helper to credit accounts rather than maintain a separate card matcher. Resolve card activity before the statement adapter and cash/transfers afterward. Require merchant identity for card purchases (avoid unrelated equal-price purchases); retain existing cash matching and pending-balance treatment. Pending and posted bank facts both qualify. Preserve unrelated and future installments, custom match windows and immutable bank rows. Added fictional regressions. Browser checks passed; banking CI caught a shared-token false positive between unrelated merchants. Tightened the shared payee helper to full normalized merchant identity for credit purchases, without changing cash's relaxed matching. Re-run banking CI; merge and Render verification pending. Private transaction not inspected.
 

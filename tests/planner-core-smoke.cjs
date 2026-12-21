@@ -638,6 +638,44 @@ const cardBudget=cardCase([cardPosted]);
 assert(cardBudget.budgetBillMatches.some(m=>m.eventId===cardPlan.id&&m.bankId===cardPosted.id),
  'Budget receives the same verified one-to-one match as the forecast');
 
+
+// Confirmed card bills survive a missed date until matched or auto-skipped.
+const lateRule={id:'blue-monthly',kind:'event',type:'expense',merchant:'Blue Cloud',
+ originalMerchant:'Blue Cloud',accountId:'visa',category:'Utility',amount:24.19,
+ anchorDate:'2026-09-15',frequency:'monthly'};
+const lateCard=(rows=[],prefs={})=>C.materialize(cardEarlyDate,[
+ tx('previous-blue','2026-09-16','Blue Cloud',21,'expense','visa'),...rows],
+ {...cardState.predictions,futureRecurringRules:[lateRule],...prefs},T,P,90);
+const overdueCard=lateCard(),lateId='user|blue-monthly|2026-10-15';
+assert.deepEqual(find(overdueCard,'Blue Cloud').slice(0,2).map(e=>e.date),
+ ['2026-10-20','2026-11-15']);
+assert.deepEqual(overdueCard.overduePayments.map(e=>[e.id,e.expectedDate]),
+ [[lateId,'2026-10-15']]);
+const blueStatement=b=>b.payments.statements.find(s=>s.periodEnd==='2026-11-18');
+assert.equal(blueStatement(overdueCard).predictedTransactions.filter(t=>t.merchant==='Blue Cloud').length,2);
+for(const pending of [true,false]){
+ const paidCard=lateCard([{...cardPosted,pending,amount:22}]);
+ assert.equal(paidCard.overduePayments.length,0);
+ assert.equal(find(paidCard,'Blue Cloud')[0].date,'2026-11-15');
+ assert(paidCard.budgetBillMatches.some(m=>m.eventId===lateId&&m.bankId===cardPosted.id));
+}
+assert.equal(lateCard([{...cardPosted,merchant:'Red Cloud'}]).overduePayments.length,1);
+const expiredCard=lateCard([],{overdueSkipDays:5});
+assert.equal(expiredCard.overduePayments[0].autoSkipped,true);
+assert.equal(find(expiredCard,'Blue Cloud')[0].date,'2026-11-15');
+assert.equal(blueStatement(expiredCard).predictedTransactions.filter(t=>t.merchant==='Blue Cloud').length,1);
+
+const reviewKey=overdueCard.overduePayments[0].key;
+const skippedCard=lateCard([],{futureTransactionEdits:{[reviewKey]:{skipped:true}}});
+assert.equal(skippedCard.overduePayments.length,0);
+assert.equal(find(skippedCard,'Blue Cloud')[0].date,'2026-11-15');
+for(const overdueSkipDays of [5,9]){
+ const cash=C.materialize(cardEarlyDate,[],{overdueSkipDays,
+  futureRecurringRules:[{...lateRule,accountId:'checking',anchorDate:'2026-10-15'}]},T,P,90);
+ const outcomes=b=>b.overduePayments.map(o=>[o.expectedDate,o.proposedDate,o.autoSkipped,o.skipDays]);
+ assert.deepEqual(outcomes(lateCard([],{overdueSkipDays})),outcomes(cash));
+}
+
 const priorTZ=process.env.TZ;
 try {
  for(const zone of ['America/Los_Angeles','Asia/Tokyo','America/New_York']){

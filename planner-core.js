@@ -290,11 +290,13 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // if the bank has not posted it, or the future checking projection is too
  // optimistic. Never rewrite the bank observation or the recurrence anchor.
  // Reconcile each independent overdue occurrence over the last 90 days.
- // The configurable cash withdrawal cutoff is applied AFTER bank reconciliation.
+ // The configurable missed expense cutoff is applied AFTER bank reconciliation.
  // A missed obligation rolls one CALENDAR day at a time. At the next
  // daily snapshot it belongs on that day, including Saturday or Sunday.
  // Bank-day adjustment applies only to the original scheduled occurrence.
  const overduePayments=[],overdueCandidates=new Map(),nextPosting=asOf,
+  cardIds=new Set(accounts.filter(a=>
+   String(a.accountType||a.type||'').toLowerCase()==='credit').map(a=>String(a.id))),
   cashIds=new Set(accounts.filter(a=>
    String(a.accountType||a.type||'').toLowerCase()!=='credit')
    .map(a=>String(a.id))),
@@ -306,8 +308,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   const edit=edits[eventKey(tools,e)];
   return valid(edit?.date)?edit.date:expectedPosting(e);
  };
- const isDebit=e=>(e.type==='expense'||e.type==='transfer'&&e.cashDirection==='out')&&
-  e.source==='user-recurring'&&cashIds.has(String(e.accountId))&&valid(e.date)&&
+ const isDebit=e=>(cashIds.has(String(e.accountId))||cardIds.has(String(e.accountId))&&e.type==='expense')&&
+  (e.type==='expense'||e.type==='transfer'&&e.cashDirection==='out')&&
+  e.source==='user-recurring'&&valid(e.date)&&
   !edits[eventKey(tools,e)]?.skipped;
  // An occurrence moved into the future still represents its ORIGINAL bill.
  // A late bank posting may settle that obligation around its original date,
@@ -317,7 +320,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   const revised=edits[eventKey(tools,e)]?.date;
   return valid(revised)?[dueOf(e),expectedPosting(e)]:[dueOf(e)];
  };
- const dueEntries=ownerEntries.filter(e=>isDebit(e)&&
+ const dueEntries=ownerEntries.filter(e=>cashIds.has(String(e.accountId))&&isDebit(e)&&
   postingDates(e).some(d=>d<=asOf&&d>=add(asOf,-90)))
   .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  const bankRows=rows.filter(t=>!t.pending&&valid(t.date)&&t.date<=asOf&&
@@ -430,7 +433,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // Recognize the bank transaction as soon as it exists. Balance-availability
  // evidence decides only whether a separate cash reserve is still needed.
  const pendingPaymentMatches=[],pendingDebitAdjustments=[],
-  pendingDueEntries=ownerEntries.filter(e=>isDebit(e)&&
+  pendingDueEntries=ownerEntries.filter(e=>cashIds.has(String(e.accountId))&&isDebit(e)&&
    postingDates(e).some(d=>d>=add(asOf,-90)&&d<=add(asOf,7)));
  for(const t of pendingRows){
   const account=String(tools.accountRef(t.accountId||t.account,accounts));
@@ -674,7 +677,10 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    const cadence=planned.cadence||planned.frequency||'',
     maxGap=bankKind==='income'||bankKind==='refund'?
      cadence==='weekly'?2:cadence==='biweekly'?4:6:3;
-   if(gap>maxGap)continue;
+   // Late card bills use the same original-date window as missed cash bills.
+   if(item.creditPurchase&&planned._overdueFrom&&rule){
+    if(!tools.postedWithinMatchWindow(rule,bank,planned._overdueFrom,planned.amount,false,true))continue;
+   }else if(gap>maxGap)continue;
    const bounds=rule&&tools.matchWindow?.(rule);
    if(bounds&&(bounds.customDays||bounds.min!==null||bounds.max!==null)&&
     !reference.some(d=>tools.postedWithinMatchWindow(rule,bank,d,
@@ -722,8 +728,6 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // Card activity must be resolved before statement calculation; cash and
  // transfers run afterwards because the adapter produces autopay plans.
  const adjustedCandidates=adjust(entries),
-  cardIds=new Set(accounts.filter(a=>
-   String(a.accountType||a.type||'').toLowerCase()==='credit').map(a=>String(a.id))),
   alreadyMatched=new Set([...usedBank,...(covered.matchedBankIds||[])].map(String)),
   cardCandidates=adjustedCandidates.filter(e=>cardIds.has(String(e.accountId))&&
    ['expense','refund'].includes(e.type)&&closeToBank(e)).map(e=>({
@@ -733,7 +737,19 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   settledCardEvents=new Set(cardMatches.map(pair=>String(pair.item.e.id))),
   cardBillLinks=cardMatches.map(({bank,item})=>({bankId:String(bank.id),
    eventId:String(item.e.id),ruleId:String(item.e.ruleId||''),status:bank.pending?'pending':'posted'}));
- const adjusted=adjustedCandidates.filter(e=>!settledCardEvents.has(String(e.id)));
+ // Apply the same cutoff after matching each account type. Card estimates
+ // must expire before they can increase statement debt or linked autopay.
+ const skipDays=overdueSkipDays(prefs),cutoff=add(asOf,-skipDays);
+ function keepUnmatched(e){
+  const candidate=overdueCandidates.get(String(e.id));
+  if(!candidate||!e._unpostedEstimated||e.bankObservedPending)return true;
+  const autoSkipped=candidate.expectedDate<=cutoff;
+  overduePayments.push({...candidate,merchant:e.merchant,amount:Number(e.amount),
+   accountId:e.accountId,...(autoSkipped?{autoSkipped,skipDays,proposedDate:add(asOf,1)}:{})});
+  return !autoSkipped;
+ }
+ const adjusted=adjustedCandidates.filter(e=>!settledCardEvents.has(String(e.id))&&
+  (!cardIds.has(String(e.accountId))||keepUnmatched(e)));
  const payment=paymentEngine?.build?paymentEngine.build(snapshot,rows,adjusted,prefs,{days,effectiveDate:effective,
   bankBusinessDay:tools.bankBusinessDay}):
   {plans:[],billEvents:[],warnings:[],statements:[],suppressedExpectedIds:[]};
@@ -989,15 +1005,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // pending reconciliation above has already removed/replaced covered rows.
  // Only estimated rolled withdrawals can expire; bank-observed reserves and
  // linked movements remain untouched. Keep the original occurrence key.
- const skipDays=overdueSkipDays(prefs),cutoff=add(asOf,-skipDays);
- finalEvents=finalEvents.filter(e=>{
-  const candidate=overdueCandidates.get(String(e.id));
-  if(!candidate||!e._unpostedEstimated||e.bankObservedPending)return true;
-  const autoSkipped=candidate.expectedDate<=cutoff;
-  overduePayments.push({...candidate,merchant:e.merchant,amount:Number(e.amount),
-   accountId:e.accountId,...(autoSkipped?{autoSkipped,skipDays,proposedDate:add(asOf,1)}:{})});
-  return !autoSkipped;
- });
+ finalEvents=finalEvents.filter(e=>!cashIds.has(String(e.accountId))||keepUnmatched(e));
  // Reuse the existing missed-payment review and skip/ignore controls for
  // card transfers while retaining each original statement's due date.
  for(const p of finalPlans)if(p._unpostedEstimated&&valid(p._overdueFrom)){
