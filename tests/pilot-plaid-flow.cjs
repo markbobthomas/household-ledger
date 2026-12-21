@@ -425,6 +425,8 @@ const {spawn}=require('node:child_process');
   const beforeTransient=(await request('/api/ledger')).data;
   fs.writeFileSync(env.PILOT_PARTIAL_PAGE_FILE,'transient_persistent');
   assert.equal((await request('/api/sync',{})).code,502,'Exhausted upstream retry is a gateway failure');
+  assert.equal(fs.readFileSync(env.PILOT_PARTIAL_PAGE_FILE+'.count','utf8').trim().split('\n').length,2,
+   'Exactly one initial read and one retry are allowed for the entire failed sync');
   const afterTransient=(await request('/api/ledger')).data;
   for(const field of ['lastSync','transactions','accounts','adjustments'])
    assert.deepEqual(afterTransient[field],beforeTransient[field],'Exhausted retry retains '+field);
