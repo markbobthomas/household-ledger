@@ -57,6 +57,18 @@
   return {row:{transactionDate:when,amountCents:values[0],orderId:ids[0],
    kind:'charge',productScope:'order',titles:[]}};
  }
+ // Explicit pending debits may provide provisional products for a pending
+ // bank authorization only. Never promote them to settled charges.
+ function parsePending(block){
+  const match=String(block||'').match(/^([\s\S]*?-\s*\$\s*[\d,]+\.\d{2})\s+Pending\b/i);
+  if(!match||!/\bOrder\s*#/i.test(match[1])||
+     /\b(?:refund|refunded|reversal|returned|charged|authorization|pending)\b/i.test(match[1])||
+     /\+\s*\$/.test(match[1])||
+     (match[1].match(/-\s*\$\s*[\d,]+\.\d{2}\b/g)||[]).length!==1)
+   return {reason:'not-explicit-pending-debit'};
+  const parsed=parsePayment(match[1]);
+  return parsed.row?{row:{...parsed.row,kind:'authorization',status:'pending'}}:parsed;
+ }
  // A real refund is a positive credited settlement, never a return request.
  // Require one order, one amount and one transaction date, not an order total.
  function parseRefund(text,linkedIds=[]){
@@ -108,10 +120,12 @@
   const raw=String(doc?.body?.innerText||doc?.body?.textContent||'').slice(0,240000);
   const bullet=paymentDateAnchor();
   const anchors=[...raw.matchAll(bullet)].slice(0,600);
-  const rows=[],skipped={},blocked=new Set(),combined=[],reviewDetails=[];
+  const rows=[],authorizations=[],skipped={},blocked=new Set(),combined=[],reviewDetails=[];
   let visibleCharges=0,unparsedVisibleCharges=0,ambiguousCharges=0;
   for(let i=0;i<anchors.length;i++){
    const block=raw.slice(anchors[i].index,anchors[i+1]?.index||raw.length).slice(0,1500);
+   const pending=parsePending(block);
+   if(pending.row){authorizations.push(pending.row);continue;}
    if(!/\bCharged\b/i.test(block)||!/\bOrder\s*#/i.test(block)||
       !/\$\s*[\d,]+\.\d{2}/.test(block))continue;
    visibleCharges++;
@@ -147,7 +161,7 @@
    }
    rows.push(parsed.row);
   }
-  return {rows,skipped,visibleCharges,unparsedVisibleCharges,
+  return {rows,authorizations,skipped,visibleCharges,unparsedVisibleCharges,
    ambiguousCharges,blocked:[...blocked],combined,reviewDetails};
  }
  // Only use unambiguous enabled history navigation on the dedicated tab.
@@ -225,6 +239,8 @@
   // No "success" for a signed-in but unreadable page (the prior agent bug).
   // DOM wrappers are sorted by text length during extraction; restore
   // newest-first payment order before choosing up to 30 linked orders.
+  const settledCount=safeRows.length;
+  safeRows.push(...visible.authorizations.filter(p=>!blocked.has(p.transactionDate+'|'+p.amountCents)));
   safeRows.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
    a.orderId.localeCompare(b.orderId)||a.amountCents-b.amountCents);
   refunds.sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate)||
@@ -238,7 +254,7 @@
    complete:(safeRows.length>0||refunds.length>0)&&
     visible.unparsedVisibleCharges===0&&returned.unparsedVisibleRefunds===0&&
     safeRows.length+refunds.length<=MAX_ROWS&&
-    visible.visibleCharges<=safeRows.length+ambiguousCharges&&
+    visible.visibleCharges<=settledCount+ambiguousCharges&&
     returned.visibleRefunds<=refunds.length};
  }
  function scanOrder(doc,id){
@@ -264,7 +280,7 @@
   // >40 products means an incomplete list; do not attach it to any payment.
   return titles.length>40?[]:titles;
  }
- const api={parsePayment,parseRefund,scanPayments,scanOrder,date,money,visibleChargeRows,visibleRefundRows,nextControl};
+ const api={parsePayment,parsePending,parseRefund,scanPayments,scanOrder,date,money,visibleChargeRows,visibleRefundRows,nextControl};
  root.LedgerAmazonPayments=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

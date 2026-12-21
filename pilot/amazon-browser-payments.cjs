@@ -22,12 +22,12 @@ function validate(body,now=new Date()){
      row.transactionDate>ceiling||
      !Number.isSafeInteger(row.amountCents)||row.amountCents<1||row.amountCents>20000000||
      !/^\d{3}-\d{7}-\d{7}$/.test(String(row.orderId||''))||
-     !['charge','refund'].includes(row.kind)||row.productScope!=='order'||
+     !['charge','refund','authorization'].includes(row.kind)||row.productScope!=='order'||
      (row.orderIds!==undefined&&(row.kind!=='charge'||!Array.isArray(row.orderIds)||
       row.orderIds.length<2||row.orderIds.length>5||new Set(row.orderIds).size!==row.orderIds.length||
       row.orderIds[0]!==row.orderId||row.orderIds.some(id=>typeof id!=='string'||!/^\d{3}-\d{7}-\d{7}$/.test(id))||
       row.orderIds.join('|')!==[...row.orderIds].sort().join('|')))||
-     (row.kind==='refund'?row.status!=='credited':row.status!==undefined)||
+     (row.kind==='refund'?row.status!=='credited':row.kind==='authorization'?row.status!=='pending':row.status!==undefined)||
      !['read','unreadable','not-checked'].includes(row.detailStatus||'read')||
      !Array.isArray(row.titles)||row.titles.length>40||
      ((row.detailStatus||'read')==='read'?row.titles.length<1:row.titles.length!==0)||
@@ -37,7 +37,7 @@ function validate(body,now=new Date()){
   if(seen.has(key))continue;seen.add(key);
   payments.push({transactionDate:row.transactionDate,amountCents:row.amountCents,
    orderId:row.orderId,...(row.orderIds?{orderIds:[...row.orderIds]}:{}),kind:row.kind,
-   ...(row.kind==='refund'?{status:'credited'}:{}),productScope:'order',
+   ...(row.kind==='refund'?{status:'credited'}:row.kind==='authorization'?{status:'pending'}:{}),productScope:'order',
    titles:[...new Set(row.titles.map(t=>t.trim()))],
    detailStatus:row.detailStatus||'read'});
  }

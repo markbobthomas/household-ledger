@@ -44,6 +44,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
  if(run?.status==='completed'){
   headline=(run.coverage===false?'Partial scan (Notes save checked)':'Completed')+when(run.finishedAt||data.lastAutoSuccess);
   detail='Payments read: '+Number(run.paymentsRead||0)+
+   (run.authorizationsRead===undefined?'':'\nPending Amazon authorizations read: '+Number(run.authorizationsRead||0))+
    '\nCredited refund rows read: '+Number(run.refundsRead||0)+
    '\nRefunds linked to purchases: '+Number(run.refundsMatched||0)+
    '\nNew refund statuses saved: '+Number(run.refundsSaved||0)+

@@ -2145,9 +2145,7 @@ async function start(port=Number(env.PORT||8788)){
     const open=unnoted.filter(key=>!resolved.has(key));
     const unmatchedDetails=open.map(key=>{
      const tx=byKey.get(key),amountCents=Math.round(Number(tx.amount)*100);
-     const possible=payments.filter(row=>row.kind==='charge'&&row.amountCents===amountCents&&
-      dayGap(tx.date,row.transactionDate)>=-2&&
-      dayGap(tx.date,row.transactionDate)<=10);
+     const possible=payments.filter(row=>cloudAmazon.paymentMatchesBank(row,tx));
      let reason='unverified';
      if(!possible.length)reason='payment-not-read';
      else if(possible.length>1)reason='multiple-payments';

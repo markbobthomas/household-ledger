@@ -32,6 +32,29 @@ assert.equal(V.validate({payments:[row,credited]},now).length,2);
 assert.equal(V.validate({payments:[credited,credited]},now).length,1);
 assert.throws(()=>V.validate({payments:[{...credited,status:'initiated'}]},now));
 
+// A literal pending debit from the visible list is not a settled payment.
+const authPage=P.scanPayments({body:{innerText:'Dec 21, 2026·AMZN Mktp US\nPrime Visa••••0000\nOrder #'+id+'\n-$30.82\nPending\n'+
+ 'Dec 18, 2026·Amazon.com\nOrder #123-4567890-7654321\n-$33.34\nCharged'},querySelectorAll:()=>[]});
+assert.equal(authPage.visibleCharges,1);
+assert.equal(authPage.rows.length,2);
+assert.equal(authPage.rows[0].kind,'authorization');
+assert.equal(authPage.rows[0].status,'pending');
+assert.equal(authPage.rows[0].amountCents,3082);
+assert(authPage.complete);
+assert(!P.parsePending('Dec 21, 2026 Order #'+id+' +$30.82 Pending').row);
+assert(!P.parsePending('Dec 21, 2026 Order #'+id+' -$30.82 -$2.00 Pending').row);
+assert(!P.parsePending('Dec 21, 2026 Order #'+id+' -$30.82 Refund pending').row);
+const authorization={...row,kind:'authorization',status:'pending'};
+assert.equal(V.validate({payments:[authorization]},now)[0].status,'pending');
+assert.throws(()=>V.validate({payments:[{...authorization,status:'credited'}]},now));
+assert.throws(()=>V.validate({payments:[{...authorization,orderIds:[id,'999-2222222-3333333']}]},now));
+const cloud=require('../pilot/amazon-cloud.cjs');
+const authorizedBank={date:today,amount:47.37,pending:true};
+assert(cloud.paymentMatchesBank(authorization,authorizedBank));
+assert(!cloud.paymentMatchesBank(authorization,{...authorizedBank,pending:false}));
+assert(!cloud.paymentMatchesBank(authorization,{...authorizedBank,amount:47.38}));
+assert(!cloud.paymentMatchesBank({...authorization,status:undefined},authorizedBank));
+assert(!cloud.paymentMatchesBank({...authorization,transactionDate:new Date(now.getTime()-3*86400000).toISOString().slice(0,10)},authorizedBank));
 // All 12 months, including abbreviated and full date anchors for both kinds.
 for(const month of ['January','February','March','April','May','June','July','August','September','October','November','December']){
  for(const label of new Set([month,month.slice(0,3)])){
@@ -222,6 +245,9 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal((await req(route,'POST',{payments:[{...row,productScope:'payment'}]},headers)).status,400,
    'Browser cannot claim shipment-level confirmation');
   assert.equal(decrypt(file).amazonCloud.enabled,true,'Invalid report leaves settings untouched');
+  const authAgainstPosted=await req(route,'POST',{payments:[authorization]},headers);
+  assert.equal(authAgainstPosted.status,200);
+  assert.equal(authAgainstPosted.data.savedNotes,0,'Pending Amazon authorization cannot annotate a posted debit');
   const postedGroup={...group,titles:[...row.titles,'Fictional kitchen towels']};
   const post=await req(route,'POST',{payments:[postedGroup]},headers);
   assert.equal(post.status,200,JSON.stringify(post.data));

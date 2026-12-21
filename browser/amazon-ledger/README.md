@@ -1,6 +1,8 @@
 # Ledger Amazon Payments Sync — desktop Chrome / Edge supported; Orion iPhone paused
 
-**Current v0.4.1 — Payment history reliability:** Shared month recognition; dedicated desktop history scan follows explicit next/load-more controls; missing-Note orders prioritized; coverage and new versus previous matches reported. Partial scans do not claim complete history. Refunds no longer count against the order cap. Replace/reload the unpacked extension and verify a signed-in sync. Orion remains paused.
+**Current v0.4.2 — Provisional Amazon authorizations:** Explicit negative Pending payment rows may provide Possible Notes only to a unique pending bank transaction with the same amount and date within two days. They never establish a posted payment, refund, allocation or category. Reload the unpacked extension before use.
+
+**v0.4.1 — Payment history reliability:** Shared month recognition; dedicated desktop history scan follows explicit next/load-more controls; missing-Note orders prioritized; coverage and new versus previous matches reported. Partial scans do not claim complete history. Refunds no longer count against the order cap. Replace/reload the unpacked extension and verify a signed-in sync. Orion remains paused.
 
 **v0.4.0 — Combined payments:** A single explicit Amazon debit containing 2–5 order IDs can match one bank charge. Every linked order must return readable products; the resulting Note remains Possible until checked. Unclear entries report the date, visible amounts and specific reason. Use the existing purchase split editor for known amounts; product titles alone never establish cents. Download and replace/reload the unpacked extension before syncing.
 

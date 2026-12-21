@@ -203,9 +203,9 @@ async function paymentHistory(tabId,floor,withinTime){
  const all=[...rows.values(),...refunds.values()].sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate));
  if(all.length>100){coverage=false;stop='100-payment safety limit reached';}
  const selected=all.slice(0,100);
- return {...scan,rows:selected.filter(p=>p.kind==='charge'),refunds:selected.filter(p=>p.kind==='refund'),
+ return {...scan,rows:selected.filter(p=>p.kind==='charge'||p.kind==='authorization'),refunds:selected.filter(p=>p.kind==='refund'),
   pages,coverage,coverageReason:stop,oldest:all.at(-1)?.transactionDate||'',
-  visibleCharges:Math.max(visibleCharges,rows.size),visibleRefunds:Math.max(visibleRefunds,refunds.size),
+  visibleCharges:Math.max(visibleCharges,[...rows.values()].filter(p=>p.kind==='charge').length),visibleRefunds:Math.max(visibleRefunds,refunds.size),
   ambiguousCharges:reviews.size,reviewDetails:[...reviews.values()].slice(0,40),
   combinedCharges:selected.filter(p=>p.orderIds).length};
 }
@@ -368,7 +368,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    targets=await missingNoteTargets(ledgerTab.id);
   }
   const maxOrders=mobile?MOBILE_ORDERS:30,
-   ordered=prioritizePayments(eligibleRows.filter(p=>p.kind==='charge'),targets),
+   ordered=prioritizePayments(eligibleRows.filter(p=>p.kind==='charge'||p.kind==='authorization'),targets),
    ids=[...new Set(ordered.flatMap(p=>p.orderIds||[p.orderId]))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
@@ -390,7 +390,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     const safeItems=items&&items.length<=40?items:items?[]:undefined;
     return {transactionDate:p.transactionDate,amountCents:p.amountCents,
      orderId:p.orderId,...(p.orderIds?{orderIds:p.orderIds}:{}),kind:p.kind,
-    ...(p.kind==='refund'?{status:'credited'}:{}),productScope:'order',
+    ...(p.kind==='refund'?{status:'credited'}:p.kind==='authorization'?{status:'pending'}:{}),productScope:'order',
     titles:safeItems||[],detailStatus:safeItems?(safeItems.length?'read':'unreadable'):'not-checked'};
   });
   const readable=payments.filter(p=>p.titles.length).length;
@@ -409,16 +409,17 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   }
   await reportStage('Saving matched Notes to Ledger…');
   const saved=await importPayments(ledgerTab.id,payments);
-  return {paymentsRead:scan.rows.length,refundsRead:scan.refunds?.length||0,
+  return {paymentsRead:scan.rows.filter(p=>p.kind==='charge').length,
+   authorizationsRead:scan.rows.filter(p=>p.kind==='authorization').length,refundsRead:scan.refunds?.length||0,
    refundsMatched:Number(saved.refundsMatched||0),
    refundsUnmatched:Number(saved.refundsUnmatched||0),
    refundsSaved:Number(saved.refundsSaved||0),
    ordersChecked:ids.length,
    productsFound:readable,
    unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
-   notChecked:payments.filter(p=>p.kind==='charge'&&p.detailStatus==='not-checked').length,
+   notChecked:payments.filter(p=>p.kind!=='refund'&&p.detailStatus==='not-checked').length,
    coverage:scan.coverage,coverageReason:scan.coverageReason,oldest:scan.oldest,pages:scan.pages,orderLimit:maxOrders,
-   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge').flatMap(p=>p.orderIds||[p.orderId])).size,
+   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge'||p.kind==='authorization').flatMap(p=>p.orderIds||[p.orderId])).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),newPossible:Number(saved.newPossibleMatches||0),
    previouslyNotedPossible:Number(saved.previouslyNotedPossible||0),exact:Number(saved.confirmedMatches||0),
@@ -507,7 +508,7 @@ async function checkNow({foreground=true}={}){
    }
    const finishedAt=new Date().toISOString();
    run={...run,status:'completed',finishedAt,stage:'Sync completed; Ledger confirmed the response.',
-    paymentsRead:result.paymentsRead,refundsRead:result.refundsRead,
+    paymentsRead:result.paymentsRead,authorizationsRead:result.authorizationsRead,refundsRead:result.refundsRead,
     refundsMatched:result.refundsMatched,refundsUnmatched:result.refundsUnmatched,
     refundsSaved:result.refundsSaved,visibleRefunds:result.visibleRefunds,
     ordersChecked:result.ordersChecked,
