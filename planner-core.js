@@ -480,7 +480,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // Include weekend-adjusted bills whose effective Friday is today.
  const coveredEventIds=new Set(covered.events.map(e=>String(e.id)));
  for(const e of covered.events)if(!paid.has(e.id)&&e.date>=asOf&&e.date<=end&&
-  expectedPosting(e)>=asOf)seen(e);
+  expectedPosting(e)>=asOf&&(!isDebit(e)||dueOf(e)>=asOf))seen(e);
  for(const e of ownerEntries){
   if(!isDebit(e)||paid.has(e.id)||!coveredEventIds.has(String(e.id)))continue;
   const due=dueOf(e);
@@ -510,7 +510,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   .filter(x=>!x.edit.skipped)
   .map(x=>({...x,due:valid(x.edit.date)?x.edit.date:x.e.date}))
   .filter(x=>x.due<=asOf&&x.due>=add(asOf,-90));
- const byOne=new Map(),bankUses=new Map();
+ const byOne=new Map(),bankUses=new Map(),settledOneOffIds=new Set();
  for(const x of oneOffs){
   const matches=bankRows.filter(t=>!usedBank.has(String(t.id))&&
    String(tools.accountRef(t.accountId||t.account,accounts))===String(x.e.accountId)&&
@@ -524,7 +524,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  for(const {e,edit,due} of oneOffs){
   const matches=byOne.get(e.id)||[];
   if(matches.length===1&&bankUses.get(String(matches[0].id))===1){
-   usedBank.add(String(matches[0].id));continue;
+   usedBank.add(String(matches[0].id));settledOneOffIds.add(String(e.id));continue;
   }
   const key=eventKey(tools,e);
   if(due===asOf){
@@ -550,9 +550,11 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  for(const e of extras){
   if(e.type==='transfer'||
    rules.some(r=>r.sourceAddedId===e.id))continue;
-  if(!valid(e.date)||e.date<asOf||e.date>end||
-   // Same-day one-off withdrawals were already settled or included above.
-   e.date===asOf&&e.type==='expense'&&cashIds.has(String(e.accountId))||ids.has(e.id))continue;
+  const edit=edits[eventKey(tools,e)],due=valid(edit?.date)?edit.date:e.date;
+  if(!valid(due)||due<asOf||due>end||edit?.skipped||
+   // Same-day and overdue one-off withdrawals were already resolved above.
+   settledOneOffIds.has(String(e.id))||
+   due===asOf&&e.type==='expense'&&cashIds.has(String(e.accountId))||ids.has(e.id))continue;
   // A one-time explicit payment from the same payee is NOT the recurring
   // schedule. Only an explicitly promoted sourceAddedId replaces that entry.
   const clash=entries.find(a=>a.accountId===e.accountId&&

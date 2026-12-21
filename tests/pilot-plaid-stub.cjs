@@ -55,6 +55,17 @@ global.fetch=async function(url,options){
    data={item:{item_id:'fictional-item',available_products:['transactions']}};
    break;
   case '/accounts/get':
+   if(process.env.PILOT_PARTIAL_PAGE_FILE&&require('node:fs').existsSync(process.env.PILOT_PARTIAL_PAGE_FILE)){
+    const fault=require('node:fs').readFileSync(process.env.PILOT_PARTIAL_PAGE_FILE,'utf8');
+    if(['balance_missing','balance_string','balance_duplicate'].includes(fault)){
+     const account={account_id:'acct-1',name:'Test Checking',type:'depository',subtype:'checking',
+      balances:{current:321.45,available:300.10}};
+     if(fault==='balance_missing')delete account.balances;
+     if(fault==='balance_string')account.balances.current='321.45';
+     data={accounts:fault==='balance_duplicate'?[account,{...account}]:[account]};
+     break;
+    }
+   }
    if(body.access_token==='secret-duplicate-new'){
     data={accounts:[{account_id:'acct-duplicate-new',name:'Test Checking',
      mask:'1234',type:'depository',subtype:'checking',
@@ -72,6 +83,13 @@ global.fetch=async function(url,options){
     if(fault==='identity')delete row.transaction_id;
     if(fault==='date')row.date='2026-02-31';
     if(fault==='cursor')data.next_cursor='';
+    if(fault==='cursor_cycle'){
+     data.added=[];data.has_more=true;
+     data.next_cursor=body.cursor==='cycle-a'?'cycle-b':'cycle-a';
+    }
+    if(fault==='foreign_removal'&&body.access_token==='secret-test-access-token'){
+     data.added=[];data.removed=[{transaction_id:'credit-charge-1'}];
+    }
     break;
    }
    // Simulate a real network stall so concurrent bank/client writes overlap.

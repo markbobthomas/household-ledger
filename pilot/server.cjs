@@ -32,7 +32,7 @@ let lastPlaidCall=null,lastSyncAttempt=null,lastRecovery=null;
 const bankDiagnostics=()=>({
  environment:plaidEnvironment,deployCommit:deployedCommit,
  requestHost:HOST,clientIdEnding:plaidClientIdEnding,
- lastSyncAttempt:lastSyncAttempt?{...lastSyncAttempt}:null,
+ lastSyncAttempt:lastSyncAttempt?{...lastSyncAttempt}:state.lastSyncFailure?{...state.lastSyncFailure}:null,
  lastPlaidCall:lastPlaidCall?{...lastPlaidCall}:null,
  lastRecovery:lastRecovery?{...lastRecovery}:null
 });
@@ -271,7 +271,7 @@ async function plaid(endpoint,body,credentialsInHeaders=false){
  }
 }
 function incompleteBankResponse(){
- return Object.assign(new Error('Bank refresh incomplete. Last successful balances and transactions were retained.'),{httpStatus:502});
+ return Object.assign(new Error('Bank refresh incomplete. Last successful balances and transactions were retained.'),{httpStatus:502,bankResponseIncomplete:true});
 }
 async function sync(){
  lastSyncAttempt={at:stamp(),outcome:'started'};lastPlaidCall=null;lastRecovery=null;
@@ -290,7 +290,7 @@ async function sync(){
   const readPages=async(start,withCount=true,credentialsInHeaders=false)=>{
    for(let attempt=0;attempt<3;attempt++){
     let cursor=start,complete=false;
-    const pages=[];
+    const pages=[],seenCursors=new Set(cursor?[cursor]:[]);
     try{
      for(let n=0;n<100;n++){
       const body={access_token:item.token,
@@ -300,9 +300,9 @@ async function sync(){
        !Array.isArray(page.removed)||typeof page.next_cursor!=='string'||
        typeof page.has_more!=='boolean'||
        (!page.next_cursor&&(cursor||page.has_more||page.added.length||page.modified.length||page.removed.length))||
-       (page.has_more&&page.next_cursor===cursor))
+       (page.has_more&&seenCursors.has(page.next_cursor)))
        throw incompleteBankResponse();
-      pages.push(page);cursor=page.next_cursor;
+      pages.push(page);cursor=page.next_cursor;seenCursors.add(cursor);
       if(!page.has_more){complete=true;break}
      }
      if(!complete)throw incompleteBankResponse();
@@ -371,9 +371,17 @@ async function sync(){
   for(const id of item.accountIds){
    if(allIds.has(id))throw Error('An account is connected multiple times');
    allIds.add(id);
-   const a=response.accounts.find(x=>x.account_id===id);
-   if(!a)throw Error('A connected account is no longer available');
+   const matches=response.accounts.filter(x=>x?.account_id===id);
+   if(matches.length!==1)throw incompleteBankResponse();
+   const a=matches[0];
    if(!['depository','credit'].includes(a.type))throw Error('Unsupported account type');
+   // Null is an explicit provider-reported unavailable balance. Missing
+   // balance objects, strings and nonfinite values are malformed responses.
+   if(!a.balances||typeof a.balances!=='object'||Array.isArray(a.balances)||
+      !Object.hasOwn(a.balances,'current')||
+      (a.balances.current!==null&&!Number.isFinite(a.balances.current))||
+      (a.balances.available!=null&&!Number.isFinite(a.balances.available)))
+    throw incompleteBankResponse();
    selected.push({id:a.account_id,name:a.name,mask:a.mask||null,type:a.type,subtype:a.subtype,
     itemId:item.id,current:a.balances?.current??null,available:a.balances?.available??null,
     balanceObservedAt:observedAt,currency:a.balances?.iso_currency_code||'USD'});
@@ -440,7 +448,9 @@ async function sync(){
    }
    for(const t of page.removed){
     if(typeof t?.transaction_id!=='string'||!t.transaction_id)throw incompleteBankResponse();
-    if(!next[t.transaction_id]||ids.has(next[t.transaction_id].accountId)||!next[t.transaction_id].accountId){
+    const existing=next[t.transaction_id];
+    if(existing?.itemId&&existing.itemId!==stage.item.id)throw incompleteBankResponse();
+    if(!existing||ids.has(existing.accountId)||!existing.accountId){
      delete next[t.transaction_id];delete overrides[t.transaction_id];delete adjustments.amazonAllocations?.[t.transaction_id];delete adjustments.manualPurchaseSplits?.[t.transaction_id];
       delete adjustments.amazonEvidence?.[t.transaction_id];
       delete adjustments.amazonRefunds?.[t.transaction_id];
@@ -460,7 +470,7 @@ async function sync(){
   items:state.items.map(i=>{
    const {syncIssue:_oldIssue,...item}=i;
    return {...item,cursor:stages.find(s=>s.item.id===i.id).cursor,reconnectRequired:false};
-  }),lastSync:observedAt,error:null};
+  }),lastSync:observedAt,error:null,lastSyncFailure:null};
  committed.forecastObservations=require('./forecast-accuracy.cjs').observe(state.forecastObservations,
   committed.accounts,require('./prepared-forecast.cjs').pacificDate(new Date(observedAt)));
  // Publish source rows, cursors and preference remapping together only after
@@ -469,7 +479,17 @@ async function sync(){
  lastSyncAttempt.outcome='success';
  // No paid AI request on bank synchronization.
  return {transactions:Object.keys(next).length,accounts:state.accounts.length,institutions:state.items.length};
- }catch(error){lastSyncAttempt.outcome='failed';throw error}
+ }catch(error){
+  lastSyncAttempt.outcome='failed';
+  // Retain a sanitized failure marker across a restart, independently of
+  // the last good bank observation. Never copy provider payloads or errors.
+  if(state.items.length){
+   const failure={at:lastSyncAttempt.at,outcome:'failed',kind:error.bankResponseIncomplete?'incomplete_response':error.plaidCode?'provider_error':'refresh_failed'};
+   const retained={...state,lastSyncFailure:failure};
+   try{await atomicEncryptedWrite(file,retained);state=retained}catch{/* Preserve the original failure and last durable snapshot. */}
+  }
+  throw error
+ }
 }
 
 // Amazon cloud sync is independent of paid AI categorization and of the

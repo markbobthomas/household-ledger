@@ -166,6 +166,23 @@ function get(route,authenticated=true){
   }
   assert.throws(()=>unseal(path.join(isolated,'pilot.enc'),oldKey),
    'The original Render encryption key is not required to restore');
+  // Simulate storage failure after one successful isolated restore write.
+  // Failed recovery must leave no partial restore that could be mistaken
+  // for a usable snapshot, and must never touch the source or another path.
+  const failedDest=path.join(temp,'failed-restore'),write=io.writeFile;
+  try{
+   io.writeFile=async function(name,...args){
+    if(name===path.join(failedDest,'pilot.enc.forecasts')){
+     const failure=new Error('Fictional disk write failure');failure.code='EIO';throw failure;
+    }
+    return write.call(this,name,...args);
+   };
+   await assert.rejects(Backup.restore({bundle:archive,passphrase:pass,
+    destination:failedDest,secret:newKey}),/Fictional disk write failure/);
+  }finally{io.writeFile=write}
+  assert.equal(fs.existsSync(failedDest),false,'Failed restore is not advertised as a usable directory');
+  assert.deepEqual([source,source+'.forecasts',source+'.sessions',source+'.analysis',source+'.qaqc']
+   .map(f=>fs.readFileSync(f,'utf8')),originalFiles,'Failed isolated recovery cannot touch original files');
   const sentinel=path.join(temp,'must-not-overwrite');
   fs.mkdirSync(sentinel);fs.writeFileSync(path.join(sentinel,'untouched.txt'),'keep');
   await assert.rejects(Backup.restore({bundle:archive,passphrase:pass,

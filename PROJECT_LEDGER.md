@@ -38,7 +38,9 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-2026-12-21 — Continuous reliability: strengthen the existing fail-closed projection audit against canonical input, flat/account/day/household event lists, duplicate identities and financial subtotals; add fictional corruption regressions and daily read-only CI. No bank data, forecasts, private infrastructure or recovery material changed. PR checks and production verification pending. Next: assess recurring occurrence completeness, sync failure alerts and independent recoverability.
+2026-12-21 — Reliability follow-up: preserve revised due dates for recurring and one-off expenses, prevent settled one-offs from reappearing, reject malformed balance snapshots, repeated pagination cursors and foreign-Item removals; persist sanitized failed-sync marker until full success. Expand fictional bank fault injection and isolated restore failure cleanup tests. No live storage, connections, credentials or infrastructure changed. Checks and deployment pending. Independent off-site destination/key custody remain owner-dependent; forecast accuracy requires prospective observations.
+
+2026-12-21 — Continuous reliability: strengthen the existing fail-closed projection audit against canonical input, flat/account/day/household event lists, duplicate identities and financial subtotals; add fictional corruption regressions and daily read-only CI. No bank data, forecasts, private infrastructure or recovery material changed. PR #1012 banking and browser checks passed; merged `df9737906bce84703a68bb23df8f70bce1b6ebd3`; Render deploy `dep-dckk5g0u01pc73fg2fs0` reported live. Independent HTTP health not verified.
 
 2026-12-21 — App-wide QA (PR #1011). Budget now accepts a counted, exact prior-month payment and consolidates repeated evidence without guessing between distinct claims. Lite excludes bank-observed cash reserves from spending. Monthly Bills counts a pending or carried installment once. No changes to bank records or the authoritative cash projection. Local core passed (89 scripts), as did 3,136 payment cases and 240 Full/Lite comparisons with three-year balance audits. Both PR checks passed; merged `6bb08db7330adeb7c3f0f94ee1e9d46a7b4ca64c`; Render deploy `dep-dckedrom7kps73am3me0` reported live. Independent HTTP health not verified.
 
@@ -95,6 +97,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-21 — Reliability follow-up: preserve revised due dates for recurring and one-off expenses, prevent settled one-offs from reappearing, reject malformed balance snapshots, repeated pagination cursors and foreign-Item removals; persist sanitized failed-sync marker until full success. Expand fictional bank fault injection and isolated restore failure cleanup tests. No live storage, connections, credentials or infrastructure changed. Checks and deployment pending. Independent off-site destination/key custody remain owner-dependent; forecast accuracy requires prospective observations.
 
 - 2026-12-21 — Continuous reliability: strengthen the existing fail-closed projection audit against canonical input, flat/account/day/household event lists, duplicate identities and financial subtotals; add fictional corruption regressions and daily read-only CI. No bank data, forecasts, private infrastructure or recovery material changed. PR checks and production verification pending. Next: assess recurring occurrence completeness, sync failure alerts and independent recoverability.
 
