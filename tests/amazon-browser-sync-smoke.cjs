@@ -91,7 +91,8 @@ async function verifyFastPageLoadAndTimeout(){
  let tabCounter=0,listener=null,alarmListener=null,onStartup=null,onInstalled=null,allowAmazon=true,amazonRedirect=false;
  let pauseNextAmazon=false,releaseAmazonPause=null;
  let existingPaymentTabs=[],expectedPaymentCount=1,historyFixture=false,targets=[];
- const scannedTabs=[],orderReads=[],historyPage=new Map();
+ const scannedTabs=[],orderReads=[],historyPage=new Map(),searches=[];
+ const digitalPayment={...payment,orderId:'D01-1234567-7654321',amountCents:771};
  const richPayment={...payment,transactionDate:new Date(Date.now()-15*86400000).toISOString().slice(0,10),orderId:'113-5555555-5555555',amountCents:2951};
  const oldPayment={...payment,transactionDate:new Date(Date.now()-48*86400000).toISOString().slice(0,10),orderId:'113-6666666-6666666',amountCents:2952};
  const fakeChrome={
@@ -135,6 +136,12 @@ async function verifyFastPageLoadAndTimeout(){
    }
    if(tab.url.includes('/cpe/yourpayments/transactions')){
     const page=historyPage.get(tab.id)||0;
+    if(String(options.func).includes('Search by amount, order ID, or descriptor')){
+     searches.push(...options.args);
+     assert.equal(options.args.length,1,'Only the amount can be passed to Amazon');
+     assert.equal(options.args[0],771);
+     return [{result:{available:true,changed:true,rows:[digitalPayment],refunds:[{...digitalPayment,kind:'refund',status:'credited'}]}}];
+    }
     if(String(options.func).includes('nextControl')){
      if(!historyFixture||page>=2)return [{result:false}];
      historyPage.set(tab.id,page+1);return [{result:true}];
@@ -143,7 +150,7 @@ async function verifyFastPageLoadAndTimeout(){
     return [{result:{complete:true,rows:historyFixture?[payment,richPayment,oldPayment].slice(page,page+1):[payment],
      refunds:historyFixture?[]:[{...payment,kind:'refund',amountCents:100,status:'credited',orderId:'113-7777777-7777777'}],pages:1,skipped:{}}}];
    }
-   if(tab.url.includes('/gp/your-account/order-details')){
+   if(tab.url.includes('/gp/your-account/order-details')||tab.url.includes('/gp/digital/your-account/order-summary.html')){
     orderReads.push(new URL(tab.url).searchParams.get('orderID'));
     return [{result:['Laundry detergent, 50 oz']}];
    }
@@ -298,6 +305,25 @@ async function verifyFastPageLoadAndTimeout(){
  assert.equal(removed.length,initialRemoved+4,'Only temporary tabs close');
  assert(tabs.has(ownerTab.id)&&!scannedTabs.includes(ownerTab.id),'Owner tab preserved untouched');
  console.log('Desktop multi-page history, coverage and missing-Note priority PASS');
+ historyFixture=false;targets=[{date:payment.transactionDate,amountCents:771}];
+ expectedPaymentCount=1;
+ await send('LEDGER_AMAZON_CHECK_NOW',{mode:'desktop'});
+ assert.deepEqual(searches,[],'Normal sync does not send any bank-derived amounts to Amazon');
+ expectedPaymentCount=2;
+ const searched=await send('LEDGER_AMAZON_CHECK_NOW',{mode:'desktop',searchMissing:true});
+ assert.equal(searched.ok,true,searched.error);
+ assert.deepEqual(searches,[771]);
+ assert.equal(searched.searchAttempts,1);
+ assert.equal(searched.searchRecovered,2);
+ assert.equal(searched.searchUnavailable,0);
+ assert.equal(searched.paymentsRead,2);
+ assert(orderReads.includes(digitalPayment.orderId),'Digital order read through its dedicated summary URL');
+ const uploaded=JSON.parse(uploads.at(-1).options.body).payments;
+ assert(uploaded.some(p=>p.kind==='charge'&&p.orderId===digitalPayment.orderId&&p.detailStatus==='read'));
+ assert(uploaded.some(p=>p.kind==='refund'&&p.orderId===digitalPayment.orderId));
+ assert.equal(saved.lastRunStatus.searchRecovered,2);
+ assert(tabs.has(ownerTab.id),'Search never alters or closes owner tabs');
+ console.log('Opt-in amount search, digital order lookup and charge/refund upload PASS');
  console.log('Desktop one-click payment/order/Notes save with auto OFF PASS');
  console.log('Payment-first six-hour Amazon sync: alarm, order details, private save, status, sign-in recovery, disable PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});
