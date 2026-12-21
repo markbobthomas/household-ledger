@@ -409,6 +409,8 @@ const {spawn}=require('node:child_process');
    assert.deepEqual(retainedState.items.map(i=>i.cursor),durable.items.map(i=>i.cursor));
    assert.equal(retainedState.lastSyncFailure?.outcome,'failed','Failed refresh is durable: '+fault);
    assert.equal(retainedState.lastSyncFailure?.kind,'incomplete_response','Failure has a safe diagnostic kind: '+fault);
+   assert.ok(retained.syncIssues.some(i=>i.code==='INCOMPLETE_RESPONSE'),
+    'The owner banner receives a retained incomplete-response warning: '+fault);
    assert.equal((await request('/api/status')).data.diagnostics.lastSyncAttempt.outcome,'failed');
   }
   fs.unlinkSync(env.PILOT_PARTIAL_PAGE_FILE);
@@ -418,6 +420,7 @@ const {spawn}=require('node:child_process');
   recoveredReader.setAuthTag(Buffer.from(recoveredEnvelope.tag,'base64'));
   const recovered=JSON.parse(Buffer.concat([recoveredReader.update(Buffer.from(recoveredEnvelope.data,'base64')),recoveredReader.final()]));
   assert.equal(recovered.lastSyncFailure,null,'Only a successful full refresh clears the durable failure');
+  assert.deepEqual((await request('/api/ledger')).data.syncIssues,[],'Successful sync clears the owner warning');
   await request('/api/disconnect',{});
   status=await request('/api/status');assert.equal(status.data.connected,false);assert.equal(status.data.transactions.length,0);
   console.log('PASS Plaid Link exchange, one selected account, exact reported bank balances, encrypted token, pending-posted sync and disconnect');

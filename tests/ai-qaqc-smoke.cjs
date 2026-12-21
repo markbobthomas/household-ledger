@@ -15,8 +15,8 @@ const prepared={bundle:{
  projection:{asOf,days:1,
   accounts:[{id:bank,valid:true,type:'cash',balanceStatus:'fresh',
    openingCurrent:1000,openingAvailable:1000,source:{accountType:'checking'},
-   series:[{date:asOf,balance:1100,currentBalance:1100,income:100,outflow:0,events:[deposit]},
-    {date:date(1),balance:1120,currentBalance:1080,income:0,outflow:20,events:[debit]}]}],
+   series:[{date:asOf,balance:1100,currentBalance:1100,income:100,outflow:0,purchases:0,events:[deposit]},
+    {date:date(1),balance:1120,currentBalance:1080,income:0,outflow:20,purchases:0,events:[debit]}]}],
   series:[],events:[deposit,debit],
   diagnostics:{balanceMismatches:[{reason:'synthetic diagnostic'}]},
   household:{conservationDifference:0}},
@@ -50,6 +50,31 @@ assert(audit.issues.some(x=>x.title==='Unclassified actual transactions'));
  assert.equal(audit.checks.fuelCategoryConflicts,1,
   'An explicit Fuel bank description cannot silently be counted as Groceries');
  assert(audit.issues.some(x=>x.title==='Fuel description/category mismatch'));
+// Check the independent audit against a genuinely balanced one-day
+// projection, then inject errors which the older audit tolerated.
+const cleanProjection={asOf,days:0,accounts:[{
+ id:bank,type:'cash',valid:true,openingCurrent:1000,openingAvailable:1000,
+ series:[{date:asOf,balance:1100,currentBalance:1100,income:100,outflow:0,purchases:0,events:[deposit]}]
+}],events:[deposit],household:{conservationDifference:0},diagnostics:{}};
+const quality=p=>inspect({...context,source:{...context.source,history:[],projection:p}});
+assert.equal(quality(cleanProjection).checks.confirmed,0);
+for(const mutate of [
+ p=>{p.accounts[0].series[0].balance+=.01;},
+ p=>{p.accounts[0].series[0].currentBalance=null;},
+ p=>{p.accounts[0].series[0].income+=.01;},
+ p=>{p.accounts[0].series[0].purchases+=.01;},
+ p=>{p.household.conservationDifference=.01;}
+]){
+ const bad=structuredClone(cleanProjection);mutate(bad);
+ assert.ok(quality(bad).checks.confirmed>0,'Independent QA rejects a one-cent discrepancy or missing current balance');
+}
+const extra=structuredClone(cleanProjection);
+extra.accounts[0].series[0].events.push({...deposit,id:'extra-unlisted',amount:10});
+extra.accounts[0].series[0].balance=1110;
+extra.accounts[0].series[0].currentBalance=1110;
+extra.accounts[0].series[0].income=110;
+assert.ok(quality(extra).issues.some(x=>x.title==='Projected event legs missing or multiplied in daily series'),
+ 'A daily-only transaction is detected even when arithmetic is internally consistent');
 const visible=JSON.stringify(audit)+JSON.stringify(context.facts.map(f=>f.text));
 for(const id of [bank,'private-deposit-identifier','private-transfer-group','private-bank-tx-1','private-recurring-rule'])
  assert(!visible.includes(id),'Private source IDs must not leak into QA facts: '+id);

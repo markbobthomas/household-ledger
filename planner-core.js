@@ -639,14 +639,18 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   // should be added to the opening forecast; it does not create a second bill.
   bankCashDirection(t)&&
   eligibleAccounts.has(String(tools.accountRef(t.accountId||t.account,accounts))));
- const pairs=[];
+ const pairs=[],byAccount=new Map();
+ for(const item of candidatesForReconcile){
+  const list=byAccount.get(item.account)||[];
+  list.push(item);byAccount.set(item.account,list);
+ }
  for(const bank of reconciliableRows){
   const from=String(tools.accountRef(bank.accountId||bank.account,accounts)),
    bankKind=tools.bankDirection(bank),
    // A bank posting already identified as belonging to a different owner
    // schedule cannot be borrowed by an unrelated prediction.
    assignedRules=tools.historicalScheduleMatches?.(bank,accounts,rules)||[];
-  for(const item of candidatesForReconcile){
+  for(const item of byAccount.get(from)||[]){
    if(item.creditPurchase&&(bank.pairedTransactionId||cardSettlementHistory(bank)||bank.type!==item.direction))continue;
    if(item.account!==from||
     cashDirectionOf(item.direction)!==bankCashDirection(bank))continue;
@@ -661,7 +665,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
     if(!destination||String(destination)!==String(item.e.toAccountId))continue;
    }
    const planned=item.e,ruleId=String(planned.ruleId||planned.recurringRuleId||''),
-    rule=rules.find(r=>String(r.id)===ruleId);
+    rule=ruleMap.get(ruleId);
    if(assignedRules.length&&(!ruleId||
     !assignedRules.some(r=>String(r.id)===ruleId)))continue;
    // A carried-forward overdue forecast uses its ORIGINAL unpaid due date
@@ -724,14 +728,27 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  }
  return pairs;
  }
- function uniqueMatch(pair,pairs){
-  if(pairs.filter(x=>String(x.bank.id)===String(pair.bank.id)).length!==1)return false;
-  const bill=pair.item.e,options=pairs.filter(x=>String(x.item.e.id)===String(bill.id));
-  if(options.length===1)return true;
-  // A second purchase at the same merchant need not obscure a missed bill.
-  // Require exactly one close amount and never break a tie between schedules.
-  return !!bill._overdueFrom&&bill.type==='expense'&&closeAmount(pair.bank.amount,bill.amount)&&
-   options.filter(x=>closeAmount(x.bank.amount,bill.amount)).length===1;
+ function indexMatches(pairs){
+  // Index once for both the ambiguity review and final assignment. Keep the
+  // original one-to-one eligibility test; never pick a winner by array order.
+  const byBank=new Map(),byBill=new Map();
+  for(const pair of pairs){
+   const bankId=String(pair.bank.id),billId=String(pair.item.e.id);
+   const bank=byBank.get(bankId)||[];bank.push(pair);byBank.set(bankId,bank);
+   const bill=byBill.get(billId)||{count:0,close:0};
+   bill.count++;
+   if(closeAmount(pair.bank.amount,pair.item.e.amount))bill.close++;
+   byBill.set(billId,bill);
+  }
+  const unique=pairs.filter(pair=>{
+   if(byBank.get(String(pair.bank.id)).length!==1)return false;
+   const bill=pair.item.e,options=byBill.get(String(bill.id));
+   // A second purchase at the same merchant need not obscure a missed bill.
+   // Require exactly one close amount and never break a tie between schedules.
+   return options.count===1||!!bill._overdueFrom&&bill.type==='expense'&&
+    closeAmount(pair.bank.amount,bill.amount)&&options.close===1;
+  });
+  return {byBank,unique};
  }
  // One matcher for card purchases, cash events and linked movements.
  // Card activity must be resolved before statement calculation; cash and
@@ -742,7 +759,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    ['expense','refund'].includes(e.type)&&closeToBank(e)).map(e=>({
     e,kind:'event',direction:e.type,account:String(e.accountId),creditPurchase:true})),
   cardPairs=matchingPairs(cardCandidates,alreadyMatched,cardIds),
-  cardMatches=cardPairs.filter(pair=>uniqueMatch(pair,cardPairs)),
+  cardMatches=indexMatches(cardPairs).unique,
   settledCardEvents=new Set(cardMatches.map(pair=>String(pair.item.e.id))),
   cardBillLinks=cardMatches.map(({bank,item})=>({bankId:String(bank.id),
    eventId:String(item.e.id),ruleId:String(item.e.ruleId||''),status:bank.pending?'pending':'posted'}));
@@ -896,12 +913,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  // If a settled deposit could belong to two confirmed streams, retain both
  // until the owner chooses the correct rule. Reuse the existing Review action
  // rather than hide an unexplained duplicate income prediction.
- const fallbackPostedReview=[],pairsByBank=new Map();
- for(const edge of pairs){
-  const bankId=String(edge.bank.id);
-  if(!pairsByBank.has(bankId))pairsByBank.set(bankId,[]);
-  pairsByBank.get(bankId).push(edge);
- }
+ const fallbackPostedReview=[],{byBank:pairsByBank,unique:cashMatches}=indexMatches(pairs);
  for(const [bankId,matches] of pairsByBank){
   const candidateBank=matches[0].bank;
   if(matches.length<2||candidateBank.pending&&
@@ -927,10 +939,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  }
 
  const usedPredicted=new Set(),usedActual=new Set();
- for(const pair of pairs){
+ for(const pair of cashMatches){
   const id=String(pair.item.e.id),bankId=String(pair.bank.id);
   if(usedPredicted.has(id)||usedActual.has(bankId))continue;
-  if(!uniqueMatch(pair,pairs))continue;
   usedPredicted.add(id);usedActual.add(bankId);
   const pending=Boolean(pair.bank.pending),
    held=pending&&bankCashDirection(pair.bank)==='out'&&
