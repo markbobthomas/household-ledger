@@ -228,6 +228,8 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   assert.equal(post.data.paymentRows,1);
   assert.equal(post.data.confirmedMatches,0);
   assert.equal(post.data.possibleMatches,1);
+  assert.equal(post.data.newPossibleMatches,1);
+  assert.equal(post.data.previouslyNotedPossible,0);
   assert.equal(post.data.eligibleBankCharges,2,'Pending and posted unnoted charges considered');
   assert.equal(post.data.pendingEligibleBankCharges,1);
   assert.equal(post.data.pendingMatchedBankCharges,0);
@@ -249,6 +251,8 @@ const getZip=(route,headers={})=>new Promise((resolve,reject)=>{
   const again=await req(route,'POST',{payments:[postedGroup]},headers);
   assert.equal(again.status,200);
   assert.equal(again.data.savedNotes,0,'Repeated payment sync does not rewrite a Note');
+  assert.equal(again.data.newPossibleMatches,0);
+  assert.equal(again.data.previouslyNotedPossible,1);
   assert.deepEqual(decrypt(file).transactions,initial.transactions,'Idempotent bank history');
   const incomplete=await req(route,'POST',{
    payments:[{...pendingRow,titles:[],detailStatus:'unreadable'}]},headers);
