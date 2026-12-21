@@ -246,6 +246,36 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.transaction-note-form [name="note"]').count(),1);
    await page.locator('.transaction-detail-close').click();
    assert.ok(await details.isVisible(),name+': closing the editor returns to the expanded Budget');
+   // The previous regression only opened the form. Exercise a real save,
+   // inspect the rebuilt Budget, reopen, and verify persisted preferences.
+   await expectedEdit.click();
+   const dateInput=forecastForm.locator('[name=date]');
+   assert.equal(await dateInput.getAttribute('min'),'2026-10-19',
+    name+': an expected payment may be moved onto today');
+   await dateInput.fill('2026-10-24');
+   assert.match(await forecastForm.locator('[data-future-posting-date]').innerText(),/Oct.*23/,
+    name+': weekend adjustment is visible before saving');
+   await forecastForm.locator('button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.ok(await details.isVisible(),name+': saving preserves expanded Budget');
+   assert.match(await expectedEdit.innerText(),/2026-10-23/,
+    name+': the canonical posting date updates in Budget after a real save');
+   assert.match(await page.locator('#planner-save-feedback').innerText(),/Saved.*Oct.*23/);
+   await expectedEdit.click();
+   assert.equal(await dateInput.inputValue(),'2026-10-24',
+    name+': reopening preserves the requested date rather than silently replacing it');
+   await dateInput.fill('2026-10-19');
+   await forecastForm.locator('button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await expectedEdit.innerText(),/2026-10-19/,
+    name+': saving a same-day expense updates Budget immediately');
+   await expectedEdit.click();
+   await dateInput.fill('2026-10-20');
+   await forecastForm.locator('button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await expectedEdit.innerText(),/2026-10-20/);
+   // Save a different date on a second fixture later, after the other
+   // assertions depending on the original dates have completed.
    const edit=details.locator('button.history-budget-edit[data-history-plan]');
    assert.equal(await edit.count(),1,name+': bank-observed items remain editable');
    assert.match(await edit.first().innerText(),/Fictional Weekend Hardware/,
@@ -380,6 +410,22 @@ module.exports=(async()=>{
    assert.doesNotMatch(await page.locator('.financial-recap-upcoming').innerText(),/Fictional Savings Transfer/,
     name+': internal savings transfer must not appear as a bill');
 
+   // Verify the change survives reload without changing the existing
+   // fixture totals or its first-five ordering before these assertions.
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('[data-history-view="categories"]').click();
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-month-option][value="2026-10"]').check();
+   await page.locator('[data-history-month-option][value="2026-11"]').uncheck();
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-category-row="Uncategorized"] [data-history-drill-category]').click();
+   const savedExpected=page.locator('[data-history-category-row="Uncategorized"] [data-budget-source="expected"] button[data-open-transaction]');
+   await savedExpected.click();
+   await page.locator('[data-future-edit-form] [name=date]').fill('2026-10-21');
+   await page.locator('[data-future-edit-form] button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await savedExpected.innerText(),/2026-10-21/);
    // A saved recurring checking-to-card repayment must still appear in
    // Summary's NEXT FIVE cash outflows, but not in expense-only Bills.
    // Store only fictional demo preferences.
@@ -397,6 +443,11 @@ module.exports=(async()=>{
    await page.reload({waitUntil:'load'});
    await page.locator('.planner-nav-primary [data-view="schedules"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   const persistedBill=page.locator('.bills-upcoming-row').filter({hasText:'Fictional Earlier Bill 0'});
+   await persistedBill.click();
+   assert.equal(await page.locator('[data-future-edit-form] [name=date]').inputValue(),'2026-10-21',
+    name+': saved Budget date survives full reload and opens from Bills');
+   await page.locator('.transaction-detail-close').click();
    const recurring=page.locator('[data-schedule-card="fictional-recurring-card-pay"]');
    assert.equal(await recurring.count(),1,
     name+': recurring card repayment is now visible in the complete Repeating catalog');
@@ -546,6 +597,46 @@ module.exports=(async()=>{
     name+': posted credit remains visible on the original purchase month');
    assert.deepEqual(errors,[],name+': no browser exceptions in Budget');
 
+   // Cross-month manual credit purchase: inject a future one-off into demo
+   // preferences after the previous assertions so their totals stay intact.
+   await page.evaluate(()=>{
+    const key='household-planner-sample-settings-v1',
+     saved=JSON.parse(localStorage.getItem(key)||'{}');
+    saved.futureTransactionAdds=[...(saved.futureTransactionAdds||[]),{
+     id:'fictional-holiday-card-purchase',type:'expense',date:'2026-12-31',
+     accountId:'demo-visa',merchant:'Fictional Holiday Purchase',amount:87,
+     category:'Insurance'
+    }];
+    localStorage.setItem(key,JSON.stringify(saved));
+   });
+   await page.reload({waitUntil:'load'});
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('[data-history-view="categories"]').click();
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-month-option][value="2026-12"]').check();
+   for(const month of ['2026-09','2026-10','2026-11'])
+    await page.locator('[data-history-month-option][value="'+month+'"]').uncheck();
+   await page.locator('[data-history-month-toggle]').click();
+   const insurance=page.locator('[data-history-category-row="Insurance"]');
+   await insurance.locator('[data-history-drill-category]').click();
+   const holidayPurchase=insurance.locator('[data-budget-source="expected"] button[data-open-transaction]').filter({hasText:'Fictional Holiday Purchase'});
+   assert.match(await holidayPurchase.innerText(),/2026-12-31/);
+   await holidayPurchase.click();
+   await page.locator('[data-future-edit-form] [name=date]').fill('2027-01-01');
+   assert.ok(await page.locator('[data-future-posting-date]').isHidden(),
+    name+': an explicit card purchase holiday is not shifted back');
+   await page.locator('[data-future-edit-form] button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.equal(await holidayPurchase.count(),0,name+': December no longer reserves the January purchase');
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-month-option][value="2027-01"]').check();
+   await page.locator('[data-history-month-option][value="2026-12"]').uncheck();
+   await page.locator('[data-history-month-toggle]').click();
+   const insuranceToggle=insurance.locator('[data-history-drill-category]');
+   if(await insuranceToggle.getAttribute('aria-expanded')==='false')await insuranceToggle.click();
+   assert.match(await holidayPurchase.innerText(),/2027-01-01/,
+    name+': January Budget includes the exact date once');
    // Independent fictional bank receipt, injected after the existing Budget
    // assertions so the statement regression cannot perturb their fixtures.
    await page.route('**/demo-data.js',async route=>{

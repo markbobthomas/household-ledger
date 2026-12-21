@@ -124,7 +124,7 @@ let forecastSaveSequence=0,lastForecastUndo=null;
 function forecastSaveFeedback(message,allowUndo=false){
  const el=$('planner-save-feedback');if(!el)return;
  el.hidden=!message;
- el.classList.toggle('is-saved',message==='Saved');
+ el.classList.toggle('is-saved',message==='Saved'||message.startsWith('Saved ·'));
  el.innerHTML=message?'<span>'+escapeHTML(message)+'</span>'+
   (allowUndo?'<button type="button" class="btn" data-undo-forecast aria-label="Undo last change">Undo</button>':''):'';
 }
@@ -823,15 +823,38 @@ function updateHistoryLinks(form){
    ' · '+cash(t.amount)+'</label>').join('')||
    '<p class="audit-footnote">No matching posted bank transactions. Try a different payee search, or save without linking.</p>');
 }
+function updateFuturePostingDate(form){
+ const holder=form?.querySelector('[data-future-posting-date]');
+ if(!holder)return;
+ const fields=Object.fromEntries(new FormData(form)),date=fields.date,
+  s=snapshot(),
+  posting=window.HouseholdPlannerTransactions.occurrencePostingDate(
+   date,s.asOf,fields,activeAccounts(s),fields.scope!=='all');
+ holder.hidden=!date||posting===date;
+ holder.textContent=holder.hidden?'':'Expected bank posting: '+dateLong(posting)+
+  ' (weekend or bank holiday adjustment)';
+}
+document.addEventListener('input',e=>{
+ if(e.target.matches?.('[data-future-edit-form] [name=date]'))
+  updateFuturePostingDate(e.target.closest('form'));
+});
+document.addEventListener('change',e=>{
+ if(e.target.matches?.('[data-future-edit-form] [name=date],[data-future-edit-form] [name=type],[data-future-edit-form] [name=cashDirection],[data-future-edit-form] [name=accountId],[data-future-edit-form] [name=scope]'))
+  updateFuturePostingDate(e.target.closest('form'));
+});
 function editorFor(row,s,records,opts={}){
  const accounts=activeAccounts(s),isMovement=row.kind==='movement';
- const kind=row.type||'expense',date=row.date,merchant=row.merchant;
+ const kind=row.type||'expense',merchant=row.merchant,
+  savedDate=state().predictions?.futureTransactionEdits?.[row.key]?.date,
+  // Retain the owner's requested date when a weekend/holiday moved its
+  // expected bank posting. A carried past-due occurrence still starts today.
+  date=savedDate>=s.asOf?savedDate:row.date;
  const options=['expense','income','refund','transfer'].map(type=>
   '<option value="'+type+'"'+(kind===type?' selected':'')+'>'+
   ({expense:'Withdrawal / purchase',income:'Deposit',refund:'Refund',transfer:'Single-account transfer'}[type])+'</option>').join('');
  const keys='<input type="hidden" name="key" value="'+escapeHTML(row.key)+'">';
  const common='<label>Date<input type="date" name="date" value="'+escapeHTML(date)+'" max="'+escapeHTML(shiftDay(s.asOf,horizon))+'" min="'+
-  escapeHTML(shiftDay(s.asOf,1))+'" required></label>'+
+  escapeHTML(s.asOf)+'" required></label>'+
   '<label>Amount ($)<input type="number" name="amount" min="0.01" max="999999999" step="0.01" value="'+
    escapeHTML(row.amount)+'" required></label>';
  const fields=isMovement?
@@ -864,6 +887,8 @@ function editorFor(row,s,records,opts={}){
   '</div>';
  return '<form class="future-edit-form" data-future-edit-form="'+escapeHTML(row.key)+'">'+keys+
   '<div class="future-fields">'+fields+'</div>'+
+  '<p class="audit-footnote" data-future-posting-date'+(date===row.date?' hidden':'')+
+   ' role="status">'+(date===row.date?'':'Expected bank posting: '+escapeHTML(dateLong(row.date)))+'</p>'+
   '<p class="audit-footnote">Forecast only · Bank records unchanged.'+
    (isMovement?' Both linked accounts update.':'')+'</p>'+
   '<div class="future-form-actions"><button class="btn primary" type="submit">Save changes</button>'+
@@ -6587,6 +6612,10 @@ document.addEventListener('submit',async e=>{
  const button=form.querySelector('button[type="submit"]');
  if(button)button.disabled=true;
  const fields=Object.fromEntries(new FormData(form));
+ // Rebuilding the Budget after a forecast save used to collapse its list.
+ // Retain only its presentation state, never a stale copy of its amounts.
+ const expandedBudget=activeTab==='history'&&form.hasAttribute('data-future-edit-form')?
+  [...document.querySelectorAll('[data-history-budget-details]:not([hidden])')].map(el=>el.dataset.historyBudgetDetails):[];
  try{
   const s=snapshot(),accounts=activeAccounts(s),asOf=s.asOf||dateToday(),planner=window.HouseholdPlannerTransactions;
   if(form.hasAttribute('data-future-new-form')||form.hasAttribute('data-future-edit-form')){
@@ -6661,6 +6690,19 @@ document.addEventListener('submit',async e=>{
    transactionNotice='Low-balance warning saved.';
   }
   render();
+  if(expandedBudget.length&&activeTab==='history'){
+   for(const category of document.querySelectorAll('[data-history-category-row]')){
+    if(!expandedBudget.includes(category.dataset.historyCategoryRow))continue;
+    const trigger=category.querySelector('[data-history-drill-category]');
+    if(trigger?.getAttribute('aria-expanded')==='false')trigger.click();
+   }
+  }
+  if(form.hasAttribute('data-future-edit-form')&&fields.scope!=='all'){
+   const current=snapshot(),row=futureRows(forecastFor(current),current)
+    .find(item=>item.key===form.dataset.futureEditForm);
+   if(row)forecastSaveFeedback('Saved · Expected '+dateLong(row.date),Boolean(lastForecastUndo));
+   else forecastSaveFeedback('Saved · No longer in the current forecast',Boolean(lastForecastUndo));
+  }
  }catch(err){
   if(button)button.disabled=false;
   if(showRecurringScheduleChoice(form,err))return;
