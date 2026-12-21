@@ -396,7 +396,7 @@ const {spawn}=require('node:child_process');
    'Provider amount remains unchanged in the persisted source ledger');
   assert.ok(!fs.existsSync(store+'.tmp'),
    'No shared temporary bank state path remains after concurrent writes');
-  for(const fault of ['pagination','amount','identity','date','cursor']){
+  for(const fault of ['pagination','amount','identity','date','cursor','cursor_cycle','balance_missing','balance_string','balance_duplicate','foreign_removal']){
    fs.writeFileSync(env.PILOT_PARTIAL_PAGE_FILE,fault);
    assert.equal((await request('/api/sync',{})).code,502,'Incomplete provider data: '+fault);
    const retained=(await request('/api/ledger')).data;
@@ -407,9 +407,17 @@ const {spawn}=require('node:child_process');
    reader.setAuthTag(Buffer.from(envelope.tag,'base64'));
    const retainedState=JSON.parse(Buffer.concat([reader.update(Buffer.from(envelope.data,'base64')),reader.final()]));
    assert.deepEqual(retainedState.items.map(i=>i.cursor),durable.items.map(i=>i.cursor));
+   assert.equal(retainedState.lastSyncFailure?.outcome,'failed','Failed refresh is durable: '+fault);
+   assert.equal(retainedState.lastSyncFailure?.kind,'incomplete_response','Failure has a safe diagnostic kind: '+fault);
+   assert.equal((await request('/api/status')).data.diagnostics.lastSyncAttempt.outcome,'failed');
   }
   fs.unlinkSync(env.PILOT_PARTIAL_PAGE_FILE);
   assert.equal((await request('/api/sync',{})).code,200,'A complete refresh recovers');
+  const recoveredEnvelope=JSON.parse(fs.readFileSync(store,'utf8'));
+  const recoveredReader=crypto.createDecipheriv('aes-256-gcm',secretKey,Buffer.from(recoveredEnvelope.iv,'base64'));
+  recoveredReader.setAuthTag(Buffer.from(recoveredEnvelope.tag,'base64'));
+  const recovered=JSON.parse(Buffer.concat([recoveredReader.update(Buffer.from(recoveredEnvelope.data,'base64')),recoveredReader.final()]));
+  assert.equal(recovered.lastSyncFailure,null,'Only a successful full refresh clears the durable failure');
   await request('/api/disconnect',{});
   status=await request('/api/status');assert.equal(status.data.connected,false);assert.equal(status.data.transactions.length,0);
   console.log('PASS Plaid Link exchange, one selected account, exact reported bank balances, encrypted token, pending-posted sync and disconnect');
