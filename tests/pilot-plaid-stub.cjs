@@ -77,6 +77,7 @@ global.fetch=async function(url,options){
    if(process.env.PILOT_PARTIAL_PAGE_FILE&&require('node:fs').existsSync(process.env.PILOT_PARTIAL_PAGE_FILE)){
     const fault=require('node:fs').readFileSync(process.env.PILOT_PARTIAL_PAGE_FILE,'utf8');
     if(fault==='transient_once'||fault==='transient_persistent'){
+     require('node:fs').appendFileSync(process.env.PILOT_PARTIAL_PAGE_FILE+'.count','read\n');
      if(fault==='transient_once')require('node:fs').unlinkSync(process.env.PILOT_PARTIAL_PAGE_FILE);
      return {ok:false,status:503,json:async()=>({error_code:'INTERNAL_SERVER_ERROR'})};
     }
