@@ -108,6 +108,23 @@ const canon=check({bankRows:[posted,pending,card],
    ruleId:'Mortgage',status:'pending'}]});
 assert.ok(!canon.some(x=>x.name==='Housing'),
  'The canonical pending bill match uses the counted bank debit, not a duplicate estimate');
+// A second purchase from the same merchant must not reopen a settled bill.
+for(const accountId of ['checking','card'])for(const pending of [false,true]){
+ const bill=rule('Service','2026-10-18',90,'Utilities',{accountId});
+ const early={...posted,id:'early',merchant:bill.merchant,accountId,pending,
+  date:'2026-11-17',amount:89.80};
+ const extra={...early,id:'extra',date:'2026-11-16',amount:19};
+ const eventId='user|Service|2026-11-18';
+ const sample={bankRows:[extra,early],counted:['early','extra'],
+  predictions:{futureRecurringRules:[bill]},
+  billMatches:[{bankId:early.id,eventId,ruleId:bill.id,status:pending?'pending':'posted'}]};
+ assert.equal(check(sample).length,0,'An exact counted bank match outranks incidental purchases');
+ assert.equal(check({...sample,bankRows:[early,extra]}).length,0,'Order does not affect the result');
+ assert.equal(check({...sample,billMatches:[]}).length,1,'Ambiguous purchases alone cannot clear a bill');
+ assert.equal(check({...sample,counted:[]}).length,1,'Uncounted transactions cannot clear a bill');
+ assert.equal(check({...sample,bankRows:[early],billMatches:[{...sample.billMatches[0],
+  eventId:'user|Service|2026-10-18'}]}).length,1,'An assigned bank row cannot clear a different cycle');
+}
 const current=rule('Due today','2026-10-29',44,'Utilities');
 const today=check({predictions:{futureRecurringRules:[current]},
  bankRows:[],counted:[]});
