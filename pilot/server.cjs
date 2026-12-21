@@ -29,10 +29,11 @@ const plaidClientIdEnding=String(env.PLAID_CLIENT_ID||'').length>=6?
 // view these observations. In particular, distinguish a locally shown stale
 // error from a fresh provider response and show the actual Plaid environment.
 let lastPlaidCall=null,lastSyncAttempt=null,lastRecovery=null;
+const latestSyncAttempt=()=>lastSyncAttempt||state.lastSyncFailure||null;
 const bankDiagnostics=()=>({
  environment:plaidEnvironment,deployCommit:deployedCommit,
  requestHost:HOST,clientIdEnding:plaidClientIdEnding,
- lastSyncAttempt:lastSyncAttempt?{...lastSyncAttempt}:state.lastSyncFailure?{...state.lastSyncFailure}:null,
+ lastSyncAttempt:latestSyncAttempt()?{...latestSyncAttempt()}:null,
  lastPlaidCall:lastPlaidCall?{...lastPlaidCall}:null,
  lastRecovery:lastRecovery?{...lastRecovery}:null
 });
@@ -878,6 +879,17 @@ async function persistPurchaseSplit(choice,scope){
  invalidatePrepared();schedulePrepared();
  return {saved:true,scope:'purchase-split'};
 }
+// Feed the existing owner warning banner using one sanitized issue list.
+function currentSyncIssues(){
+ const issues=state.items.filter(i=>i.syncIssue).map(i=>({
+  accountIds:i.accountIds.map(String),...i.syncIssue
+ }));
+ if(!issues.length&&state.lastSyncFailure){
+  issues.push({accountIds:[],code:state.lastSyncFailure.kind==='incomplete_response'?
+   'INCOMPLETE_RESPONSE':'SYNC_FAILED',observedAt:state.lastSyncFailure.at});
+ }
+ return issues;
+}
 function ledgerPayload(){
  if(!state.items.length)return {connected:false,account:null,accounts:[],transactions:[],
   adjustments:{},remoteDisconnectPending:pendingRevocations().length};
@@ -885,9 +897,7 @@ function ledgerPayload(){
   transactions:Object.values(state.transactions).filter(t=>t&&typeof t==='object')
    .sort((a,b)=>String(b.date).localeCompare(String(a.date))),
   reconnectAccounts:state.items.filter(i=>i.reconnectRequired).flatMap(i=>i.accountIds).map(String),
-  syncIssues:state.items.filter(i=>i.syncIssue).map(i=>({
-   accountIds:i.accountIds.map(String),...i.syncIssue
-  })),
+  syncIssues:currentSyncIssues(),
   adjustments:(()=>{const {amazonEvidence:_privateItems,
   amazonRefunds:_privateRefunds,
   categoryProvenance:_privateOrigins,categoryAiChecks:_privateCategoryChecks,...publicSettings}=state.ledgerAdjustments||{};
@@ -969,9 +979,9 @@ const aiReports=aiCacheFactory?aiCacheFactory({
   // Created only during an explicitly consented AI Analysis request.
   context.reportEvidence=require('./analysis-export.cjs').build({
    prepared,context,adjustments:state.ledgerAdjustments,lastSync:state.lastSync,
-   syncDiagnostics:{lastAttempt:lastSyncAttempt,
-    issues:state.items.filter(i=>i.syncIssue).map(i=>({
-     code:i.syncIssue.code,observedAt:i.syncIssue.observedAt}))}
+   syncDiagnostics:{lastAttempt:latestSyncAttempt(),
+    issues:currentSyncIssues().map(i=>({
+     code:i.code,observedAt:i.observedAt}))}
   });
   return context;
  },
@@ -2536,9 +2546,9 @@ async function start(port=Number(env.PORT||8788)){
       prepared,adjustments:state.ledgerAdjustments,lastSync:state.lastSync,
       // Restrict the manual download to sync outcomes and codes. Never
       // include account IDs, Item identifiers, provider messages or request IDs.
-      syncDiagnostics:{lastAttempt:lastSyncAttempt,
-       issues:state.items.filter(i=>i.syncIssue).map(i=>({
-        code:i.syncIssue.code,observedAt:i.syncIssue.observedAt}))}
+      syncDiagnostics:{lastAttempt:latestSyncAttempt(),
+       issues:currentSyncIssues().map(i=>({
+        code:i.code,observedAt:i.observedAt}))}
      });
     }catch{
      return respond(503,{error:'The complete canonical analysis dataset is not available. No data was changed.'});
