@@ -20,7 +20,7 @@ function originOf(value){
 const message=text=>{el('message').textContent=text};
 const dateText=iso=>iso?new Date(iso).toLocaleString():'Not yet';
 function busy(state){
- for(const id of ['save','sync','auto-toggle','run-now'])el(id).disabled=state;
+ for(const id of ['save','sync','auto-toggle','run-now','search-missing'])el(id).disabled=state;
  if(IS_IOS&&!current.autoEnabled)el('auto-toggle').disabled=true;
 }
 async function send(type,args={}){
@@ -44,6 +44,8 @@ function showRunStatus(run,data,active=false,unavailable=false){
  if(run?.status==='completed'){
   headline=(run.coverage===false?'Partial scan (Notes save checked)':'Completed')+when(run.finishedAt||data.lastAutoSuccess);
   detail='Payments read: '+Number(run.paymentsRead||0)+
+   (run.authorizationsRead===undefined?'':'\nPending Amazon authorizations read: '+Number(run.authorizationsRead||0))+
+   (run.searchAttempts?'\nAmount searches attempted: '+Number(run.searchAttempts)+'\nAdditional payment/refund rows found by search: '+Number(run.searchRecovered||0)+'\nSearches not verified: '+Number(run.searchUnavailable||0):'')+
    '\nCredited refund rows read: '+Number(run.refundsRead||0)+
    '\nRefunds linked to purchases: '+Number(run.refundsMatched||0)+
    '\nNew refund statuses saved: '+Number(run.refundsSaved||0)+
@@ -134,6 +136,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
  el('run-status').textContent=headline;
  el('run-details').textContent=detail;
  el('run-now').disabled=!!active;
+ el('search-missing').disabled=!!active;
 }
 async function refresh(){
  const data=await chrome.storage.local.get([
@@ -143,6 +146,7 @@ async function refresh(){
  if(data.ledgerOrigin)el('ledger').value=data.ledgerOrigin;
  el('auto-toggle').textContent=data.autoEnabled?'Turn off desktop auto sync':'Enable desktop auto sync';
  el('run-now').hidden=!data.ledgerOrigin;
+ el('search-missing').hidden=IS_IOS||!data.ledgerOrigin;
  if(IS_IOS){
   el('auto-toggle').disabled=!data.autoEnabled;
   el('auto-toggle').title='Automatic background checks are not supported on iPhone. Use Sync now.';
@@ -210,7 +214,7 @@ el('auto-toggle').addEventListener('click',async()=>{
  }catch(error){message(error.message)}
  finally{await refresh();busy(false)}
 });
-el('run-now').addEventListener('click',async()=>{
+async function runManual(searchMissing=false){
  busy(true);message('Reading Amazon Payments and linked orders…');
  try{
   if(!current.ledgerOrigin)throw Error('Connect private Ledger first.');
@@ -219,7 +223,7 @@ el('run-now').addEventListener('click',async()=>{
   if(!granted)throw Error('Allow Amazon access to check payment transactions.');
   // Desktop: one-click full scan. Orion iPhone: foreground, may require reopening.
   const result=await send('LEDGER_AMAZON_CHECK_NOW',
-   {mode:IS_IOS?'foreground':'desktop'});
+   {mode:IS_IOS?'foreground':'desktop',searchMissing:!IS_IOS&&searchMissing});
   if(result.actionRequired){
    message(result.actionRequired);
    return;
@@ -235,7 +239,9 @@ el('run-now').addEventListener('click',async()=>{
    (result.truncated?'More than 30 orders were found; only the first 30 were checked.':''));
  }catch(error){message(error.message)}
  finally{await refresh();busy(false)}
-});
+}
+el('run-now').addEventListener('click',()=>runManual(false));
+el('search-missing').addEventListener('click',()=>runManual(true));
 el('sync').addEventListener('click',async()=>{
  busy(true);
  try{

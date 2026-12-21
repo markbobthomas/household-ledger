@@ -174,7 +174,7 @@ async function request(apiKey,url,options={},fetcher=fetch){
   const safeDetail=String(issue.message||'').replaceAll(apiKey,'[redacted]')
    .replace(/https?:\/\/\S+/gi,'[website]')
    .replace(/\S+@\S+\.\S+/g,'[redacted]')
-   .replace(/\b\d{3}-\d{7}-\d{7}\b/g,'[order]')
+   .replace(/\b(?:\d{3}|D01)-\d{7}-\d{7}\b/g,'[order]')
    .replace(/\b[A-Za-z0-9_-]{40,}\b/g,'[redacted]')
    .replace(/[\r\n\t]+/g,' ').slice(0,180);
   const message=res.status===401||res.status===403?
@@ -314,7 +314,7 @@ function parseOrders(run){
       !(row.amountCents===null||(Number.isSafeInteger(row.amountCents)&&
        row.amountCents>=0&&row.amountCents<=20000000))||
       typeof row.orderId!=='string'||
-      !(row.orderId===''||/^\d{3}-\d{7}-\d{7}$/.test(row.orderId))||
+      !(row.orderId===''||/^(?:\d{3}|D01)-\d{7}-\d{7}$/.test(row.orderId))||
       !['charge','refund','authorization','unknown'].includes(row.kind)||
       !['payment','order','unknown'].includes(row.productScope)||
       !Array.isArray(row.titles)||row.titles.length>40||
@@ -349,7 +349,7 @@ function parseOrders(run){
  const latest=new Date(runDay.getTime()+2*86400000).toISOString().slice(0,10);
  const groups=new Map(),seen=new Set();let ignoredOutsideWindow=0;
  for(const r of data.orders){
-  if(!r||!/^\d{3}-\d{7}-\d{7}$/.test(String(r.orderId||''))||
+  if(!r||!/^(?:\d{3}|D01)-\d{7}-\d{7}$/.test(String(r.orderId||''))||
     !isoDate(r.date)||r.shipmentDate&&!isoDate(r.shipmentDate)||
     typeof r.title!=='string'||r.title.trim().length<4||r.title.length>240||
     !(r.cents===null||(Number.isSafeInteger(r.cents)&&r.cents>=0&&r.cents<=20000000))||
@@ -388,6 +388,16 @@ function parseOrders(run){
 }
 // Match actual Amazon payment transactions to bank settlements; payment
 // amounts are NEVER order totals, and whole-order products are only Possible.
+// Shared matching predicate for actual settlement and explicit provisional
+// browser authorization. Cloud authorizations without the strict status are ignored.
+function paymentMatchesBank(payment,tx){
+ const gap=Math.round((Date.parse(tx.date+'T12:00:00Z')-
+  Date.parse(payment.transactionDate+'T12:00:00Z'))/86400000);
+ return payment.amountCents===Math.round(Number(tx.amount)*100)&&
+  (payment.kind==='charge'&&gap>=-2&&gap<=10||
+   payment.kind==='authorization'&&payment.status==='pending'&&
+   payment.productScope==='order'&&tx.pending===true&&Math.abs(gap)<=2);
+}
 function preparePayments(state,payments,categories,targets){
  const before=state.ledgerAdjustments||{},
   chosen=new Set(Array.isArray(targets)?targets:[]),
@@ -406,8 +416,7 @@ function preparePayments(state,payments,categories,targets){
    continue;
   const amount=Math.round(Number(tx.amount)*100);
   if(!Number.isSafeInteger(amount)||amount<=0)continue;
-  const found=payments.filter(p=>p.kind==='charge'&&p.amountCents===amount&&
-   gap(tx,p.transactionDate)>=-2&&gap(tx,p.transactionDate)<=10);
+  const found=payments.filter(p=>paymentMatchesBank(p,tx));
   if(found.length!==1)continue;
   const payment=found[0];
   if(!payment.orderId||!payment.titles.length||
@@ -423,7 +432,7 @@ function preparePayments(state,payments,categories,targets){
    notesOnly:true};
   // A pending bank authorization is provisional, even with a unique
   // Amazon payment: never claim a confirmed settlement or item category.
-  if(payment.productScope==='payment'&&tx.pending!==true&&!payment.orderIds){
+  if(payment.kind==='charge'&&payment.productScope==='payment'&&tx.pending!==true&&!payment.orderIds){
    matches.push({...shared,confidence:'exact',
     source:'payment-transaction-no-item-prices',
     note:pairing.itemNote(items)});
@@ -620,4 +629,4 @@ module.exports={local,due,eligible,safeStatus,ensureKey,validateKey,start,getRun
  parseOrders,prepare,visited,baseline,limit,runsInWindow,RECOVERY_VERSION,MAX_RUNS_30_DAYS,
  MAX_ESTIMATED_RUN_USD,DEFAULT_AGENT_MAX_STEPS,MAX_DURATION,goal,orderSchema,
  paymentSchema,PAYMENT_URL,PAYMENT_VERSION,knownGoal,paymentPilotPassed,
- manualCandidates,upgradeablePossible};
+ manualCandidates,upgradeablePossible,paymentMatchesBank};

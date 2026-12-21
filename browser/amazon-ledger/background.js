@@ -21,7 +21,7 @@ function bounded(promise,ms,reason){
 let running=null;
 const paymentsPage=url=>/^https:\/\/www\.amazon\.com\/cpe\/yourpayments\/transactions\/?(?:\?|$)/i.test(url||'');
 const amazonPage=url=>/^https:\/\/(?:[a-z0-9-]+\.)?amazon\.com\//i.test(url||'')&&
- /\/(?:your-orders|gp\/your-account\/order-history|gp\/your-account\/order-details)/i.test(new URL(url).pathname);
+ /\/(?:your-orders|gp\/your-account\/order-history|gp\/your-account\/order-details|gp\/digital\/your-account\/order-summary\.html)/i.test(new URL(url).pathname);
 function ledgerOrigin(value){
  try{
   const u=new URL(value);
@@ -203,9 +203,9 @@ async function paymentHistory(tabId,floor,withinTime){
  const all=[...rows.values(),...refunds.values()].sort((a,b)=>b.transactionDate.localeCompare(a.transactionDate));
  if(all.length>100){coverage=false;stop='100-payment safety limit reached';}
  const selected=all.slice(0,100);
- return {...scan,rows:selected.filter(p=>p.kind==='charge'),refunds:selected.filter(p=>p.kind==='refund'),
+ return {...scan,rows:selected.filter(p=>p.kind==='charge'||p.kind==='authorization'),refunds:selected.filter(p=>p.kind==='refund'),
   pages,coverage,coverageReason:stop,oldest:all.at(-1)?.transactionDate||'',
-  visibleCharges:Math.max(visibleCharges,rows.size),visibleRefunds:Math.max(visibleRefunds,refunds.size),
+  visibleCharges:Math.max(visibleCharges,[...rows.values()].filter(p=>p.kind==='charge').length),visibleRefunds:Math.max(visibleRefunds,refunds.size),
   ambiguousCharges:reviews.size,reviewDetails:[...reviews.values()].slice(0,40),
   combinedCharges:selected.filter(p=>p.orderIds).length};
 }
@@ -227,11 +227,52 @@ function prioritizePayments(rows,targets){
  return [...rows].sort((a,b)=>Number(relevant(b))-Number(relevant(a))||
   b.transactionDate.localeCompare(a.transactionDate));
 }
+// Optional owner-initiated search. Only the missing dollar amount is sent
+// to Amazon's existing search field; never the bank date, account, or ID.
+// Search is never called by scheduled checks. Unverified search UI is not
+// evidence of a missing payment. Only explicitly parsed rows are merged.
+async function searchAmount(tabId,cents){
+ const out=await bounded(chrome.scripting.executeScript({target:{tabId},
+  func:async amount=>{
+   const field=document.querySelector('input[aria-label="Search by amount, order ID, or descriptor"]');
+   if(!field||field.disabled||!field.getClientRects().length)return {available:false,rows:[],refunds:[]};
+   const query=(amount/100).toFixed(2);
+   const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;
+   if(!setter)return {available:false,rows:[],refunds:[]};
+   const read=()=>globalThis.LedgerAmazonPayments.scanPayments(document);
+   const signature=r=>JSON.stringify([...r.rows,...r.refunds].map(p=>[p.kind,p.orderId,p.transactionDate,p.amountCents]));
+   const before=signature(read());
+   setter.call(field,query);
+   field.dispatchEvent(new Event('input',{bubbles:true}));
+   field.dispatchEvent(new Event('change',{bubbles:true}));
+   let last='',stable=0,rows=[],refunds=[],changed=false;
+   for(let n=0;n<16;n++){
+    await new Promise(resolve=>setTimeout(resolve,500));
+    if(field.value!==query)return {available:false,rows:[],refunds:[]};
+    const page=read(),sig=signature(page);
+    changed=changed||sig!==before;
+    stable=sig===last?stable+1:0;last=sig;
+    if(page.complete&&changed){
+     rows=page.rows.filter(p=>p.amountCents===amount);
+     refunds=page.refunds.filter(p=>p.amountCents===amount);
+     if(n>=3&&stable>=2&&(rows.length||refunds.length))break;
+    }
+   }
+   return {available:true,rows,refunds,changed};
+  },args:[cents]}),12000,'Amazon amount search did not finish');
+ return out?.[0]?.result||{available:false,rows:[],refunds:[]};
+}
+function mergeObservedPayments(base,more){
+ const key=p=>[p.kind,p.transactionDate,p.amountCents,(p.orderIds||[p.orderId]).join('|')].join('|');
+ const all=new Map(base.map(p=>[key(p),p]));
+ for(const p of more)if(!all.has(key(p))&&all.size<100)all.set(key(p),p);
+ return [...all.values()];
+}
 async function readOrderTitles(orderId){
  let tab=null;
  try{
   tab=await chrome.tabs.create({
-   url:'https://www.amazon.com/gp/your-account/order-details?orderID='+encodeURIComponent(orderId),
+   url:'https://www.amazon.com'+(orderId.startsWith('D01-')?'/gp/digital/your-account/order-summary.html':'/gp/your-account/order-details')+'?orderID='+encodeURIComponent(orderId),
    active:false
   });
   // One slow order must not consume the whole scan budget; unreadable
@@ -263,7 +304,7 @@ async function readOrderTitlesOnPage(tabId,orderId){
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),4000);
     try{
-     const url='/gp/your-account/order-details?orderID='+encodeURIComponent(id);
+     const url=(id.startsWith('D01-')?'/gp/digital/your-account/order-summary.html':'/gp/your-account/order-details')+'?orderID='+encodeURIComponent(id);
      const response=await fetch(url,{credentials:'same-origin',cache:'no-store',
       signal:controller.signal});
      if(!response.ok)return [];
@@ -301,7 +342,7 @@ async function importPayments(tabId,payments){
   throw Error('Ledger did not confirm the payment import.');
  return out;
 }
-async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=false}={}){
+async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+MAX_RUN_MS,{mobile=false,searchMissing=false}={}){
  let amazonTab=null,ledgerTab=null,ownAmazonTab=false,ownLedgerTab=false;
  const withinTime=()=>{
   if(Date.now()>deadline)throw Error('Amazon scan exceeded eight minutes before saving. No new Notes were confirmed. Review Amazon sign-in or use the ZIP importer.');
@@ -329,7 +370,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
    await reportStage('Foreground scan: reading visible Amazon Payments…');
   }else{
    await reportStage('Opening Amazon Payments history in a dedicated tab…');
-   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
+   amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:searchMissing===true});
    ownAmazonTab=true;
    const page=await loaded(amazonTab.id);
    if(!paymentsPage(page.url))throw Error(
@@ -352,12 +393,10 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   // by the private importer; older visible Amazon history must not reject
   // the entire run because its diagnostic-only rows fall outside 47 days.
   const floor=new Date(Date.now()-47*86400000).toISOString().slice(0,10),
-   ceiling=new Date(Date.now()+2*86400000).toISOString().slice(0,10),
-   eligibleRows=[...scan.rows,...(scan.refunds||[])].filter(p=>
+   ceiling=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+  let eligibleRows=[...scan.rows,...(scan.refunds||[])].filter(p=>
     p.transactionDate>=floor&&p.transactionDate<=ceiling);
-  if(!eligibleRows.length)throw Error(
-   'The visible Amazon Payments list contains no settlements within the last 47 days.');
-  let targets=[];
+  let targets=[],searchAttempts=0,searchRecovered=0,searchUnavailable=0;
   if(!mobile){
    ledgerTab=await chrome.tabs.create({url:origin+'/amazon-import',active:false});
    ownLedgerTab=true;
@@ -366,9 +405,28 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
       new URL(ready.url).pathname!=='/amazon-import')
     throw Error('Sign in to your private Ledger in this browser, then retry.');
    targets=await missingNoteTargets(ledgerTab.id);
+   if(searchMissing===true){
+    const amounts=[...new Set(targets.filter(t=>Number.isSafeInteger(t.amountCents)&&t.amountCents>0&&
+     !eligibleRows.some(p=>p.kind!=='refund'&&p.amountCents===t.amountCents&&
+      Math.abs(Date.parse(t.date)-Date.parse(p.transactionDate))<=2*86400000)).map(t=>t.amountCents))].slice(0,12);
+    for(const cents of amounts){
+     withinTime();searchAttempts++;
+     await reportStage('Searching Amazon for missing amount '+searchAttempts+' of '+amounts.length+'…');
+     try{
+      const result=await searchAmount(amazonTab.id,cents);
+      if(!result.available||!result.changed){searchUnavailable++;continue;}
+      const more=[...(result.rows||[]),...(result.refunds||[])].filter(p=>
+       p.amountCents===cents&&p.transactionDate>=floor&&p.transactionDate<=ceiling);
+      const count=eligibleRows.length;
+      eligibleRows=mergeObservedPayments(eligibleRows,more);
+      searchRecovered+=eligibleRows.length-count;
+     }catch{searchUnavailable++;}
+    }
+   }
   }
+  if(!eligibleRows.length)throw Error('No verified Amazon payments within the last 47 days.');
   const maxOrders=mobile?MOBILE_ORDERS:30,
-   ordered=prioritizePayments(eligibleRows.filter(p=>p.kind==='charge'),targets),
+   ordered=prioritizePayments(eligibleRows.filter(p=>p.kind==='charge'||p.kind==='authorization'),targets),
    ids=[...new Set(ordered.flatMap(p=>p.orderIds||[p.orderId]))].slice(0,maxOrders),
    titles=new Map();
   // Sequential, limited page loads avoid a burst of Amazon requests. If
@@ -390,7 +448,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     const safeItems=items&&items.length<=40?items:items?[]:undefined;
     return {transactionDate:p.transactionDate,amountCents:p.amountCents,
      orderId:p.orderId,...(p.orderIds?{orderIds:p.orderIds}:{}),kind:p.kind,
-    ...(p.kind==='refund'?{status:'credited'}:{}),productScope:'order',
+    ...(p.kind==='refund'?{status:'credited'}:p.kind==='authorization'?{status:'pending'}:{}),productScope:'order',
     titles:safeItems||[],detailStatus:safeItems?(safeItems.length?'read':'unreadable'):'not-checked'};
   });
   const readable=payments.filter(p=>p.titles.length).length;
@@ -409,16 +467,19 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
   }
   await reportStage('Saving matched Notes to Ledger…');
   const saved=await importPayments(ledgerTab.id,payments);
-  return {paymentsRead:scan.rows.length,refundsRead:scan.refunds?.length||0,
+  return {paymentsRead:mergeObservedPayments(scan.rows,eligibleRows).filter(p=>p.kind==='charge').length,
+   authorizationsRead:mergeObservedPayments(scan.rows,eligibleRows).filter(p=>p.kind==='authorization').length,
+   refundsRead:mergeObservedPayments(scan.refunds||[],eligibleRows).filter(p=>p.kind==='refund').length,
+   searchAttempts,searchRecovered,searchUnavailable,
    refundsMatched:Number(saved.refundsMatched||0),
    refundsUnmatched:Number(saved.refundsUnmatched||0),
    refundsSaved:Number(saved.refundsSaved||0),
    ordersChecked:ids.length,
    productsFound:readable,
    unreadable:payments.filter(p=>p.detailStatus==='unreadable').length,
-   notChecked:payments.filter(p=>p.kind==='charge'&&p.detailStatus==='not-checked').length,
+   notChecked:payments.filter(p=>p.kind!=='refund'&&p.detailStatus==='not-checked').length,
    coverage:scan.coverage,coverageReason:scan.coverageReason,oldest:scan.oldest,pages:scan.pages,orderLimit:maxOrders,
-   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge').flatMap(p=>p.orderIds||[p.orderId])).size,
+   truncated:ids.length<new Set(eligibleRows.filter(p=>p.kind==='charge'||p.kind==='authorization').flatMap(p=>p.orderIds||[p.orderId])).size,
    applied:Number(saved.applied||0),notes:Number(saved.savedNotes||0),
    possible:Number(saved.possibleMatches||0),newPossible:Number(saved.newPossibleMatches||0),
    previouslyNotedPossible:Number(saved.previouslyNotedPossible||0),exact:Number(saved.confirmedMatches||0),
@@ -479,7 +540,7 @@ async function runStatus(){
  }
  return {active:!!running,run:value};
 }
-async function checkNow({foreground=true}={}){
+async function checkNow({foreground=true,searchMissing=false}={}){
  if(running)return {busy:true};
  // Register the in-memory single flight BEFORE any asynchronous storage call.
  return singleFlight(async()=>{
@@ -498,7 +559,7 @@ async function checkNow({foreground=true}={}){
    // NEVER infer foreground mode from navigator.userAgent: Orion iOS can
    // expose a desktop UA from the extension service worker.
    const result=await automaticSync(origin,reportStage,Date.now()+MAX_RUN_MS,
-    {mobile:foreground});
+    {mobile:foreground,searchMissing:!foreground&&searchMissing===true});
    if(result.actionRequired){
     run={...run,status:'needs-action',finishedAt:new Date().toISOString(),
      stage:result.actionRequired};
@@ -507,7 +568,8 @@ async function checkNow({foreground=true}={}){
    }
    const finishedAt=new Date().toISOString();
    run={...run,status:'completed',finishedAt,stage:'Sync completed; Ledger confirmed the response.',
-    paymentsRead:result.paymentsRead,refundsRead:result.refundsRead,
+    paymentsRead:result.paymentsRead,authorizationsRead:result.authorizationsRead,refundsRead:result.refundsRead,
+    searchAttempts:result.searchAttempts,searchRecovered:result.searchRecovered,searchUnavailable:result.searchUnavailable,
     refundsMatched:result.refundsMatched,refundsUnmatched:result.refundsUnmatched,
     refundsSaved:result.refundsSaved,visibleRefunds:result.visibleRefunds,
     ordersChecked:result.ordersChecked,
@@ -568,7 +630,7 @@ chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
   }
   if(message?.type==='LEDGER_AMAZON_AUTO_NOW')return autoRun();
   if(message?.type==='LEDGER_AMAZON_CHECK_NOW')
-   return checkNow({foreground:message.mode==='foreground'});
+   return checkNow({foreground:message.mode==='foreground',searchMissing:message.searchMissing===true});
   if(message?.type==='LEDGER_AMAZON_STATUS')return runStatus();
   throw Error('Unknown Amazon sync command');
  };

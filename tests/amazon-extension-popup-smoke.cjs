@@ -134,6 +134,9 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  assert.equal(desktop.el('auto-toggle').disabled,false);
  await desktop.el('run-now').listeners.click();
  assert.equal(desktop.sent.find(x=>x.type==='LEDGER_AMAZON_CHECK_NOW')?.mode,'desktop');
+ assert.equal(desktop.sent.find(x=>x.type==='LEDGER_AMAZON_CHECK_NOW')?.searchMissing,false);
+ await desktop.el('search-missing').listeners.click();
+ assert.equal(desktop.sent.filter(x=>x.type==='LEDGER_AMAZON_CHECK_NOW').at(-1)?.searchMissing,true);
  await spoofed.el('run-now').listeners.click();
  assert.equal(spoofed.sent.find(x=>x.type==='LEDGER_AMAZON_CHECK_NOW')?.mode,'foreground');
  console.log('Amazon extension popup: completed, failed, interrupted, in-progress, blocked worker and Orion iPhone automatic-off PASS');
