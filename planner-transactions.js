@@ -1430,6 +1430,16 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
   verified.get(bankId).push({eventId:String(m.eventId||''),
    ruleId:String(m.ruleId||'')});
  }
+ // Reserve exact occurrence assignments before trying merchant/date guesses.
+ // Only counted, same-account bank activity can replace a budget estimate.
+ const assigned=new Set(),byId=new Map(remaining.map(o=>[o.id,o]));
+ for(const r of allowedRows){
+  const id=String(r.id),links=verified.get(id);
+  if(links?.length!==1||!links[0].eventId)continue;
+  const bill=byId.get(links[0].eventId);
+  if(!bill||bill.accountId!==String(accountRef(r.accountId||r.account,accounts)))continue;
+  assigned.add(bill.id);
+ }
  for(const r of allowedRows){
   const aid=accountRef(r.accountId||r.account,accounts),
    matches=historicalScheduleMatches(r,accounts,rules),
@@ -1437,11 +1447,14 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
   const choices=remaining.filter(o=>{
    if(o.accountId!==String(aid))return false;
    const canonical=verified.get(String(r.id));
+   if(assigned.has(o.id))return canonical?.length===1&&canonical[0].eventId===o.id;
    // An ambiguous canonical ownership cannot be replaced by a guess.
    if(canonical?.length>1)return false;
    if(canonical?.length===1){
     const match=canonical[0];
-    return match.eventId===o.id||Boolean(o.rule&&
+    // Synthetic projection IDs still need the rule/date fallback below.
+    if(match.eventId.startsWith('user|')||byId.has(match.eventId))return false;
+    return Boolean(o.rule&&
      match.ruleId===String(o.rule.id)&&
      postedWithinMatchWindow(o.rule,r,o.date,o.amount,
       (o.rule.exampleIds||[]).some(id=>String(id)===String(r.id))));
