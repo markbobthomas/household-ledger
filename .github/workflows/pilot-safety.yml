@@ -5,6 +5,9 @@ on:
     paths-ignore:
       - '**/*.md'
   workflow_dispatch:
+  # Exercise the same fictional-data safety suite as the calendar advances.
+  schedule:
+    - cron: '37 8 * * *'
 permissions:
   contents: read
 jobs:

@@ -1059,7 +1059,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  }
  ledger.sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
  const projection=project(snapshot,ledger,days);
- const integrity=auditProjection(projection);
+ const integrity=auditProjection(projection,ledger);
  projection.diagnostics.balanceMismatches=integrity.errors;
  if(!integrity.ok)throw Error('Forecast integrity check failed; inconsistent daily balances were not displayed');
  // These are active, unsaved historical forecasts, not persisted future rows.
@@ -1093,7 +1093,7 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
   paymentReconciliations,overduePayments};
 }
 /* Fail-closed arithmetic audit: every day uses only its canonical ledger event legs. */
-function auditProjection(projection){
+function auditProjection(projection,ledger){
  const errors=[],round=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
  const finite=n=>typeof n==='number'&&Number.isFinite(n);
  const equal=(a,b)=>finite(a)&&finite(b)&&Math.abs(round(a-b))<=.001;
@@ -1105,7 +1105,23 @@ function auditProjection(projection){
   return {ok:false,errors,daysChecked:Array.isArray(days)?days.length:0};
  }
  const totals=Array.from({length:days.length},(_,i)=>({date:add(projection.asOf,i),cash:0,debt:0})),groups=new Map();
- const accounts=new Set();
+ // Verify the same financial legs appear in each projection representation.
+ // Identity is account/date/id/kind, not merchant or amount: independent
+ // schedules with matching amounts remain separate.
+ const legKey=e=>JSON.stringify([String(e.id),String(e.accountId),e.date,e.kind,e.amount]);
+ const identity=e=>JSON.stringify([String(e.id),String(e.accountId),e.date,e.kind]);
+ const count=(map,key)=>map.set(key,(map.get(key)||0)+1);
+ const same=(a,b)=>a.size===b.size&&[...a].every(([key,n])=>b.get(key)===n);
+ const flat=new Map(),daily=new Map(),accountLegs=new Map(),householdLegs=new Map(),ids=new Set();
+ const accounts=new Set(),validAccounts=new Map();
+ let openingCash=0,openingDebt=0,earned=0,spent=0;
+ if(!Array.isArray(projection.events))fail('Forecast event list missing');
+ else for(const e of projection.events){
+  if(!e||typeof e!=='object'){fail('Invalid forecast event list entry');continue;}
+  const key=identity(e);
+  if(ids.has(key))fail('Duplicate projected event identity',e.accountId,e.date);
+  ids.add(key);count(flat,legKey(e));
+ }
  for(const a of projection.accounts){
   if(accounts.has(a.id))fail('Duplicate account in projection',a.id);
   accounts.add(a.id);
@@ -1115,12 +1131,19 @@ function auditProjection(projection){
      !Array.isArray(a.series)||a.series.length!==days.length){
    fail('Account projection is incomplete',a.id);continue;
   }
+  validAccounts.set(String(a.id),a);
+  if(a.type==='credit')openingDebt+=current;else openingCash+=current;
+  if(!Array.isArray(a.events))fail('Account event list missing',a.id);
+  else for(const e of a.events){
+   if(!e||e.accountId!==a.id){fail('Invalid account event list entry',a.id);continue;}
+   count(accountLegs,legKey(e));
+  }
   for(let i=0;i<a.series.length;i++){
    const point=a.series[i];
    if(!point||point.date!==totals[i].date||!Array.isArray(point.events)){
     fail('Account projection date or events missing',a.id,days[i]?.date);continue;
    }
-   let delta=0;
+   let delta=0,income=0,outflow=0,purchases=0;
    for(const e of point.events){
     if(!e||!finite(e.amount)||e.amount<0||e.accountId!==a.id||e.date!==point.date||
        !['card_purchase','card_refund','expense','income','refund','transfer_out','transfer_in'].includes(e.kind)){
@@ -1134,12 +1157,22 @@ function auditProjection(projection){
      (['card_purchase','transfer_out'].includes(e.kind)?1:-1):
      (['income','refund','transfer_in'].includes(e.kind)?1:-1);
     delta=round(delta+sign*e.amount);
+    count(daily,legKey(e));
+    if(sign<0)outflow+=e.amount;
+    else if(a.type==='credit')purchases+=e.amount;
+    else income+=e.amount;
+    if(e.kind==='expense'||e.kind==='card_purchase')spent+=e.amount;
+    if(e.kind==='refund'||e.kind==='card_refund')spent-=e.amount;
+    if(e.kind==='income')earned+=e.amount;
    }
    current=round(current+delta);
    if(available!==null)available=round(available+delta);
    const expected=a.type==='credit'?current:available??current;
    if(!equal(point.balance,expected)||!equal(point.currentBalance,current))
     fail('Daily account balance does not reconcile',a.id,point.date);
+   if(!equal(point.income,round(income))||!equal(point.outflow,round(outflow))||
+      !equal(point.purchases,round(purchases)))
+    fail('Daily account subtotals do not reconcile',a.id,point.date);
    totals[i][a.type==='credit'?'debt':'cash']+=current;
   }
   if(!equal(a.closing,current)||(a.type==='cash'&&
@@ -1154,11 +1187,48 @@ function auditProjection(projection){
  }
  for(let i=0;i<days.length;i++){
   const point=days[i],{cash,debt}=totals[i];
+  if(!Array.isArray(point?.movements))fail('Household daily event list missing',undefined,point?.date);
+  else for(const e of point.movements){
+   if(!e||e.date!==point.date){fail('Invalid household daily event',undefined,point.date);continue;}
+   count(householdLegs,legKey(e));
+  }
   if(!point||point.date!==totals[i].date||!equal(point.cash,round(cash))||
      !equal(point.debt,round(debt))||!equal(point.net,round(cash-debt)))
    fail('Daily household balance does not reconcile',undefined,point?.date);
  }
+ if(!same(flat,daily)||!same(flat,accountLegs)||!same(flat,householdLegs))
+  fail('Forecast event representations do not reconcile');
+ // The canonical input is independent of the derived lists above. Check
+ // eligible entries against their projected legs, even when a missing
+ // entry would otherwise leave every displayed total internally balanced.
+ // Preserve the existing diagnostics policy for unsupported/unavailable
+ // input and the existing atomic-transfer failure rule below.
+ if(Array.isArray(ledger)){
+  const expected=new Map(),end=add(projection.asOf,projection.days);
+  for(const e of ledger){
+   if(!valid(e.date)||e.date<projection.asOf||e.date>end||!(Number(e.amount)>0))continue;
+   const put=(aid,kind)=>count(expected,legKey({
+    id:e.id,accountId:String(aid),date:e.date,kind,amount:cents(e.amount)/100}));
+   if(e.kind==='movement'){
+    const f=validAccounts.get(String(e.fromAccountId)),t=validAccounts.get(String(e.toAccountId));
+    if(f&&t&&f.id!==t.id){put(f.id,'transfer_out');put(t.id,'transfer_in');}
+   }else{
+    const a=validAccounts.get(String(e.accountId));
+    if(!a)continue;
+    const kind=e.type==='expense'?(a.type==='credit'?'card_purchase':'expense'):
+     e.type==='income'?'income':e.type==='refund'?(a.type==='credit'?'card_refund':'refund'):null;
+    if(kind)put(a.id,kind);
+   }
+  }
+  if(!same(expected,flat))fail('Canonical future ledger does not reconcile with projected event legs');
+ }
  const h=projection.household,last=days.at(-1);
+ const openingNet=round(openingCash-openingDebt);
+ if(!equal(h.openingCash,round(openingCash))||!equal(h.openingDebt,round(openingDebt))||
+    !equal(h.openingNet,openingNet)||!equal(h.expectedSpending,round(spent))||
+    !equal(h.expectedIncome,round(earned))||!equal(h.explainedChange,round(earned-spent))||
+    (last&&!equal(h.forecastChange,round(last.net-openingNet))))
+  fail('Household forecast subtotals do not reconcile');
  if(!last||!equal(h.closingCash,last.cash)||!equal(h.closingDebt,last.debt)||
     !equal(h.closingNet,last.net)||!equal(h.conservationDifference,0))
   fail('Household money movement fails conservation check');
