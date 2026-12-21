@@ -45,6 +45,12 @@ for(const month of ['January','February','March','April','May','June','July','Au
 const crossing=P.scanPayments({body:{innerText:'Jan 01, 2027·AMZN Mktp US\nOrder #'+id+
  '\n-$30.82\nCharged\nDec 31, 2026·AMZN Mktp US\nOrder #'+id+'\n-$7.71\nCharged'},querySelectorAll:()=>[]});
 assert.deepEqual(crossing.rows.map(r=>r.transactionDate),['2027-01-01','2026-12-31']);
+// Next controls must be enabled, explicit, and unambiguous.
+const button=(label,disabled=false)=>({textContent:label,disabled,getAttribute:()=>null,getClientRects:()=>[{}]});
+const next=button('Next page');
+assert.equal(P.nextControl({querySelectorAll:()=>[button('Buy again'),next]}),next);
+assert.equal(P.nextControl({querySelectorAll:()=>[button('Next page',true)]}),null);
+assert.equal(P.nextControl({querySelectorAll:()=>[next,button('Load more transactions')]}),null);
 const paymentsFixture={querySelectorAll:()=>[
  {textContent:'Payment charged on November 06, 2026 $47.37 Order # '+id,querySelectorAll:()=>[]},
  {textContent:'Payment charged on November 29, 2026 $62.91 Order # 123-4567890-7654321',querySelectorAll:()=>[]}

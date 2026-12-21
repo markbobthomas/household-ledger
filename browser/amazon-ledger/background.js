@@ -328,7 +328,7 @@ async function automaticSync(origin,reportStage=async()=>{},deadline=Date.now()+
     'Open your signed-in Ledger site in another Orion tab, return to the Amazon Payments tab, and tap Sync now. No Notes were changed.'};
    await reportStage('Foreground scan: reading visible Amazon Payments…');
   }else{
-   await reportStage('Opening dedicated Amazon Payments history…');
+   await reportStage('Opening Amazon Payments history in a dedicated tab…');
    amazonTab=await chrome.tabs.create({url:AMAZON_URL,active:false});
    ownAmazonTab=true;
    const page=await loaded(amazonTab.id);

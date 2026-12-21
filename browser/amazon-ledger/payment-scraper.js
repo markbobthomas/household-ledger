@@ -157,6 +157,8 @@
       node.closest?.('.a-disabled,[aria-disabled="true"],[hidden]')||
       node.getClientRects?.().length===0)return false;
    const label=clean(node.getAttribute?.('aria-label')||textOf(node));
+   const href=node.getAttribute?.('href');
+   if(href&&!/^(?:https:\/\/www\.amazon\.com)?\/cpe\/yourpayments\/transactions\/?(?:[?#]|$)|^[?#]/i.test(href))return false;
    return node.getAttribute?.('rel')==='next'||
     /^(?:next(?: page)?|load more(?: transactions)?|show more transactions|older transactions)[ ›»]*$/i.test(label);
   });
