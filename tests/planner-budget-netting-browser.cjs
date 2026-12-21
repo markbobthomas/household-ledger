@@ -246,6 +246,36 @@ module.exports=(async()=>{
    assert.equal(await page.locator('.transaction-note-form [name="note"]').count(),1);
    await page.locator('.transaction-detail-close').click();
    assert.ok(await details.isVisible(),name+': closing the editor returns to the expanded Budget');
+   // The previous regression only opened the form. Exercise a real save,
+   // inspect the rebuilt Budget, reopen, and verify persisted preferences.
+   await expectedEdit.click();
+   const dateInput=forecastForm.locator('[name=date]');
+   assert.equal(await dateInput.getAttribute('min'),'2026-10-19',
+    name+': an expected payment may be moved onto today');
+   await dateInput.fill('2026-10-24');
+   assert.match(await forecastForm.locator('[data-future-posting-date]').innerText(),/Oct.*23/,
+    name+': weekend adjustment is visible before saving');
+   await forecastForm.locator('button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.ok(await details.isVisible(),name+': saving preserves expanded Budget');
+   assert.match(await expectedEdit.innerText(),/2026-10-23/,
+    name+': the canonical posting date updates in Budget after a real save');
+   assert.match(await page.locator('#planner-save-feedback').innerText(),/Saved.*Oct.*23/);
+   await expectedEdit.click();
+   assert.equal(await dateInput.inputValue(),'2026-10-24',
+    name+': reopening preserves the requested date rather than silently replacing it');
+   await dateInput.fill('2026-10-19');
+   await forecastForm.locator('button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await expectedEdit.innerText(),/2026-10-19/,
+    name+': saving a same-day expense updates Budget immediately');
+   await expectedEdit.click();
+   await dateInput.fill('2026-10-20');
+   await forecastForm.locator('button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await expectedEdit.innerText(),/2026-10-20/);
+   // Save a different date on a second fixture later, after the other
+   // assertions depending on the original dates have completed.
    const edit=details.locator('button.history-budget-edit[data-history-plan]');
    assert.equal(await edit.count(),1,name+': bank-observed items remain editable');
    assert.match(await edit.first().innerText(),/Fictional Weekend Hardware/,
@@ -380,6 +410,18 @@ module.exports=(async()=>{
    assert.doesNotMatch(await page.locator('.financial-recap-upcoming').innerText(),/Fictional Savings Transfer/,
     name+': internal savings transfer must not appear as a bill');
 
+   // Verify the change survives reload without changing the existing
+   // fixture totals or its first-five ordering before these assertions.
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('[data-history-view="categories"]').click();
+   await page.locator('[data-history-category-row="Uncategorized"] [data-history-drill-category]').click();
+   const savedExpected=page.locator('[data-history-category-row="Uncategorized"] [data-budget-source="expected"] button[data-open-transaction]');
+   await savedExpected.click();
+   await page.locator('[data-future-edit-form] [name=date]').fill('2026-10-21');
+   await page.locator('[data-future-edit-form] button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.match(await savedExpected.innerText(),/2026-10-21/);
    // A saved recurring checking-to-card repayment must still appear in
    // Summary's NEXT FIVE cash outflows, but not in expense-only Bills.
    // Store only fictional demo preferences.
@@ -397,6 +439,11 @@ module.exports=(async()=>{
    await page.reload({waitUntil:'load'});
    await page.locator('.planner-nav-primary [data-view="schedules"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   const persistedBill=page.locator('.bills-upcoming-row').filter({hasText:'Fictional Earlier Bill 0'});
+   await persistedBill.click();
+   assert.equal(await page.locator('[data-future-edit-form] [name=date]').inputValue(),'2026-10-21',
+    name+': saved Budget date survives full reload and opens from Bills');
+   await page.locator('.transaction-detail-close').click();
    const recurring=page.locator('[data-schedule-card="fictional-recurring-card-pay"]');
    assert.equal(await recurring.count(),1,
     name+': recurring card repayment is now visible in the complete Repeating catalog');

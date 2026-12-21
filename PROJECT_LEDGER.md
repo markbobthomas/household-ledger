@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+2026-12-21 — Shared forecast date editor permits today (as the engine already does), previews bank-day adjustments, retains the saved requested date when reopened, reports the resulting effective date, and restores expanded Budget categories after saving. Existing debit-before/credit-after business-day policy and authoritative forecast calculations unchanged. Extended fictional desktop/iPhone regression exercises actual save, same-day, weekend, reopen and reload across Budget/Bills. Exact private failing transaction not inspected; CI/deploy pending. PR #1016 banking/browser checks passed and merged 550ca5ca; broader all-screens audit remains outstanding.
+
 2026-12-21 — Full Budget expected forecast rows retain the canonical occurrence key and open the same existing forecast detail/editor as Bills. Budget-only reserves lacking a live forecast occurrence remain read-only rather than inventing an editable identity. Shared-link Lite permissions, budget math and bank facts unchanged. Fictional Chromium/WebKit regression compares the identical editor and checks return to the expanded Budget; CI/Render verification pending. Broader audit of all transaction surfaces remains outstanding.
 
 2026-12-21 — Bounded bank retry and recovery durability: one additional read per sync only for transient upstream/transport failures; never retry login, invalid fields or rate-limit errors through this path. Preserve last-good data and add a bounded encrypted history of 20 sync outcomes. Flush isolated encrypted restore writes before checking them. Fictional tests cover transient success, exhausted retry, exact retry bound and cleanup. CI/deployment pending; off-site recovery remains owner-dependent.
@@ -103,6 +105,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-21 — Shared forecast date editor permits today (as the engine already does), previews bank-day adjustments, retains the saved requested date when reopened, reports the resulting effective date, and restores expanded Budget categories after saving. Existing debit-before/credit-after business-day policy and authoritative forecast calculations unchanged. Extended fictional desktop/iPhone regression exercises actual save, same-day, weekend, reopen and reload across Budget/Bills. Exact private failing transaction not inspected; CI/deploy pending. PR #1016 banking/browser checks passed and merged 550ca5ca; broader all-screens audit remains outstanding.
 
 - 2026-12-21 — Full Budget expected forecast rows retain the canonical occurrence key and open the same existing forecast detail/editor as Bills. Budget-only reserves lacking a live forecast occurrence remain read-only rather than inventing an editable identity. Shared-link Lite permissions, budget math and bank facts unchanged. Fictional Chromium/WebKit regression compares the identical editor and checks return to the expanded Budget; CI/Render verification pending. Broader audit of all transaction surfaces remains outstanding.
 
