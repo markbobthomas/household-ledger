@@ -660,6 +660,14 @@ for(const pending of [true,false]){
  assert(paidCard.budgetBillMatches.some(m=>m.eventId===lateId&&m.bankId===cardPosted.id));
 }
 assert.equal(lateCard([{...cardPosted,merchant:'Red Cloud'}]).overduePayments.length,1);
+const incidental={...cardPosted,id:'incidental',amount:5,date:'2026-10-14'};
+for(const pending of [true,false]){
+ const resolved=lateCard([incidental,{...cardPosted,pending}]);
+ assert.equal(resolved.overduePayments.length,0);
+ assert.deepEqual(resolved.budgetBillMatches.filter(m=>m.eventId===lateId).map(m=>m.bankId),[cardPosted.id]);
+}
+assert.equal(lateCard([{...incidental,amount:24},cardPosted]).overduePayments.length,1,
+ 'Multiple similar charges still require review');
 const expiredCard=lateCard([],{overdueSkipDays:5});
 assert.equal(expiredCard.overduePayments[0].autoSkipped,true);
 assert.equal(find(expiredCard,'Blue Cloud')[0].date,'2026-11-15');

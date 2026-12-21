@@ -722,8 +722,15 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
  }
  return pairs;
  }
- const uniqueMatch=(pair,pairs)=>pairs.filter(x=>String(x.bank.id)===String(pair.bank.id)).length===1&&
-  pairs.filter(x=>String(x.item.e.id)===String(pair.item.e.id)).length===1;
+ function uniqueMatch(pair,pairs){
+  if(pairs.filter(x=>String(x.bank.id)===String(pair.bank.id)).length!==1)return false;
+  const bill=pair.item.e,options=pairs.filter(x=>String(x.item.e.id)===String(bill.id));
+  if(options.length===1)return true;
+  // A second purchase at the same merchant need not obscure a missed bill.
+  // Require exactly one close amount and never break a tie between schedules.
+  return !!bill._overdueFrom&&bill.type==='expense'&&closeAmount(pair.bank.amount,bill.amount)&&
+   options.filter(x=>closeAmount(x.bank.amount,bill.amount)).length===1;
+ }
  // One matcher for card purchases, cash events and linked movements.
  // Card activity must be resolved before statement calculation; cash and
  // transfers run afterwards because the adapter produces autopay plans.
