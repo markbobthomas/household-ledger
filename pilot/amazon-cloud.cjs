@@ -174,7 +174,7 @@ async function request(apiKey,url,options={},fetcher=fetch){
   const safeDetail=String(issue.message||'').replaceAll(apiKey,'[redacted]')
    .replace(/https?:\/\/\S+/gi,'[website]')
    .replace(/\S+@\S+\.\S+/g,'[redacted]')
-   .replace(/\b\d{3}-\d{7}-\d{7}\b/g,'[order]')
+   .replace(/\b(?:\d{3}|D01)-\d{7}-\d{7}\b/g,'[order]')
    .replace(/\b[A-Za-z0-9_-]{40,}\b/g,'[redacted]')
    .replace(/[\r\n\t]+/g,' ').slice(0,180);
   const message=res.status===401||res.status===403?
@@ -314,7 +314,7 @@ function parseOrders(run){
       !(row.amountCents===null||(Number.isSafeInteger(row.amountCents)&&
        row.amountCents>=0&&row.amountCents<=20000000))||
       typeof row.orderId!=='string'||
-      !(row.orderId===''||/^\d{3}-\d{7}-\d{7}$/.test(row.orderId))||
+      !(row.orderId===''||/^(?:\d{3}|D01)-\d{7}-\d{7}$/.test(row.orderId))||
       !['charge','refund','authorization','unknown'].includes(row.kind)||
       !['payment','order','unknown'].includes(row.productScope)||
       !Array.isArray(row.titles)||row.titles.length>40||
@@ -349,7 +349,7 @@ function parseOrders(run){
  const latest=new Date(runDay.getTime()+2*86400000).toISOString().slice(0,10);
  const groups=new Map(),seen=new Set();let ignoredOutsideWindow=0;
  for(const r of data.orders){
-  if(!r||!/^\d{3}-\d{7}-\d{7}$/.test(String(r.orderId||''))||
+  if(!r||!/^(?:\d{3}|D01)-\d{7}-\d{7}$/.test(String(r.orderId||''))||
     !isoDate(r.date)||r.shipmentDate&&!isoDate(r.shipmentDate)||
     typeof r.title!=='string'||r.title.trim().length<4||r.title.length>240||
     !(r.cents===null||(Number.isSafeInteger(r.cents)&&r.cents>=0&&r.cents<=20000000))||

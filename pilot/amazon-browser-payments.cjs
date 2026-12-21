@@ -21,11 +21,11 @@ function validate(body,now=new Date()){
      !validDate(row.transactionDate)||row.transactionDate<floor||
      row.transactionDate>ceiling||
      !Number.isSafeInteger(row.amountCents)||row.amountCents<1||row.amountCents>20000000||
-     !/^\d{3}-\d{7}-\d{7}$/.test(String(row.orderId||''))||
+     !/^(?:\d{3}|D01)-\d{7}-\d{7}$/.test(String(row.orderId||''))||
      !['charge','refund','authorization'].includes(row.kind)||row.productScope!=='order'||
      (row.orderIds!==undefined&&(row.kind!=='charge'||!Array.isArray(row.orderIds)||
       row.orderIds.length<2||row.orderIds.length>5||new Set(row.orderIds).size!==row.orderIds.length||
-      row.orderIds[0]!==row.orderId||row.orderIds.some(id=>typeof id!=='string'||!/^\d{3}-\d{7}-\d{7}$/.test(id))||
+      row.orderIds[0]!==row.orderId||row.orderIds.some(id=>typeof id!=='string'||!/^(?:\d{3}|D01)-\d{7}-\d{7}$/.test(id))||
       row.orderIds.join('|')!==[...row.orderIds].sort().join('|')))||
      (row.kind==='refund'?row.status!=='credited':row.kind==='authorization'?row.status!=='pending':row.status!==undefined)||
      !['read','unreadable','not-checked'].includes(row.detailStatus||'read')||

@@ -32,6 +32,21 @@ assert.equal(V.validate({payments:[row,credited]},now).length,2);
 assert.equal(V.validate({payments:[credited,credited]},now).length,1);
 assert.throws(()=>V.validate({payments:[{...credited,status:'initiated'}]},now));
 
+// A digital payment can appear only in amount-search results.
+const digital='D01-1234567-7654321';
+const digitalPage=P.scanPayments({body:{innerText:'Dec 01, 2026·'+digital+'\nVisa••••0000\nOrder #'+digital+'\n+$7.71\nRefunded\n'+
+ 'Dec 01, 2026·'+digital+'\nVisa••••0000\nOrder #'+digital+'\n-$7.71\nCharged'},querySelectorAll:()=>[]});
+assert.equal(digitalPage.rows[0].orderId,digital);
+assert.equal(digitalPage.refunds[0].orderId,digital);
+assert(digitalPage.complete);
+assert.equal(V.validate({payments:[{...row,orderId:digital}]},now)[0].orderId,digital);
+assert.throws(()=>V.validate({payments:[{...row,orderId:'X01-1234567-7654321'}]},now));
+const digitalCell={textContent:'Fictional digital membership Quantity: 1 Sold By: Amazon'};
+const head={querySelectorAll:()=>[{textContent:'Items Ordered'},{textContent:'Price'}]};
+const item={querySelector:()=>digitalCell};
+const digitalDoc={body:{innerText:'Details for Order # '+digital},querySelectorAll:s=>s==='table'?[{querySelectorAll:()=>[head,item]}]:[]};
+assert.deepEqual(P.scanOrder(digitalDoc,digital),['Fictional digital membership']);
+assert.deepEqual(P.scanOrder(digitalDoc,id),[]);
 // A literal pending debit from the visible list is not a settled payment.
 const authPage=P.scanPayments({body:{innerText:'Dec 21, 2026·AMZN Mktp US\nPrime Visa••••0000\nOrder #'+id+'\n-$30.82\nPending\n'+
  'Dec 18, 2026·Amazon.com\nOrder #123-4567890-7654321\n-$33.34\nCharged'},querySelectorAll:()=>[]});

@@ -5,10 +5,10 @@
  */
 (function(root){
  'use strict';
- const ORDER=/\b\d{3}-\d{7}-\d{7}\b/g,MAX_ROWS=100;
+ const ORDER=/\b(?:\d{3}|D01)-\d{7}-\d{7}\b/g,MAX_ROWS=100;
  const clean=value=>String(value||'').replace(/\s+/g,' ').trim();
  const textOf=node=>clean(node?.innerText||node?.textContent||'');
- const validId=id=>/^\d{3}-\d{7}-\d{7}$/.test(id||'');
+ const validId=id=>/^(?:\d{3}|D01)-\d{7}-\d{7}$/.test(id||'');
  const money=value=>{
   const m=clean(value).replace(/,/g,'').match(/^\$ ?(\d+)\.(\d{2})$/);
   if(!m)return null;
@@ -257,6 +257,29 @@
     visible.visibleCharges<=settledCount+ambiguousCharges&&
     returned.visibleRefunds<=refunds.length};
  }
+ // Digital invoices can show a title as plain text in the Items Ordered
+ // column instead of linking a physical shipment. Require the order ID,
+ // explicit item-table header and item metadata; never use totals as titles.
+ function digitalTitles(doc){
+  const tables=Array.from(doc.querySelectorAll('table'));
+  const candidates=[];
+  for(const table of tables){
+   const rows=Array.from(table.querySelectorAll('tr'));
+   const index=rows.findIndex(row=>Array.from(row.querySelectorAll('th,td')).some(c=>/^Items Ordered:?$/i.test(textOf(c))));
+   if(index<0)continue;
+   for(const row of rows.slice(index+1)){
+    const cell=row.querySelector('td');
+    if(!cell)continue;
+    const value=textOf(cell);
+    const match=value.match(/^(.+?)\s*(?:Quantity\s*:|Sold By\s*:)/i);
+    if(!match)continue;
+    const title=clean(match[1]);
+    if(title.length>=5&&title.length<=240&&!/^(?:Order Total|Payment Information|Item\(s\) Subtotal|Grand Total)\b/i.test(title)&&!/\$\s*\d+\.\d{2}/.test(title))
+     candidates.push(title);
+   }
+  }
+  return unique(candidates).slice(0,41);
+ }
  function scanOrder(doc,id){
   if(!validId(id))return [];
   const visible=textOf(doc.body||doc);
@@ -278,6 +301,7 @@
    if(titles.length>40)break;
   }
   // >40 products means an incomplete list; do not attach it to any payment.
+  if(!titles.length&&id.startsWith('D01-'))titles.push(...digitalTitles(doc));
   return titles.length>40?[]:titles;
  }
  const api={parsePayment,parsePending,parseRefund,scanPayments,scanOrder,date,money,visibleChargeRows,visibleRefundRows,nextControl};

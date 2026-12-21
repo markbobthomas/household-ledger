@@ -1,6 +1,8 @@
 # Ledger Amazon Payments Sync — desktop Chrome / Edge supported; Orion iPhone paused
 
-**Current v0.4.2 — Provisional Amazon authorizations:** Explicit negative Pending payment rows may provide Possible Notes only to a unique pending bank transaction with the same amount and date within two days. They never establish a posted payment, refund, allocation or category. Reload the unpacked extension before use.
+**Current v0.4.2 — Provisional authorizations, digital orders, and targeted search:** The owner's live search returned a D01 digital debit and refund absent from the default list. Digital order IDs are supported; titles are accepted only from the linked order's visible product evidence. Use the optional desktop **Sync & search missing amounts** button to send only unmatched amounts to Amazon's existing search field (never bank IDs, dates or names). Scheduled sync does not search amounts. Search results are not a guarantee of full history.
+
+**Pending authorization support:** Explicit negative Pending payment rows may provide Possible Notes only to a unique pending bank transaction with the same amount and date within two days. They never establish a posted payment, refund, allocation or category. Reload the unpacked extension before use.
 
 **v0.4.1 — Payment history reliability:** Shared month recognition; dedicated desktop history scan follows explicit next/load-more controls; missing-Note orders prioritized; coverage and new versus previous matches reported. Partial scans do not claim complete history. Refunds no longer count against the order cap. Replace/reload the unpacked extension and verify a signed-in sync. Orion remains paused.
 
