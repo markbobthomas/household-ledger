@@ -186,6 +186,18 @@ const initial={items:[{id:'fictional-item',token:'fictional-token',accountIds:[t
   categoryProvenance:{[tx.id]:{source:'manual',category:'Other'}}},
  amazonCloud:{enabled:true,apiKey:'fictional-key',profileId:'fictional-profile',run:null,
   baselineAt:now.toISOString()}};
+// Exercise the complete planning path for the actual pending debit evidence,
+// without disturbing the independent combined-payment server fixture.
+const authPlan=cloud.prepare(structuredClone(initial),{payments:[{...pendingRow,kind:'authorization',status:'pending'}]},['Uncategorized','Other'],[pendingKey,txKey]);
+assert.equal(authPlan.paymentMatches,0);
+assert.equal(authPlan.paymentPossible,1);
+assert.deepEqual(authPlan.possibleKeys,[pendingKey]);
+assert.match(authPlan.nextPredictions.transactionNotes[pendingKey],/^Possible Amazon: Fictional wool desk mat/);
+assert(!authPlan.nextPredictions.transactionNotes[txKey]);
+assert.equal(authPlan.next.categoryOverrides?.[pendingTx.id],undefined);
+assert.equal(authPlan.next.amazonAllocations?.[pendingTx.id],undefined);
+const authAmbiguous=cloud.prepare(structuredClone(initial),{payments:[{...pendingRow,kind:'authorization',status:'pending'},pendingRow]},['Uncategorized','Other'],[pendingKey]);
+assert.equal(authAmbiguous.paymentPossible,0,'Do not choose between simultaneous charge and authorization evidence');
 fs.writeFileSync(file,encrypt(initial));
 const req=(route,method='GET',body,headers={})=>new Promise((resolve,reject)=>{
  const raw=body===undefined?null:JSON.stringify(body);
