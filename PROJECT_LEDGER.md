@@ -38,7 +38,7 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
-2026-12-21 — Budget now honors counted bank matches for the exact recurring occurrence before checking other same-merchant transactions. Full and Lite share this logic. Local replay and regression checks passed. Verify CI, merge and check Render on fix/budget-confirmed-occurrence.
+2026-12-21 — Budget now honors counted bank matches for the exact recurring occurrence before checking other same-merchant transactions. Full and Lite share this logic. PR #1010. Initial CI exposed a synthetic ID on a pending checking bill. Retained the existing rule/date fallback for synthetic IDs. Full/Lite replay and local budget and ACH regression tests passed. Verify final CI, merge and check Render.
 
 PR #1009 passed banking and browser checks and merged at eaf5d8df. Render and private health verified on that commit.
 
@@ -92,7 +92,7 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 
 ## Recent decisions and releases
 
-- 2026-12-21 — Budget now honors counted bank matches for the exact recurring occurrence before checking other same-merchant transactions. Full and Lite share this logic. Local replay and regression checks passed. Verify CI, merge and check Render on fix/budget-confirmed-occurrence.
+- 2026-12-21 — Budget now honors counted bank matches for the exact recurring occurrence before checking other same-merchant transactions. Full and Lite share this logic. PR #1010. Initial CI exposed a synthetic ID on a pending checking bill. Retained the existing rule/date fallback for synthetic IDs. Full/Lite replay and local budget and ACH regression tests passed. Verify final CI, merge and check Render.
 
 - 2026-12-21 — Missed recurring card purchases (PR #1009). Carry unconfirmed expenses through the existing Review and configurable skip policy, reconcile before statement calculation and include today's surviving recurring purchases in card estimates. No changes to bank facts or saved schedules. Local core, cutoff parity, posted matching, budget and replay passed. Shared matcher requires a unique close amount when multiple purchases fit one overdue expense. Banking CI passed. Fixed navigation fixture date after reproducing aged-out demo data on unchanged main, keeping all assertions. Next action is to verify CI, merge and check Render.
 

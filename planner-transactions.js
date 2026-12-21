@@ -1452,7 +1452,8 @@ function budgetObligationGaps({asOf='',months=new Set(),accountId='all',
    if(canonical?.length>1)return false;
    if(canonical?.length===1){
     const match=canonical[0];
-    if(match.eventId)return false; // Never reuse another occurrence's debit.
+    // Synthetic projection IDs still need the rule/date fallback below.
+    if(match.eventId.startsWith('user|')||byId.has(match.eventId))return false;
     return Boolean(o.rule&&
      match.ruleId===String(o.rule.id)&&
      postedWithinMatchWindow(o.rule,r,o.date,o.amount,
