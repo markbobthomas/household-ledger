@@ -415,6 +415,10 @@ module.exports=(async()=>{
    await page.locator('.planner-nav-primary [data-view="history"]').click();
    await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
    await page.locator('[data-history-view="categories"]').click();
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-month-option][value="2026-10"]').check();
+   await page.locator('[data-history-month-option][value="2026-11"]').uncheck();
+   await page.locator('[data-history-month-toggle]').click();
    await page.locator('[data-history-category-row="Uncategorized"] [data-history-drill-category]').click();
    const savedExpected=page.locator('[data-history-category-row="Uncategorized"] [data-budget-source="expected"] button[data-open-transaction]');
    await savedExpected.click();
@@ -593,6 +597,46 @@ module.exports=(async()=>{
     name+': posted credit remains visible on the original purchase month');
    assert.deepEqual(errors,[],name+': no browser exceptions in Budget');
 
+   // Cross-month manual credit purchase: inject a future one-off into demo
+   // preferences after the previous assertions so their totals stay intact.
+   await page.evaluate(()=>{
+    const key='household-planner-sample-settings-v1',
+     saved=JSON.parse(localStorage.getItem(key)||'{}');
+    saved.futureTransactionAdds=[...(saved.futureTransactionAdds||[]),{
+     id:'fictional-holiday-card-purchase',type:'expense',date:'2026-12-31',
+     accountId:'demo-visa',merchant:'Fictional Holiday Purchase',amount:87,
+     category:'Insurance'
+    }];
+    localStorage.setItem(key,JSON.stringify(saved));
+   });
+   await page.reload({waitUntil:'load'});
+   await page.locator('.planner-nav-primary [data-view="history"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#planner-main .ledger-page-wait'),null,{timeout:30000});
+   await page.locator('[data-history-view="categories"]').click();
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-month-option][value="2026-12"]').check();
+   for(const month of ['2026-09','2026-10','2026-11'])
+    await page.locator('[data-history-month-option][value="'+month+'"]').uncheck();
+   await page.locator('[data-history-month-toggle]').click();
+   const insurance=page.locator('[data-history-category-row="Insurance"]');
+   await insurance.locator('[data-history-drill-category]').click();
+   const holidayPurchase=insurance.locator('[data-budget-source="expected"] button[data-open-transaction]').filter({hasText:'Fictional Holiday Purchase'});
+   assert.match(await holidayPurchase.innerText(),/2026-12-31/);
+   await holidayPurchase.click();
+   await page.locator('[data-future-edit-form] [name=date]').fill('2027-01-01');
+   assert.ok(await page.locator('[data-future-posting-date]').isHidden(),
+    name+': an explicit card purchase holiday is not shifted back');
+   await page.locator('[data-future-edit-form] button[type=submit]').click();
+   await page.locator('[data-transaction-overlay]').waitFor({state:'hidden'});
+   assert.equal(await holidayPurchase.count(),0,name+': December no longer reserves the January purchase');
+   await page.locator('[data-history-month-toggle]').click();
+   await page.locator('[data-history-month-option][value="2027-01"]').check();
+   await page.locator('[data-history-month-option][value="2026-12"]').uncheck();
+   await page.locator('[data-history-month-toggle]').click();
+   const insuranceToggle=insurance.locator('[data-history-drill-category]');
+   if(await insuranceToggle.getAttribute('aria-expanded')==='false')await insuranceToggle.click();
+   assert.match(await holidayPurchase.innerText(),/2027-01-01/,
+    name+': January Budget includes the exact date once');
    // Independent fictional bank receipt, injected after the existing Budget
    // assertions so the statement regression cannot perturb their fixtures.
    await page.route('**/demo-data.js',async route=>{

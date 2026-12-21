@@ -584,7 +584,9 @@ function materialize(snapshot,rows,prefs={},tools,paymentEngine,days=90,options=
    // never silently discard an unpaid mortgage after its revised day passes.
    if(e._unpostedEstimated&&result.date<asOf)result.date=nextPosting;
    if(result.date<asOf||result.date>end)return [];
-   const date=effective(result.date,result);
+   const date=options.weekendPolicy==='friday'?
+    tools.occurrencePostingDate(result.date,asOf,result,accounts,valid(edit?.date)):
+    result.date;
    return date>=asOf&&date<=end?[date===result.date?result:{...result,date}]:[];
   });
  }

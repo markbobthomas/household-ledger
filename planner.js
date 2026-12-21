@@ -827,9 +827,9 @@ function updateFuturePostingDate(form){
  const holder=form?.querySelector('[data-future-posting-date]');
  if(!holder)return;
  const fields=Object.fromEntries(new FormData(form)),date=fields.date,
-  direction=fields.type==='income'||fields.type==='refund'||
-   fields.type==='transfer'&&fields.cashDirection==='in'?'in':'out',
-  posting=window.HouseholdPlannerTransactions.forecastBusinessDate(date,snapshot().asOf,direction);
+  s=snapshot(),
+  posting=window.HouseholdPlannerTransactions.occurrencePostingDate(
+   date,s.asOf,fields,activeAccounts(s),fields.scope!=='all');
  holder.hidden=!date||posting===date;
  holder.textContent=holder.hidden?'':'Expected bank posting: '+dateLong(posting)+
   ' (weekend or bank holiday adjustment)';
@@ -839,7 +839,7 @@ document.addEventListener('input',e=>{
   updateFuturePostingDate(e.target.closest('form'));
 });
 document.addEventListener('change',e=>{
- if(e.target.matches?.('[data-future-edit-form] [name=date],[data-future-edit-form] [name=type],[data-future-edit-form] [name=cashDirection]'))
+ if(e.target.matches?.('[data-future-edit-form] [name=date],[data-future-edit-form] [name=type],[data-future-edit-form] [name=cashDirection],[data-future-edit-form] [name=accountId],[data-future-edit-form] [name=scope]'))
   updateFuturePostingDate(e.target.closest('form'));
 });
 function editorFor(row,s,records,opts={}){

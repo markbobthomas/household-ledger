@@ -127,4 +127,32 @@ assert.equal(Tools.forecastBusinessDate('2026-10-24','2026-10-24'),'2026-10-24',
  'Once Friday passes unpaid, a weekend debit rolls onto Saturday rather than Monday');
 assert.equal(Tools.forecastBusinessDate('2026-12-25','2026-12-26'),'2026-12-26',
  'An unpaid holiday debit carries on Saturday, not the next bank business day');
+// Cross-year manual card purchase: a nominal January 1 recurrence
+// normally forecasts on December 31, but an explicit occurrence date wins.
+// Prior posted bank facts and later automatic occurrences are unchanged.
+const holidaySnapshot={...snapshot,asOf:'2026-12-21'};
+const holidayRule={id:'fictional-holiday-card',kind:'event',type:'expense',
+ accountId:'visa',frequency:'monthly',anchorDate:'2027-01-01',
+ amount:87,merchant:'Fictional monthly service',category:'Other'};
+const holidayPosted=[{id:'fictional-december-posted',date:'2026-12-02',
+ accountId:'visa',type:'expense',amount:87,merchant:holidayRule.merchant,pending:false}];
+const holidayState={predictions:{recurringForecastMode:'approved-only',futureRecurringRules:[holidayRule]}};
+const holidayBuild=()=>Core.materialize(holidaySnapshot,holidayPosted,holidayState.predictions,
+ Tools,Payments,75,{weekendPolicy:'friday'});
+const holidayId='user|fictional-holiday-card|2027-01-01',holidayKey=Tools.keyEvent(holidayId,'visa');
+assert.equal(holidayBuild().ledger.find(e=>e.id===holidayId).date,'2026-12-31',
+ 'Automatic card prediction still uses the previous business day');
+Tools.saveEdit(holidayState,holidayKey,{date:'2027-01-01',type:'expense',
+ merchant:holidayRule.merchant,amount:87,accountId:'visa'},accounts,holidaySnapshot.asOf);
+const revisedHoliday=holidayBuild();
+assert.equal(revisedHoliday.ledger.find(e=>e.id===holidayId).date,'2027-01-01',
+ 'Explicitly rescheduled card purchase remains on chosen holiday across the month boundary');
+assert.equal(revisedHoliday.ledger.filter(e=>e.id===holidayId).length,1);
+assert.equal(revisedHoliday.ledger.find(e=>e.id==='user|fictional-holiday-card|2027-02-01').date,'2027-02-01',
+ 'Changing one purchase does not affect its next installment');
+assert.equal(holidayPosted[0].date,'2026-12-02');
+assert.equal(Core.auditProjection(revisedHoliday.projection).ok,true);
+assert.equal(Tools.occurrencePostingDate('2027-01-01','2026-12-21',
+ {type:'expense',accountId:'checking'},accounts,true),'2026-12-31',
+ 'Explicit checking withdrawal still uses conservative bank-day policy');
 console.log('PASS bank-day forecasts: earlier debits, later deposits, Fed holidays, weekend cutoff, card settlement and immutable history');

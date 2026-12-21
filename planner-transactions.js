@@ -273,6 +273,18 @@ const forecastBusinessDate=(iso,asOf='',direction='out')=>{
  while(!bankBusinessDay(prior))prior=shift(prior,-1);
  return prior>=asOf||!validDate(asOf)?prior:asOf;
 };
+// A deliberate single-occurrence credit-card purchase date is not a bank
+// transfer or settlement date. A merchant may charge on a closed bank day.
+// Automatic predictions and checking withdrawals retain bank-day policy.
+function occurrencePostingDate(date,asOf,entry,accounts,explicit=false){
+ const cardPurchase=entry?.type==='expense'&&(accounts||[]).some(a=>
+  String(a.id)===String(entry.accountId)&&
+  String(a.accountType||a.type||'').toLowerCase()==='credit');
+ if(explicit&&cardPurchase)return date;
+ const incoming=entry?.type==='income'||entry?.type==='refund'||
+  entry?.type==='transfer'&&entry?.cashDirection==='in';
+ return forecastBusinessDate(date,asOf,incoming?'in':'out');
+}
 const monthEnd=m=>new Date(Date.UTC(Number(m.slice(0,4)),Number(m.slice(5,7)),0)).getUTCDate();
 function applySeries(source,baseDate,seriesKey,rules){
  const change=seriesKey?(rules||{})[seriesKey]:null;
@@ -1495,7 +1507,7 @@ const api={billAssignments,transactionTitle,ensure,keyEvent,keyMovement,normalFi
  recurrenceKey,isNotRecurring,historyAutoPredictionEnabled,setHistoryAutoPrediction,stopRecurrence,excludeHistorySuggestions,restoreRecurrence,
  // Shared primitives only; scheduling, recommendation and payment policies stay
  // separate. Preserve unknown/ambiguous account references unchanged.
- merchantKey,accountRef,daysBetween,shift,monthAt,forecastBusinessDate,
+ merchantKey,accountRef,daysBetween,shift,monthAt,forecastBusinessDate,occurrencePostingDate,
  federalReserveHoliday,bankBusinessDay,nextBankBusinessDate,
  recurrenceEvidence,recurrenceCadence,cardPaymentSource};
 root.HouseholdPlannerTransactions=api;
