@@ -2383,7 +2383,8 @@ function historyInsights(rows,view,options={}){
    const g=groups.get(r.name)||{name:r.name,cents:0,count:0,expectedCents:0,expectedCount:0,items:[]};
    g.expectedCents+=r.cents;g.expectedCount++;
    g.items.push({date:r.date,merchant:r.merchant||'Expected expense',
-    cents:r.cents,source:'expected'});
+    cents:r.cents,source:'expected',
+    forecastKey:r.obligationId?'':r.key});
    groups.set(r.name,g);
   }
   // Spending is filtered by the selected calendar months, but the category
@@ -2469,6 +2470,7 @@ function historyInsights(rows,view,options={}){
    return '<div class="history-budget-details" data-history-budget-details="'+
     escapeHTML(g.name)+'" hidden>'+items.map(item=>{
     const actual=item.source!=='expected'&&Boolean(item.id)&&Boolean(item.accountId),
+     expected=Boolean(item.forecastKey),editable=actual||expected,
      status=presentation.sourceLabel(item.source),
      note=String(item.note||'').slice(0,1000),
      noteKey=actual?bankNoteKey(item.accountId,item.id):'',
@@ -2485,15 +2487,18 @@ function historyInsights(rows,view,options={}){
         status+account+'</small>'+refundBadge(item)+'</span>',
      money='<strong class="history-budget-detail-amount">'+
        (item.cents<0?'−':'')+cash(Math.abs(item.cents)/100)+'</strong>',
-     chevron=actual?'<span class="history-budget-detail-chevron" aria-hidden="true">›</span>':'';
+     chevron=editable?'<span class="history-budget-detail-chevron" aria-hidden="true">›</span>':'';
     return '<div class="history-budget-detail-row" data-budget-source="'+item.source+
      '" data-budget-cents="'+item.cents+'">'+
      (actual?'<button type="button" class="history-budget-detail-main history-budget-edit" '+
       'data-history-plan="'+escapeHTML(String(item.id))+'" data-history-account="'+
       escapeHTML(String(item.accountId))+'" aria-label="Open '+escapeHTML(item.merchant)+
       ' transaction details and edit category or note">':
+      expected?'<button type="button" class="history-budget-detail-main history-budget-edit" '+
+       'data-open-transaction="'+escapeHTML(item.forecastKey)+'" aria-label="Open '+
+       escapeHTML(item.merchant)+' expected transaction details">':
       '<div class="history-budget-detail-main history-budget-detail-expected">')+
-      label+money+chevron+(actual?'</button>':'</div>')+'</div>';
+      label+money+chevron+(editable?'</button>':'</div>')+'</div>';
    }).join('')+'</div>';
   };
   // The balance is the saved monthly targets for selected months minus

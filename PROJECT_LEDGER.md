@@ -38,6 +38,8 @@ Ledger is a **calendar-first checking-balance forecaster**, not primarily a budg
 
 ## Current state / Next action
 
+2026-12-21 — Full Budget expected forecast rows retain the canonical occurrence key and open the same existing forecast detail/editor as Bills. Budget-only reserves lacking a live forecast occurrence remain read-only rather than inventing an editable identity. Shared-link Lite permissions, budget math and bank facts unchanged. Fictional Chromium/WebKit regression compares the identical editor and checks return to the expanded Budget; CI/Render verification pending. Broader audit of all transaction surfaces remains outstanding.
+
 2026-12-21 — Bounded bank retry and recovery durability: one additional read per sync only for transient upstream/transport failures; never retry login, invalid fields or rate-limit errors through this path. Preserve last-good data and add a bounded encrypted history of 20 sync outcomes. Flush isolated encrypted restore writes before checking them. Fictional tests cover transient success, exhausted retry, exact retry bound and cleanup. CI/deployment pending; off-site recovery remains owner-dependent.
 
 2026-12-21 — Continue reliability: index shared matching by account and candidate groups instead of repeated scans; reuse existing owner warning and sanitized export for durable sync failures; tighten independent QA to exact cents, required subtotals and both directions of event-list reconciliation. Fictional regressions cover warning recovery and a balanced but unlisted event. Tests and deployment pending. Off-site backup and long-horizon actual forecast accuracy remain unverified.
@@ -101,6 +103,8 @@ Reliability implementation through [PR #996](https://github.com/markbobthomas/ho
 - [Full historical handoff archive](docs/archive/PROJECT_LEDGER_full_through_2026-11-26.md): every prior dated note and status, unchanged
 
 ## Recent decisions and releases
+
+- 2026-12-21 — Full Budget expected forecast rows retain the canonical occurrence key and open the same existing forecast detail/editor as Bills. Budget-only reserves lacking a live forecast occurrence remain read-only rather than inventing an editable identity. Shared-link Lite permissions, budget math and bank facts unchanged. Fictional Chromium/WebKit regression compares the identical editor and checks return to the expanded Budget; CI/Render verification pending. Broader audit of all transaction surfaces remains outstanding.
 
 - 2026-12-21 — Bounded bank retry and recovery durability: one additional read per sync only for transient upstream/transport failures; never retry login, invalid fields or rate-limit errors through this path. Preserve last-good data and add a bounded encrypted history of 20 sync outcomes. Flush isolated encrypted restore writes before checking them. Fictional tests cover transient success, exhausted retry, exact retry bound and cleanup. CI/deployment pending; off-site recovery remains owner-dependent.
 
