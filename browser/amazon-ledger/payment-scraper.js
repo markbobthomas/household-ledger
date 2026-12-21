@@ -82,9 +82,11 @@
   return {row:{transactionDate:when,amountCents:values[0],orderId:ids[0],
    kind:'refund',status:'credited',productScope:'order',titles:[]}};
  }
+ // Shared month grammar for payment and refund anchors.
+ function paymentDateAnchor(){return /(?:^|[\r\n])\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\s*[·•]\s*/gi;}
  function visibleRefundRows(doc){
   const raw=String(doc?.body?.innerText||doc?.body?.textContent||'').slice(0,240000);
-  const bullet=/(?:^|[\r\n])\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\s*[·•]\s*/gi;
+  const bullet=paymentDateAnchor();
   const anchors=[...raw.matchAll(bullet)].slice(0,600);
   const rows=[],skipped={};let visibleRefunds=0,unparsedVisibleRefunds=0;
   for(let i=0;i<anchors.length;i++){
@@ -104,7 +106,7 @@
  // only explicit "Charged" blocks, never refunds, order totals or credits.
  function visibleChargeRows(doc){
   const raw=String(doc?.body?.innerText||doc?.body?.textContent||'').slice(0,240000);
-  const bullet=/(?:^|[\r\n])\s*(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\s*[·•]\s*/gi;
+  const bullet=paymentDateAnchor();
   const anchors=[...raw.matchAll(bullet)].slice(0,600);
   const rows=[],skipped={},blocked=new Set(),combined=[],reviewDetails=[];
   let visibleCharges=0,unparsedVisibleCharges=0,ambiguousCharges=0;
@@ -147,6 +149,18 @@
   }
   return {rows,skipped,visibleCharges,unparsedVisibleCharges,
    ambiguousCharges,blocked:[...blocked],combined,reviewDetails};
+ }
+ // Only use unambiguous enabled history navigation on the dedicated tab.
+ function nextControl(doc){
+  const candidates=Array.from(doc.querySelectorAll('a[href],button,[role="button"]')).filter(node=>{
+   if(node.disabled||node.getAttribute?.('aria-disabled')==='true'||
+      node.closest?.('.a-disabled,[aria-disabled="true"],[hidden]')||
+      node.getClientRects?.().length===0)return false;
+   const label=clean(node.getAttribute?.('aria-label')||textOf(node));
+   return node.getAttribute?.('rel')==='next'||
+    /^(?:next(?: page)?|load more(?: transactions)?|show more transactions|older transactions)[ ›»]*$/i.test(label);
+  });
+  return candidates.length===1?candidates[0]:null;
  }
  function scanPayments(doc){
   const elements=Array.from(doc.querySelectorAll(
@@ -248,7 +262,7 @@
   // >40 products means an incomplete list; do not attach it to any payment.
   return titles.length>40?[]:titles;
  }
- const api={parsePayment,parseRefund,scanPayments,scanOrder,date,money,visibleChargeRows,visibleRefundRows};
+ const api={parsePayment,parseRefund,scanPayments,scanOrder,date,money,visibleChargeRows,visibleRefundRows,nextControl};
  root.LedgerAmazonPayments=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

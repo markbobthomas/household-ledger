@@ -83,6 +83,16 @@ async function boot({agent='iPhone',run=null,attempt=null,success=null,
  assert.match(p.el('run-details').textContent,/Only 30 linked orders checked/);
  assert.equal(p.el('run-now').disabled,false);
 
+ const partial={...completed,coverage:false,coverageReason:'Payment page did not advance',
+  oldest:'2026-12-01',pages:2,newPossible:0,previouslyNotedPossible:2,orderLimit:8,
+  unmatchedDetails:[{date:'2026-12-20',amountCents:3082,pending:true,reason:'payment-not-read'}]};
+ p=await boot({run:partial});
+ assert.match(p.el('run-status').textContent,/Partial scan/);
+ assert.match(p.el('run-details').textContent,/New Possible matches: 0/);
+ assert.match(p.el('run-details').textContent,/Previously noted Possible matches rechecked: 2/);
+ assert.match(p.el('run-details').textContent,/Oldest payment read: 2026-12-01/);
+ assert.match(p.el('run-details').textContent,/Payments beyond the 8-order scan limit/);
+ assert.match(p.el('run-details').textContent,/Amazon payment not found in partial scan/);
  const action={status:'needs-action',startedAt:at,finishedAt:at,
   stage:'Amazon Payments opened. Reopen extension and tap Sync now.'};
  p=await boot({run:action});

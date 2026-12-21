@@ -1429,8 +1429,15 @@ async function start(port=Number(env.PORT||8788)){
    const before=state.ledgerAdjustments||{};
    const categories=savedCategoryChoices(before.predictions,before.customCategories,
     before.categoryOverrides);
-   return respond(200,require('./amazon-evidence.cjs').review(
-    state.transactions,before,categories));
+   const notes=before.predictions?.transactionNotes||{};
+   const keyFor=require('./amazon-pairing.cjs').keyFor;
+   const targets=new Set(cloudAmazon.manualCandidates(state).map(t=>t.key));
+   // Private date/amount targets are used only inside the extension worker.
+   const browserTargets=Object.values(state.transactions||{}).filter(t=>
+    targets.has(keyFor(t))&&!String(notes[keyFor(t)]||'').trim())
+    .map(t=>({date:t.date,amountCents:Math.round(Number(t.amount)*100)}));
+   return respond(200,{...require('./amazon-evidence.cjs').review(
+    state.transactions,before,categories),browserTargets});
   }
   if(req.method==='GET'&&requestPath==='/api/ledger/category-automation'){
    const ai=require('./category-ai-automation.cjs');
@@ -2167,7 +2174,10 @@ async function start(port=Number(env.PORT||8788)){
      unmatchedBankCharges:unnoted.length-pendingMatched.length-postedMatched.length,
      unmatchedDetails,notesRestored:plan?.report?.restoredNotes||0,
      paymentsWithoutProducts:payments.filter(p=>!p.titles.length).length,
-     possibleMatches:plan?.paymentPossible||0,confirmedMatches:plan?.paymentMatches||0,
+     possibleMatches:plan?.paymentPossible||0,
+     newPossibleMatches:(plan?.possibleKeys||[]).filter(key=>resolved.has(key)).length,
+     previouslyNotedPossible:(plan?.possibleKeys||[]).filter(key=>String(savedNotes[key]||'').trim()).length,
+     confirmedMatches:plan?.paymentMatches||0,
      savedNotes:plan?.report?.notesReady||0,applied:plan?.ready||0,
      tinyFishAutomaticDisabled:true};
     if(!plan?.ready&&!oldEnabled&&!refundPlan.changed)return respond(200,report);

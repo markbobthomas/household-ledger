@@ -42,7 +42,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
  }
  const when=iso=>iso?' at '+dateText(iso):'';
  if(run?.status==='completed'){
-  headline='Completed'+when(run.finishedAt||data.lastAutoSuccess);
+  headline=(run.coverage===false?'Partial scan (Notes save checked)':'Completed')+when(run.finishedAt||data.lastAutoSuccess);
   detail='Payments read: '+Number(run.paymentsRead||0)+
    '\nCredited refund rows read: '+Number(run.refundsRead||0)+
    '\nRefunds linked to purchases: '+Number(run.refundsMatched||0)+
@@ -54,7 +54,11 @@ function showRunStatus(run,data,active=false,unavailable=false){
    (run.combinedCharges?'\nCombined-order payments identified: '+Number(run.combinedCharges):'')+
    '\nNotes saved: '+Number(run.notes||0)+
    '\nRecovered from earlier Amazon evidence: '+Number(run.restored||0)+
-   '\nPossible matches: '+Number(run.possible||0)+
+   (run.newPossible===undefined?'\nPossible matches: '+Number(run.possible||0):
+    '\nNew Possible matches: '+Number(run.newPossible||0)+
+    '\nPreviously noted Possible matches rechecked: '+Number(run.previouslyNotedPossible||0))+
+   (run.coverage===undefined?'':'\nPayment history coverage: '+(run.coverage?'Requested date range reached':'Partial — '+(run.coverageReason||'date range not verified'))+
+    '\nOldest payment read: '+(run.oldest||'Unknown')+'\nPayment pages checked: '+Number(run.pages||0))+
    (run.bankCandidates===undefined?'':
     '\nBank charges eligible for Notes: '+Number(run.bankCandidates||0)+
     '\nPending eligible: '+Number(run.pendingEligible||0)+
@@ -64,8 +68,8 @@ function showRunStatus(run,data,active=false,unavailable=false){
     '\nPosted still unmatched: '+Number(run.postedUnmatched||0)+
     '\nExisting personal Notes preserved: '+Number(run.protectedNotes||0))+
    '\nUnreadable linked order pages: '+Number(run.unreadable||0)+
-   '\nPayments beyond the 30-order scan limit: '+Number(run.notChecked||0)+
-   (run.truncated?'\nOnly 30 linked orders checked; others may be unexamined.':'')+
+   '\nPayments beyond the '+Number(run.orderLimit||30)+'-order scan limit: '+Number(run.notChecked||0)+
+   (run.truncated?'\nOnly '+Number(run.orderLimit||30)+' linked orders checked; others may be unexamined.':'')+
    '\nSaved Notes can be checked under Ledger → Transactions → Activity. '+
    'A completed scan with 0 Notes saved did not add Notes.';
   if(Array.isArray(run.reviewDetails)&&run.reviewDetails.length){
@@ -81,7 +85,7 @@ function showRunStatus(run,data,active=false,unavailable=false){
   if(run.combinedCharges||run.ambiguousCharges)
    detail+='\nReview matching purchases in Ledger → Transactions → Activity. Check the product Notes against Amazon, then use the purchase category editor to split known amounts. No item prices were inferred.';
   const reasons={
-   'payment-not-read':'Amazon payment not read',
+   'payment-not-read':run.coverage===false?'Amazon payment not found in partial scan':'No matching Amazon payment observed',
    'multiple-payments':'More than one matching Amazon payment',
    'order-not-checked':'Order beyond scan limit',
    'products-unreadable':'Amazon order products unreadable',

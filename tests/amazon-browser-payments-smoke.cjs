@@ -32,6 +32,19 @@ assert.equal(V.validate({payments:[row,credited]},now).length,2);
 assert.equal(V.validate({payments:[credited,credited]},now).length,1);
 assert.throws(()=>V.validate({payments:[{...credited,status:'initiated'}]},now));
 
+// All 12 months, including abbreviated and full date anchors for both kinds.
+for(const month of ['January','February','March','April','May','June','July','August','September','October','November','December']){
+ for(const label of new Set([month,month.slice(0,3)])){
+  const body={innerText:label+' 21, 2026·AMZN Mktp US\nOrder #'+id+'\n-$7.71\nCharged\n'+
+   label+' 20, 2026·AMZN Mktp US\nOrder #'+id+'\n+$7.71\nRefunded'};
+  const r=P.scanPayments({body,querySelectorAll:()=>[]});
+  assert.equal(r.rows.length,1,label+' charge');assert.equal(r.refunds.length,1,label+' refund');
+  assert(r.complete,label+' complete');
+ }
+}
+const crossing=P.scanPayments({body:{innerText:'Jan 01, 2027·AMZN Mktp US\nOrder #'+id+
+ '\n-$30.82\nCharged\nDec 31, 2026·AMZN Mktp US\nOrder #'+id+'\n-$7.71\nCharged'},querySelectorAll:()=>[]});
+assert.deepEqual(crossing.rows.map(r=>r.transactionDate),['2027-01-01','2026-12-31']);
 const paymentsFixture={querySelectorAll:()=>[
  {textContent:'Payment charged on November 06, 2026 $47.37 Order # '+id,querySelectorAll:()=>[]},
  {textContent:'Payment charged on November 29, 2026 $62.91 Order # 123-4567890-7654321',querySelectorAll:()=>[]}
